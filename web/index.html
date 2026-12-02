@@ -137,6 +137,9 @@ main{max-width:1080px;margin:0 auto;padding:1.5rem max(16px,env(safe-area-inset-
 
 .picker{position:absolute;right:0;top:calc(100% + 6px);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:.35rem;min-width:200px;box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:10}
 .pick{display:flex;align-items:center;gap:.55rem;width:100%;background:none;border:0;padding:.55rem .6rem;border-radius:7px;font-size:.9rem;text-align:left}
+#wallet-pick{min-width:290px}
+#pick-phone,#pick-ext{flex-direction:column;align-items:flex-start;gap:.1rem}
+#pick-phone span,#pick-ext span{font-size:.78rem;color:var(--muted)}
 .pick:hover{background:var(--bg)}
 .pick img{border-radius:5px}
 footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-inset-right)) 2rem;font-size:.78rem;color:var(--faint);display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
@@ -483,7 +486,15 @@ async function connect(){
   let kit=null;
   try{ kit=await getAppKit(); }catch(e){ console.warn("WalletConnect unavailable", e); }
   btn.disabled=false; btn.textContent=label;
-  if(kit){ kit.open(); return; }
+  if(kit){
+    $("wallet-pick").innerHTML=`
+      <button type="button" class="pick" id="pick-phone"><b>Phone wallet</b><span>Scan a QR code from your wallet app's scanner (not the phone camera)</span></button>
+      <button type="button" class="pick" id="pick-ext"><b>Browser extension</b><span>MetaMask, Phantom, Solflare or Backpack installed in this browser</span></button>`;
+    $("pick-phone").addEventListener("click",()=>{ $("wallet-pick").hidden=true; kit.open({view:"ConnectingWalletConnect"}); });
+    $("pick-ext").addEventListener("click",()=>{ $("wallet-pick").hidden=true; kit.open(); });
+    $("wallet-pick").hidden=false;
+    return;
+  }
   if(WALLETS.length===1) return connectWith(WALLETS[0]);
   if(WALLETS.length>1){
     $("wallet-pick").innerHTML=WALLETS.map((w,i)=>`<button type="button" class="pick" data-i="${i}">${w.icon?`<img src="${esc(w.icon)}" alt="" width="20" height="20">`:""}${esc(w.name)}</button>`).join("");
