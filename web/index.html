@@ -514,6 +514,18 @@ details.alert>summary:hover{background:var(--raised)}
 #port-list .v-IMPERSONATOR,#port-list .v-BAIT,.cl-list .v-IMPERSONATOR,.cl-list .v-BAIT{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))}
 #p-clean #reclaim{margin-bottom:.8rem}
 @media (max-width:560px){.tabs .tab{padding-left:.5rem;padding-right:.5rem;font-size:.82rem}.tabs .tab .count{margin-left:.25rem}.seg button{padding:.35rem .55rem;font-size:.8rem}}
+
+/* case replay (#30) */
+.rp{margin-top:1rem;border:1px solid var(--line);border-radius:14px;padding:1rem 1.1rem;background:var(--bg)}
+.rp-head{display:flex;justify-content:space-between;gap:1rem;font-size:.78rem;color:var(--faint);margin-bottom:.5rem}
+.rp-event{display:flex;justify-content:space-between;gap:1rem;align-items:baseline;padding:.6rem .8rem;border-radius:10px;background:var(--surface);border-left:4px solid var(--line-strong);font-size:.92rem}
+.rp-event.real{border-left-color:var(--real)} .rp-event.dust,.rp-event.forged{border-left-color:var(--fake)}
+.rp-event.test,.rp-event.loss{border-left-color:var(--warn)} .rp-event.gone{opacity:.6;text-decoration:line-through;text-decoration-color:var(--faint)}
+.rp-event span{white-space:nowrap;font-variant-numeric:tabular-nums} .rp-event a{font-size:.74rem;color:var(--faint)}
+.rp-block{margin-top:.7rem;padding:.7rem .85rem;border-radius:10px;background:var(--fake-soft);color:var(--ink);font-size:.9rem}
+.rp-block b{color:var(--fake)}
+.rp-gone{margin-top:.7rem;font-size:.86rem;color:var(--muted)}
+.rp-ctl{display:flex;gap:.5rem;margin-top:.8rem}
 @media (prefers-reduced-motion:reduce){ .livedot,.atk.fresh{animation:none!important} }
 @media (prefers-reduced-motion:reduce){ .hero-rosette,.holo-text,.btn,.v-REAL,.status.bad::after{animation:none!important} }
 </style>
@@ -1543,6 +1555,46 @@ function showAttacks(){
   loadAttacks(); ATK.timer=setInterval(()=>{ if(!document.hidden) loadAttacks(); }, 15000);
 }
 
+
+/* ---------- case replay (#30): the real timeline, step by step, with Lookalike's answer at each moment ---------- */
+const RP={};
+async function startReplay(id){
+  const box=$(`rp-${id}`); box.hidden=false; box.innerHTML=`<p class="sub">Loading the replay…</p>`;
+  try{ RP[id]={d:await api(`/api/cases/${id}/replay`), i:0, timer:null}; drawReplay(id); box.scrollIntoView({block:"nearest",behavior:"smooth"}); }
+  catch(e){ box.innerHTML=`<p class="err">${esc(e.message)}</p>`; }
+}
+function drawReplay(id){
+  const r=RP[id], d=r.d, s=d.steps[r.i], n=d.steps.length;
+  let panel;
+  if(s.blocked) panel=`<div class="rp-block"><b>Lookalike blocks this send.</b> The recipient is a fake copy of ${esc(d.real_label)} ${safe(d.real)}. Send to the real address instead.</div>${scoreBox({score:s.score,level:s.level,reasons:s.reasons})}`;
+  else if(!s.happened) panel=`<div class="rp-gone">With Lookalike, this never happens. Without it, it did:</div>`;
+  else if(s.twin_known) panel=scoreBox({score:s.score,level:s.level,reasons:s.reasons});
+  else panel=`<p class="sub">No twin in this wallet's history yet: everything is normal.</p>`;
+  $(`rp-${id}`).innerHTML=`<div class="rp-head"><span>Step ${r.i+1} of ${n}${r.i===d.stop?" · the moment that matters":""}</span><time>${utc(s.at)}</time></div>
+    <div class="rp-event ${s.kind}${s.happened||s.blocked?"":" gone"}"><b>${esc(s.text)}</b><span>${esc(exact(s.amount))} ${esc(s.symbol)} <a href="https://solscan.io/tx/${esc(s.sig)}" target="_blank" rel="noopener">tx</a></span></div>
+    ${panel}
+    <div class="rp-ctl"><button class="btn sm ghost" type="button" data-rp="back" ${r.i===0?"disabled":""}>Back</button>
+      <button class="btn sm" type="button" data-rp="play">${r.timer?"Pause":r.i>=d.stop?"Play from the start":"Play"}</button>
+      <button class="btn sm ghost" type="button" data-rp="next" ${r.i===n-1?"disabled":""}>Next</button></div>`;
+}
+function replayStep(id, to){
+  const r=RP[id]; r.i=Math.max(0,Math.min(r.d.steps.length-1,to)); drawReplay(id);
+}
+document.addEventListener("click",e=>{
+  const go=e.target.closest("[data-replay]"); if(go){ startReplay(go.dataset.replay); return; }
+  const b=e.target.closest("[data-rp]"); if(!b) return;
+  const id=b.closest(".rp").id.slice(3), r=RP[id]; if(!r) return;
+  if(b.dataset.rp==="back") replayStep(id,r.i-1);
+  if(b.dataset.rp==="next") replayStep(id,r.i+1);
+  if(b.dataset.rp==="play"){
+    if(r.timer){ clearInterval(r.timer); r.timer=null; drawReplay(id); return; }
+    if(r.i>=r.d.stop) r.i=0;
+    // Plays up to the block and pauses there: the point of the story. Next shows what happened without Lookalike.
+    r.timer=setInterval(()=>{ if(r.i>=r.d.stop){ clearInterval(r.timer); r.timer=null; drawReplay(id); return; } replayStep(id,r.i+1); },1700);
+    drawReplay(id);
+  }
+});
+
 /* ---------- case history ---------- */
 const utc=iso=>new Date(iso).toLocaleString("en-GB",{timeZone:"UTC",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" UTC";
 const exact=v=>{ const n=Number(v); return n>=1?n.toLocaleString("en-US",{maximumFractionDigits:2,minimumFractionDigits:n%1?2:0}):String(v); };
@@ -1564,6 +1616,8 @@ function renderCase(c){
     <div class="lookpair"><span class="real"><i>Real</i>${ends(c.real,c.fake)}</span><span class="fake"><i>Fake</i>${ends(c.fake,c.real)}</span></div>
     <p class="story">${esc(c.story)}</p>
     <p class="notable"><b>What stands out.</b> ${esc(c.notable)}</p>
+    <button class="btn sm" type="button" data-replay="${esc(c.id)}">Replay: what Lookalike would have said</button>
+    <div class="rp" id="rp-${esc(c.id)}" hidden aria-live="polite"></div>
     <ol class="tl">${items}</ol>
     <p class="case-src">Real: ${esc(c.real_label)} · Victim <a href="https://solscan.io/account/${esc(c.victim)}" target="_blank" rel="noopener">${safe(c.victim)}</a> · Fake <a href="https://solscan.io/account/${esc(c.fake)}" target="_blank" rel="noopener">${safe(c.fake)}</a> · First reported by <a href="${esc(c.source.url)}" target="_blank" rel="noopener">${esc(c.source.name)}</a></p>
   </article>`;

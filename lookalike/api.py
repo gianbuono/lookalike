@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import attacks
+from . import replay as replay_mod
 from . import inspect_tx
 from . import cleanup as cleanup_mod
 from . import db as dbmod
@@ -35,13 +36,13 @@ SCAN_TTL = 300  # seconds a wallet's history is reused before reading CoinGecko 
 app = FastAPI(title="Lookalike")
 _cg = None
 _limits = RateLimiter()
-UNLIMITED = {"/api/config", "/api/usage", "/api/attacks"}   # none of these call CoinGecko
+UNLIMITED = {"/api/config", "/api/usage", "/api/attacks", "/api/cases"}   # none of these call CoinGecko
 
 
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
     path = request.url.path
-    if path.startswith("/api/") and path not in UNLIMITED:
+    if path.startswith("/api/") and path not in UNLIMITED and not path.startswith("/api/cases/"):
         ip = client_ip(request.headers, request.client.host if request.client else "?")
         if not _limits.allow(ip):
             return JSONResponse({"detail": "You're going a bit fast. Wait a few minutes and try again."},
@@ -565,6 +566,15 @@ def index():
 @app.get("/attacks")
 def attacks_page():
     return FileResponse(WEB / "index.html")
+
+
+@app.get("/api/cases/{case_id}/replay")
+def case_replay(case_id: str):
+    """Step through a verified case: what Lookalike would have said about the twin at each moment."""
+    case = replay_mod.load().get(case_id)
+    if not case:
+        raise HTTPException(404, "No such case.")
+    return replay_mod.replay(case)
 
 
 @app.get("/cases")
