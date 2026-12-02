@@ -88,6 +88,15 @@ def classify(rec, info, listed_mints_for_symbol):
     return TokenVerdict(verdict="UNKNOWN", imitates=None, reason="not listed on CoinGecko", **base)
 
 
+def worth_searching(rec, info):
+    """Only look for an impersonated coin when the token looks like an airdrop: the search costs API calls,
+    and classify() won't call a token an impersonator without that pattern anyway."""
+    if (info or {}).get("coingecko_coin_id"):
+        return False
+    gt = (info or {}).get("gt_score")
+    return gt is None or gt < 50 or (rec is not None and len(rec.senders) == 1)
+
+
 def gather(cg, transfers_rows):
     """Classify every token a wallet received (up to MAX_TOKENS, most frequent first)."""
     recs = sorted(received_tokens(transfers_rows), key=lambda r: -r.times)[:MAX_TOKENS]
@@ -95,7 +104,7 @@ def gather(cg, transfers_rows):
     for rec in recs:
         info = cg.token_info(rec.mint)
         listed = []
-        if not (info or {}).get("coingecko_coin_id") and rec.symbol and rec.symbol != "?":
+        if rec.symbol and rec.symbol != "?" and worth_searching(rec, info):
             listed = listed_for_symbol(cg, rec.symbol)
         verdicts.append(classify(rec, info, listed))
     order = {"IMPERSONATOR": 0, "BAIT": 1, "UNKNOWN": 2, "REAL": 3}

@@ -6,7 +6,7 @@ the same fake-token check as received tokens (token info for the GT score, symbo
 using the wallet's own transfer history to see who sent them.
 """
 from .detect import NATIVE_SOL
-from .tokens import Received, classify, listed_for_symbol, received_tokens
+from .tokens import Received, classify, listed_for_symbol, received_tokens, worth_searching
 
 
 def _f(x):
@@ -50,15 +50,20 @@ def build(balances, received_by_mint, info_by_mint, listed_by_symbol):
     }
 
 
+MAX_UNLISTED = 25   # unlisted holdings checked per portfolio, most valuable first
+
+
 def gather(cg, wallet, transfer_rows):
     balances = cg.wallet_balances(wallet) or {}
     received = {r.mint: r for r in received_tokens(transfer_rows)}
+    unlisted = [b for b in balances.get("balances") or []
+                if b["address"] not in NATIVE_SOL and not b.get("coingecko_coin_id")]
+    unlisted.sort(key=lambda b: -(_f(b.get("value_usd")) or 0))
     info, listed = {}, {}
-    for b in balances.get("balances") or []:
-        if b["address"] in NATIVE_SOL or b.get("coingecko_coin_id"):
-            continue
+    for b in unlisted[:MAX_UNLISTED]:
         info[b["address"]] = cg.token_info(b["address"])
         sym = (b.get("symbol") or "").upper()
-        if sym and sym not in listed:
+        rec = received.get(b["address"])
+        if sym and sym not in listed and worth_searching(rec, info[b["address"]]):
             listed[sym] = listed_for_symbol(cg, sym)
     return build(balances, received, info, listed)

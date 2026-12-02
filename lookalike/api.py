@@ -111,12 +111,19 @@ def tokens(wallet: str, pages: int = Query(5, ge=1, le=5)):
     }
 
 
+_ports = {}
+
+
 @app.get("/api/portfolio/{wallet}")
 def portfolio(wallet: str):
-    rows = _rows(_valid(wallet), 5)
+    hit = _ports.get(_valid(wallet))
+    if hit and hit[0] > time.time():
+        return hit[1]
+    rows = _rows(wallet, 5)
     p = portfolio_mod.gather(cg(), wallet, rows)
     p["wallet"] = wallet
     p["source"] = "Data by Coingecko API (wallet balances, token info, listings). Verdicts are Lookalike's."
+    _ports[wallet] = (time.time() + SCAN_TTL, p)
     return p
 
 
