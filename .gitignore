@@ -1,0 +1,18 @@
+# Secrets: never commit. A leaked CoinGecko key disqualifies the entry.
+.env
+.env.*
+!.env.example
+
+# Private planning notes, not for the public repo
+notes/
+research/
+
+# Local data and caches
+data/
+*.db
+*.sqlite
+__pycache__/
+node_modules/
+
+# Local editor and preview config
+.claude/

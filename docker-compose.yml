@@ -1,0 +1,21 @@
+x-app: &app
+  build: .
+  env_file: .env
+  # Run as the host user so files written to the mounted repo stay editable.
+  user: "${UID:-1000}:${GID:-1000}"
+  environment:
+    PYTHONPATH: /app
+    HOME: /tmp
+  volumes:
+    - .:/app
+    - ./data:/app/data
+
+services:
+  dev:
+    <<: *app
+
+  web:
+    <<: *app
+    command: uvicorn lookalike.api:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "127.0.0.1:8000:8000"
