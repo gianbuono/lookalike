@@ -66,3 +66,9 @@ def test_solana_pay_amount_never_in_scientific_notation():
 def test_solana_pay_url_encoding():
     u = solana_pay_url(REAL, "1.50", None, message="Checked by Lookalike")
     assert u == f"solana:{REAL}?amount=1.5&label=Lookalike&message=Checked%20by%20Lookalike"
+
+
+def test_an_unverified_token_warns_instead_of_failing():
+    from lookalike.send import token_check
+    c = token_check("SomeMint111111111111111111111111111111111111", "token", {"verdict": "UNVERIFIED"})
+    assert c["level"] == "warn" and "Couldn't verify" in c["title"]

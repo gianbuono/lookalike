@@ -82,11 +82,16 @@ def _history(wallet, pages):
 
 def _graph():
     """The attack graph from the live tracker (empty when it's off), for the Twin Score's network signal."""
-    return _tracker.graph() if _tracker else Graph()
+    if not _tracker:
+        return Graph(available=False)
+    try:
+        return _tracker.graph()
+    except Exception:
+        return Graph(available=False)
 
 
 def _score(s):
-    return {k: s[k] for k in ("score", "level", "reasons", "evidence", "engine")}
+    return {k: s[k] for k in ("score", "level", "reasons", "evidence", "engine", "not_checked")}
 
 
 def _contact(c):
@@ -214,7 +219,10 @@ def send_prepare(req: SendRequest):
     saved = [s for s in req.saved_contacts if B58.match(s)]
     rows = _rows(sender, 5)
     mint = None if (req.mint in (None, "", "SOL")) else _valid(req.mint)
-    verdict, symbol = _token_verdict(mint, rows) if mint else (None, "SOL")
+    try:
+        verdict, symbol = _token_verdict(mint, rows) if mint else (None, "SOL")
+    except Exception:
+        verdict, symbol = {"verdict": "UNVERIFIED"}, "token"
     try:
         return send_mod.prepare(
             sender, to, req.amount, mint, history=transfers_from_coingecko(sender, rows), saved=saved,

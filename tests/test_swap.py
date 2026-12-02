@@ -105,3 +105,27 @@ def test_creator_powers():
     usdc_like = powers_check(dict(PLAIN, freeze_authority="X", mint_authority="Y"), True)
     assert usdc_like["level"] == "ok" and "normal" in usdc_like["detail"]
     assert powers_check(dict(PLAIN, freeze_authority="X"), False)["level"] == "warn"
+
+
+def test_a_network_failure_is_couldnt_verify_never_an_accusation_or_a_crash():
+    d = deps()
+    real_quote = d["quote"]
+
+    def flaky(i, o, raw):
+        if i == TOKEN:                       # the sell-back quote: the service doesn't answer
+            raise RuntimeError("timeout")
+        return real_quote(i, o, raw)
+
+    def prices_down(ms):
+        raise RuntimeError("CoinGecko unavailable")
+    d.update(quote=flaky, prices=prices_down)
+    r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=REAL, **d)
+    checks = {c["name"]: c for c in r["checks"]}
+    assert checks["exit"]["level"] == "warn" and "Couldn't verify" in checks["exit"]["title"]
+    assert checks["price"]["level"] == "warn" and "Couldn't verify" in checks["price"]["title"]
+    assert r["status"] == "warn"                                   # not ok, and not a false block
+
+
+def test_no_route_still_blocks():
+    r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=REAL, **deps(sell_route=False))
+    assert lv(r)["exit"] == "block"

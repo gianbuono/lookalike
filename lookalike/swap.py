@@ -75,7 +75,11 @@ def powers_check(flags, listed):
             "detail": detail}
 
 
-def exit_check(back_raw, in_raw, in_symbol, no_route):
+def exit_check(back_raw, in_raw, in_symbol, no_route, unavailable=False):
+    if unavailable:
+        return {"name": "exit", "level": "warn", "title": "Couldn't verify you can sell it back",
+                "detail": "The quote service didn't answer just now, so we couldn't test selling it back. "
+                          "That's not a sign the token is bad: run the check again in a moment."}
     if no_route:
         return {"name": "exit", "level": "block", "title": "You couldn't sell it back",
                 "detail": "There's no market to sell this token right now. Tokens nobody can sell are a common trap."}
@@ -88,8 +92,8 @@ def exit_check(back_raw, in_raw, in_symbol, no_route):
 
 def price_check(in_usd, out_usd):
     if not in_usd or not out_usd:
-        return {"name": "price", "level": "warn", "title": "No market price to compare",
-                "detail": "CoinGecko has no current price for one side, so we can't tell if the rate is fair."}
+        return {"name": "price", "level": "warn", "title": "Couldn't verify the rate",
+                "detail": "CoinGecko has no current price for one side (or didn't answer), so we can't tell if the rate is fair."}
     diff = out_usd / in_usd - 1
     level = "warn" if diff < -0.05 else "ok"
     return {"name": "price", "level": level,
@@ -167,10 +171,15 @@ def prepare(sender, in_mint, out_mint, amount, *, in_decimals, in_symbol, out_sy
     try:
         back = quote(out_m, in_m, out_raw)
         checks.append(exit_check(int(back["outAmount"]), in_raw, in_symbol, False))
-    except Exception:
+    except NoRoute:
         checks.append(exit_check(0, in_raw, in_symbol, True))
+    except Exception:                                   # a network blip is not evidence against the token
+        checks.append(exit_check(0, in_raw, in_symbol, False, unavailable=True))
 
-    px = prices([in_m, out_m])
+    try:
+        px = prices([in_m, out_m])
+    except Exception:
+        px = {}
     in_usd = px.get(in_m) and float(Decimal(in_raw) / (Decimal(10) ** in_decimals)) * px[in_m]
     out_usd = px.get(out_m) and float(Decimal(out_raw) / (Decimal(10) ** out_decimals)) * px[out_m]
     checks.append(price_check(in_usd, out_usd))

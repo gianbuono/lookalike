@@ -69,3 +69,10 @@ def test_correlated_signals_are_capped():
     s = score_address(history(case), case["fake"])
     assert sum(s["signals"][k]["points"] for k in ("shape", "timing", "behaviour")) > 7.0
     assert s["score"] <= 99                          # capped: they describe one planting event
+
+
+def test_an_unavailable_graph_is_reported_not_silently_skipped():
+    case = CASES[0]
+    assert score_address(history(case), case["fake"])["not_checked"] == []
+    s = score_address(history(case), case["fake"], graph=Graph(available=False))
+    assert s["not_checked"] and "attack graph" in s["not_checked"][0]

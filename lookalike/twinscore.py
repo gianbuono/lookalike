@@ -40,6 +40,7 @@ class Graph:
     """What the attack tracker knows: twins (address -> wallets it baited) and wallets that fund twins."""
     twins: dict = field(default_factory=dict)
     funders: set = field(default_factory=set)
+    available: bool = True       # False: the attack graph couldn't be read, so the network signal didn't run
 
 
 def spoofs_symbol(symbol):
@@ -171,5 +172,7 @@ def score_address(transfers, address, *, graph=None, saved_contacts=frozenset(),
     if level == "clear" and cand is None and not best and not signals:
         level = "unknown"
         reasons.append("it has never appeared in this wallet's history, so there is nothing to judge it by")
+    not_checked = [] if graph.available else ["network: the attack graph wasn't available"]
     return {"score": score, "level": level, "imitates": imitates, "reasons": reasons, "signals": signals,
+            "not_checked": not_checked,
             "evidence": [e for e in evidence if e["tx"]], "engine": ENGINE}

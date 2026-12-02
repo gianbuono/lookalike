@@ -57,6 +57,9 @@ def token_check(mint, symbol, token_verdict):
     if mint is None or mint in NATIVE_MINTS:
         return {"name": "token", "level": "ok", "title": "Sending SOL", "detail": "Solana's native token."}
     v = token_verdict or {}
+    if v.get("verdict") == "UNVERIFIED":
+        return {"name": "token", "level": "warn", "title": "Couldn't verify the token",
+                "detail": "CoinGecko didn't answer just now, so we couldn't check this token. Run the check again in a moment."}
     if v.get("verdict") == "REAL":
         return {"name": "token", "level": "ok", "title": f"Real {symbol}", "detail": v.get("reason", "")}
     if v.get("verdict") in ("IMPERSONATOR", "BAIT"):

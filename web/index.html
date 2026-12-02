@@ -956,6 +956,7 @@ function scoreBox(t){
   return `<div class="tscore ${t.level}" role="group" aria-label="Twin Score ${t.score} out of 100, ${label}">
     <div class="tsn"><b>${t.level==="unknown"?"?":t.score}</b><span>${t.level==="unknown"?"Unknown":"Twin Score"}</span></div><div class="tsbar" aria-hidden="true"><i style="width:${t.score}%"></i></div>
     <ul>${rs.map(r=>`<li>${esc(r.charAt(0).toUpperCase()+r.slice(1))}</li>`).join("")}</ul>
+    ${(t.not_checked||[]).length?`<p class="tsev">Not checked: ${t.not_checked.map(esc).join("; ")}</p>`:""}
     ${(t.evidence||[]).length?`<p class="tsev">Evidence: ${t.evidence.map(e=>`<a href="https://solscan.io/tx/${esc(e.tx)}" target="_blank" rel="noopener">${esc(e.what)}, ${when(e.at)}</a>`).join(" · ")}</p>`:""}</div>`;
 }
 function renderAlerts(){
@@ -1244,7 +1245,7 @@ function renderSendResult(d){
   const simFail=d.checks.some(c=>c.name==="simulation"&&c.level==="block");
   // "Blocked: don't send this" is for danger; a transfer that would simply fail (too little SOL, say) isn't one.
   const onlySim=d.status==="blocked" && !d.checks.some(c=>c.level==="block" && c.name!=="simulation");
-  const head=onlySim?"Can't send this yet":{ok:"All checks passed",warn:"Check the warnings before sending",blocked:"Blocked: don't send this"}[d.status];
+  const head=onlySim?"Can't send this yet":{ok:"No known threat in the checks performed",warn:"Check the warnings before sending",blocked:"Blocked: don't send this"}[d.status];
   let h=`<div class="result ${d.status}"><div class="head">${head}: ${esc(d.amount)} ${esc(d.symbol)} to ${safe(d.to)}</div>`;
   h+=d.checks.map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p>${c.name==="recipient"?scoreBox(c.twin_score):""}</div>`).join("");
   if(d.transaction){
@@ -1384,7 +1385,7 @@ async function prepareSwap(ack=false){
 }
 
 function renderSwapResult(d){
-  const head={ok:"All checks passed",warn:"Check the warnings before swapping",blocked:"Blocked: don't buy this"}[d.status];
+  const head={ok:"No known threat in the checks performed",warn:"Check the warnings before swapping",blocked:"Blocked: don't buy this"}[d.status];
   const sym={ok:"✓",warn:"!",block:"✕"};
   const simFail=d.checks.some(c=>c.name==="simulation"&&c.level==="block"), noMarket=!d.get.quoted;
   let h=`<div class="result ${d.status}"><div class="head">${head}: ${esc(d.pay.amount)} ${esc(d.pay.symbol)} → ${d.get.quoted?amt(d.get.quoted)+" ":""}${esc(d.get.symbol)}</div>`;
