@@ -121,6 +121,47 @@ def mint_info(mint, url=None):
     return acc["data"]["parsed"]["info"]["decimals"], acc["owner"]
 
 
+def mint_flags(mint, url=None):
+    """Risky powers and Token-2022 extensions of a mint, read from the chain.
+
+    Returns {"decimals", "program", "mint_authority", "freeze_authority", "extensions": [...],
+    "transfer_fee_bps"}. Classic SPL mints have no extensions."""
+    acc = rpc("getAccountInfo", [mint, {"encoding": "jsonParsed"}], url)["value"]
+    if not acc or acc["owner"] not in (str(TOKEN_PROGRAM), str(TOKEN_2022_PROGRAM)):
+        raise SendError("That address isn't a token mint.")
+    info = acc["data"]["parsed"]["info"]
+    exts = info.get("extensions") or []
+    fee_bps = None
+    for e in exts:
+        if e.get("extension") == "transferFeeConfig":
+            st = e.get("state") or {}
+            fee_bps = (st.get("newerTransferFee") or {}).get("transferFeeBasisPoints")
+    return {"decimals": info["decimals"], "program": acc["owner"], "mint_authority": info.get("mintAuthority"),
+            "freeze_authority": info.get("freezeAuthority"), "extensions": [e.get("extension") for e in exts],
+            "transfer_fee_bps": fee_bps}
+
+
+def token_balance_raw(owner, mint, program, url=None):
+    """The owner's balance of a token in base units (its associated account), or of SOL in lamports."""
+    if mint in NATIVE_MINTS:
+        return rpc("getBalance", [owner], url)["value"]
+    acct = str(ata(Pubkey.from_string(owner), Pubkey.from_string(mint), Pubkey.from_string(program)))
+    try:
+        return int(rpc("getTokenAccountBalance", [acct], url)["value"]["amount"])
+    except RuntimeError:
+        return 0  # no account yet
+
+
+def simulate_b64(tx_b64, watch=(), url=None):
+    res = rpc("simulateTransaction", [tx_b64, {
+        "encoding": "base64", "sigVerify": False, "replaceRecentBlockhash": True,
+        "accounts": {"addresses": list(watch), "encoding": "jsonParsed"},
+    }], url)["value"]
+    logs = res.get("logs") or []
+    return {"ok": res.get("err") is None, "error": explain(res.get("err"), logs), "units": res.get("unitsConsumed"),
+            "accounts_after": res.get("accounts"), "logs_tail": logs[-4:]}
+
+
 def simulate(tx, watch=(), url=None):
     """Simulate as the fee payer, signatures off, with a fresh blockhash. Returns a plain dict."""
     res = rpc("simulateTransaction", [tx_base64(tx), {

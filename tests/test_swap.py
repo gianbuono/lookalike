@@ -1,0 +1,84 @@
+import pytest
+
+from lookalike.jupiter import NoRoute
+from lookalike.swap import WSOL, powers_check, prepare
+
+SENDER = "8N2ssXZGJbvVLszanERuCJpLZd2nuADgpZwLkDDxwNnS"
+TOKEN = "7t9nv4DTMKo8VSQ7SDzuT9xcsZ43LPFQbRNmzcxnhUBC"
+PLAIN = {"decimals": 6, "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "mint_authority": None,
+         "freeze_authority": None, "extensions": [], "transfer_fee_bps": None}
+REAL = {"verdict": "REAL", "reason": "listed on CoinGecko as x"}
+
+
+def deps(out_amount=1_000_000_000, back_amount=990_000_000, sim_ok=True, received=1_000_000_000, sell_route=True,
+         prices=None):
+    def quote(i, o, raw):
+        if i == TOKEN and not sell_route:
+            raise NoRoute("no route")
+        amt = out_amount if o == TOKEN else back_amount
+        return {"outAmount": str(amt), "otherAmountThreshold": str(int(amt * 0.99)), "priceImpactPct": "0.004",
+                "routePlan": [{"swapInfo": {"label": "Raydium"}}]}
+    sim = lambda tx, watch: ({"ok": True, "error": None, "accounts_after": [
+        {"data": {"parsed": {"info": {"tokenAmount": {"amount": str(received)}}}}}]}
+        if sim_ok else {"ok": False, "error": "Not enough SOL to cover this amount plus the network fee."})
+    return dict(in_decimals=9, in_symbol="SOL", out_symbol="TKN", quote=quote, swap_tx=lambda q, u: "dHg=",
+                simulate=sim, balance=lambda owner, mint: ("ATA", 0),
+                prices=lambda ms: prices if prices is not None else {WSOL: 72.0, TOKEN: 0.072})
+
+
+def lv(r):
+    return {c["name"]: c["level"] for c in r["checks"]}
+
+
+def test_clean_swap_ok():
+    r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=REAL, **deps())
+    assert r["status"] == "ok" and r["transaction"] == "dHg="
+    assert lv(r) == {"token": "ok", "powers": "ok", "exit": "ok", "price": "ok", "simulation": "ok"}
+    assert r["get"]["quoted"] == "1000"
+
+
+def test_impersonator_blocks_but_can_be_overridden():
+    v = {"verdict": "IMPERSONATOR", "imitates": {"name": "Claudia", "mint": "2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM"}}
+    r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=v, **deps())
+    assert r["status"] == "blocked" and lv(r)["token"] == "block" and r["transaction"] is None
+    r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=v, acknowledge=True, **deps())
+    assert r["transaction"]
+
+
+def test_no_way_to_sell_back_blocks():
+    r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=REAL, **deps(sell_route=False))
+    assert lv(r)["exit"] == "block" and r["status"] == "blocked"
+
+
+def test_quote_overstates_what_you_receive():
+    r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=REAL, **deps(received=900_000_000))
+    sim = next(c for c in r["checks"] if c["name"] == "simulation")
+    assert sim["level"] == "warn" and "less than quoted" in sim["title"] and "10.0%" in sim["detail"]
+
+
+def test_failing_simulation_never_signable():
+    r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=REAL, acknowledge=True, **deps(sim_ok=False))
+    assert lv(r)["simulation"] == "block" and r["transaction"] is None
+
+
+def test_bad_rate_vs_market_warns():
+    r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=REAL,
+                **deps(prices={WSOL: 72.0, TOKEN: 0.05}))   # 1000 tokens * $0.05 = $50 for $72 of SOL
+    assert lv(r)["price"] == "warn"
+
+
+def test_same_token_rejected():
+    from lookalike.solana_tx import SendError
+    with pytest.raises(SendError):
+        prepare(SENDER, "SOL", WSOL, "1", out_flags=PLAIN, out_verdict=REAL, **deps())
+
+
+def test_creator_powers():
+    assert powers_check(dict(PLAIN, extensions=["permanentDelegate"]), True)["level"] == "block"
+    assert powers_check(dict(PLAIN, extensions=["nonTransferable"]), False)["level"] == "block"
+    assert powers_check(dict(PLAIN, extensions=["transferHook"]), True)["level"] == "warn"
+    fee = powers_check(dict(PLAIN, transfer_fee_bps=500), False)
+    assert fee["level"] == "warn" and "5.00%" in fee["detail"]
+    usdc_like = powers_check(dict(PLAIN, freeze_authority="X", mint_authority="Y"), True)
+    assert usdc_like["level"] == "ok" and "normal" in usdc_like["detail"]
+    assert powers_check(dict(PLAIN, freeze_authority="X"), False)["level"] == "warn"
