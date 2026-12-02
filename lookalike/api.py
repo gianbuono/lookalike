@@ -10,9 +10,11 @@ from fastapi.staticfiles import StaticFiles
 
 from pydantic import BaseModel
 
+from . import jupiter
 from . import portfolio as portfolio_mod
 from . import send as send_mod
 from . import solana_tx
+from . import swap as swap_mod
 from . import tokens as token_check
 from .check import check_address
 from .coingecko import CoinGecko
@@ -187,6 +189,57 @@ def send_prepare(req: SendRequest):
         raise HTTPException(400, str(e))
     except RuntimeError as e:
         raise HTTPException(502, f"Couldn't reach the Solana network to simulate this. Try again in a moment. ({e})")
+
+
+class SwapRequest(BaseModel):
+    sender: str
+    input_mint: str = "SOL"
+    output_mint: str
+    amount: str
+    acknowledge: bool = False
+
+
+def _usd_prices(mints):
+    body = cg().get(f"/onchain/simple/networks/solana/token_price/{','.join(mints)}") or {}
+    raw = ((body.get("data") or {}).get("attributes") or {}).get("token_prices") or {}
+    return {m: float(p) for m, p in raw.items() if p is not None}
+
+
+@app.post("/api/swap/prepare")
+def swap_prepare(req: SwapRequest):
+    sender = _valid(req.sender)
+    in_m = "SOL" if req.input_mint in ("", "SOL", swap_mod.WSOL) else _valid(req.input_mint)
+    out_m = "SOL" if req.output_mint in ("", "SOL", swap_mod.WSOL) else _valid(req.output_mint.strip())
+    rows = _rows(sender, 5)
+    try:
+        if in_m == "SOL":
+            in_dec, in_sym = 9, "SOL"
+        else:
+            in_dec = solana_tx.mint_info(in_m)[0]
+            in_sym = (cg().token_info(in_m) or {}).get("symbol") or "token"
+        if out_m == "SOL":
+            out_flags, out_verdict, out_sym = None, None, "SOL"
+        else:
+            out_flags = solana_tx.mint_flags(out_m)
+            out_verdict, out_sym = _token_verdict(out_m, rows)
+
+        def balance(owner, mint):
+            if mint == swap_mod.WSOL:
+                return owner, solana_tx.token_balance_raw(owner, "SOL", None)
+            key = str(solana_tx.ata(solana_tx.Pubkey.from_string(owner), solana_tx.Pubkey.from_string(mint),
+                                    solana_tx.Pubkey.from_string(out_flags["program"])))
+            return key, solana_tx.token_balance_raw(owner, mint, out_flags["program"])
+
+        return swap_mod.prepare(
+            sender, in_m, out_m, req.amount, in_decimals=in_dec, in_symbol=in_sym, out_symbol=out_sym,
+            out_flags=out_flags, out_verdict=out_verdict, quote=jupiter.quote, swap_tx=jupiter.swap_transaction,
+            simulate=solana_tx.simulate_b64, balance=balance, prices=_usd_prices, acknowledge=req.acknowledge)
+    except jupiter.NoRoute:
+        raise HTTPException(400, "There's no way to buy this token right now: no market has it, or it can't be traded.")
+    except solana_tx.SendError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, f"Couldn't reach the Solana network to check this. Try again in a moment. ({e})")
 
 
 @app.get("/api/config")

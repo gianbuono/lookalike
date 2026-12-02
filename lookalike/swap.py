@@ -15,7 +15,8 @@ back, or a simulation that fails. All but the failing simulation can be overridd
 """
 from decimal import Decimal
 
-from .solana_tx import NATIVE_MINTS, SendError, to_raw
+from .jupiter import NoRoute
+from .solana_tx import NATIVE_MINTS, SLIPPAGE_MSG, SendError, to_raw
 
 WSOL = "So11111111111111111111111111111111111111112"
 
@@ -125,8 +126,27 @@ def prepare(sender, in_mint, out_mint, amount, *, in_decimals, in_symbol, out_sy
         listed = (out_verdict or {}).get("verdict") == "REAL"
         checks += [token_check(out_symbol, out_verdict), powers_check(out_flags, listed)]
 
-    q = quote(in_m, out_m, in_raw)            # raises NoRoute if there's no way to buy it
-    out_raw, min_raw = int(q["outAmount"]), int(q["otherAmountThreshold"])
+    def blocked_no_market():
+        checks.append({"name": "exit", "level": "block", "title": "No market for this token",
+                       "detail": "Nobody is trading it: you couldn't buy it, and if you hold it you couldn't sell it. "
+                                 "Tokens like this are usually airdropped as bait."})
+        return {"status": "blocked", "checks": checks, "from": sender,
+                "pay": {"mint": in_m, "symbol": in_symbol, "amount": str(amount)},
+                "get": {"mint": out_m, "symbol": out_symbol, "quoted": None, "minimum": None},
+                "price_impact_pct": None, "route": [], "transaction": None}
+
+    # Quote, build and simulate; if the price moved past the slippage limit, try once more with a fresh quote.
+    for attempt in range(2):
+        try:
+            q = quote(in_m, out_m, in_raw)
+        except NoRoute:
+            return blocked_no_market()
+        out_raw, min_raw = int(q["outAmount"]), int(q["otherAmountThreshold"])
+        tx_b64 = swap_tx(q, sender)
+        watch_key, pre = balance(sender, out_m)
+        sim = simulate(tx_b64, watch=[watch_key])
+        if sim["ok"] or sim.get("error") != SLIPPAGE_MSG:
+            break
 
     try:
         back = quote(out_m, in_m, out_raw)
@@ -139,9 +159,6 @@ def prepare(sender, in_mint, out_mint, amount, *, in_decimals, in_symbol, out_sy
     out_usd = px.get(out_m) and float(Decimal(out_raw) / (Decimal(10) ** out_decimals)) * px[out_m]
     checks.append(price_check(in_usd, out_usd))
 
-    tx_b64 = swap_tx(q, sender)
-    watch_key, pre = balance(sender, out_m)
-    sim = simulate(tx_b64, watch=[watch_key])
     received = None
     if sim["ok"] and sim.get("accounts_after") and sim["accounts_after"][0]:
         a = sim["accounts_after"][0]

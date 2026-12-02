@@ -61,6 +61,29 @@ def test_failing_simulation_never_signable():
     assert lv(r)["simulation"] == "block" and r["transaction"] is None
 
 
+def test_untradeable_token_still_gets_its_verdict():
+    v = {"verdict": "IMPERSONATOR", "imitates": {"name": "Claudia", "mint": "2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM"}}
+    d = deps()
+    d["quote"] = lambda i, o, raw: (_ for _ in ()).throw(NoRoute("no route"))
+    r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=v, **d)
+    assert r["status"] == "blocked" and lv(r) == {"token": "block", "powers": "ok", "exit": "block"}
+    assert r["transaction"] is None
+
+
+def test_slippage_failure_retries_once_with_a_fresh_quote():
+    from lookalike.solana_tx import SLIPPAGE_MSG
+    calls = {"n": 0}
+    def sim(tx, watch):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return {"ok": False, "error": SLIPPAGE_MSG}
+        return {"ok": True, "error": None, "accounts_after": [
+            {"data": {"parsed": {"info": {"tokenAmount": {"amount": "1000000000"}}}}}]}
+    d = deps(); d["simulate"] = sim
+    r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=REAL, **d)
+    assert calls["n"] == 2 and r["status"] == "ok" and r["transaction"]
+
+
 def test_bad_rate_vs_market_warns():
     r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=REAL,
                 **deps(prices={WSOL: 72.0, TOKEN: 0.05}))   # 1000 tokens * $0.05 = $50 for $72 of SOL

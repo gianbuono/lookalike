@@ -26,6 +26,7 @@ TOKEN_2022_PROGRAM = Pubkey.from_string("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpP
 ATA_PROGRAM = Pubkey.from_string("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL")
 NATIVE_MINTS = {"SOL", "11111111111111111111111111111111", "So11111111111111111111111111111111111111112"}
 LAMPORTS = 10 ** 9
+SLIPPAGE_MSG = "The price moved more than your 1% limit between the quote and now. Run the check again."
 
 
 class SendError(ValueError):
@@ -183,6 +184,8 @@ def explain(err, logs):
     if err is None:
         return None
     text = " ".join(logs).lower() + " " + str(err).lower()
+    if "0x1771" in text or "'custom': 6001" in text:     # Jupiter: SlippageToleranceExceeded
+        return SLIPPAGE_MSG
     if "insufficient lamports" in text or "insufficientfundsforrent" in text:
         return "Not enough SOL to cover this amount plus the network fee."
     if "error: insufficient funds" in text:          # the token program's own message
