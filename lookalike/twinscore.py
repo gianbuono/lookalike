@@ -1,4 +1,5 @@
-"""The Twin Score: how likely an address is a planted copy (a "twin") of someone a wallet really pays.
+"""The Twin Score: a 0-100 risk score that an address is a planted copy (a "twin") of someone a wallet really pays.
+It is a score, not a calibrated probability: see tools/eval_twinscore.py for how it measures on labelled data.
 
 Five signals, each adding or removing evidence, read from the wallet's own history and Lookalike's attack graph:
 
@@ -16,7 +17,9 @@ from dataclasses import dataclass, field
 
 from .detect import build_contacts
 
+ENGINE = "twinscore-1"       # returned with every result: same input + same engine = same result
 PRIOR = -3.0                 # most addresses are not twins
+CORRELATED_CAP = 7.0         # shape, timing and behaviour describe one planting event: don't let them inflate each other
 TWIN_AT, SUSPICIOUS_AT = 80, 40
 KNOWN_SYMBOLS = {"SOL", "WSOL", "USDC", "USDT", "JUP", "BONK", "ETH", "BTC", "WBTC", "WETH", "PYUSD", "JITOSOL", "MSOL"}
 
@@ -86,7 +89,7 @@ def score_address(transfers, address, *, graph=None, saved_contacts=frozenset(),
     saved = set(saved_contacts)
     contacts = build_contacts(transfers, bait_tokens)
     cand = contacts.get(address)
-    points, reasons, signals = PRIOR, [], {}
+    points, reasons, signals, evidence = PRIOR, [], {}, []
 
     def add(signal, pts, reason=None, **extra):
         nonlocal points
@@ -117,9 +120,15 @@ def score_address(transfers, address, *, graph=None, saved_contacts=frozenset(),
     # 2. Timing: how soon after a real exchange with that contact it first showed up.
     if best and cand:
         appeared = cand.first_in or cand.first_seen
-        before = [t.at for t in transfers if t.counterparty == imitates and t.at <= appeared]
+        before = [t for t in transfers if t.counterparty == imitates and t.at <= appeared]
+        planted = min((t for t in transfers if t.counterparty == address and t.direction == "in"),
+                      key=lambda t: t.at, default=None)
         if before:
-            d = (appeared - max(before)).total_seconds()
+            real_tx = max(before, key=lambda t: t.at)
+            evidence.append({"what": f"real payment to {_short(imitates)}", "tx": real_tx.tx, "at": real_tx.at.isoformat()})
+            if planted:
+                evidence.append({"what": "the twin's first transfer to you", "tx": planted.tx, "at": planted.at.isoformat()})
+            d = (appeared - real_tx.at).total_seconds()
             if d <= 60:
                 add("timing", 2.5, f"appeared {_ago(d)} after a real payment to {_short(imitates)}", delay_s=d)
             elif d <= 600:
@@ -152,6 +161,15 @@ def score_address(transfers, address, *, graph=None, saved_contacts=frozenset(),
         add("network", 3.0 if n >= 3 else 2.0, f"a known twin, seen baiting {n} wallet{'s' if n != 1 else ''}",
             role="twin", baited=n)
 
+    correlated = sum(signals[k]["points"] for k in ("shape", "timing", "behaviour") if k in signals)
+    if correlated > CORRELATED_CAP:
+        points -= correlated - CORRELATED_CAP
     score = round(100 / (1 + math.exp(-points)))
     level = "twin" if score >= TWIN_AT else "suspicious" if score >= SUSPICIOUS_AT else "clear"
-    return {"score": score, "level": level, "imitates": imitates, "reasons": reasons, "signals": signals}
+    # No evidence either way (never in this wallet's history, copies no contact, unknown to the graph) is not a
+    # pass: absence of evidence is reported as unknown, never as "clear".
+    if level == "clear" and cand is None and not best and not signals:
+        level = "unknown"
+        reasons.append("it has never appeared in this wallet's history, so there is nothing to judge it by")
+    return {"score": score, "level": level, "imitates": imitates, "reasons": reasons, "signals": signals,
+            "evidence": [e for e in evidence if e["tx"]], "engine": ENGINE}

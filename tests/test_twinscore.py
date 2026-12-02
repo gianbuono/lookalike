@@ -42,8 +42,9 @@ def test_network_alone_raises_a_flag_with_its_reason():
     assert score_address([], twin, graph=Graph(twins={twin: 12}))["signals"]["network"]["baited"] == 12
 
 
-def test_a_new_address_and_a_saved_contact_are_clear():
-    assert score_address([], "9xTV94SRKfq3o5VHJYRyhTK5SWrUQLDja1eoKtHX3hLD")["level"] == "clear"
+def test_a_new_address_is_unknown_never_clear_and_a_saved_contact_is_clear():
+    s = score_address([], "9xTV94SRKfq3o5VHJYRyhTK5SWrUQLDja1eoKtHX3hLD")
+    assert s["level"] == "unknown" and "nothing to judge" in s["reasons"][0]
     case = CASES[0]
     assert score_address(history(case), case["fake"], saved_contacts={case["fake"]})["level"] == "clear"
 
@@ -51,3 +52,20 @@ def test_a_new_address_and_a_saved_contact_are_clear():
 def test_spoofed_symbols():
     assert spoofs_symbol("SՕԼ") == "SOL" and spoofs_symbol("USDС") == "USDC"     # Armenian, Cyrillic
     assert spoofs_symbol("SOL") is None and spoofs_symbol("ПРИВЕТ") is None and spoofs_symbol(None) is None
+
+
+def test_results_carry_evidence_links_and_the_engine_version():
+    case = CASES[0]
+    s = score_address(history(case), case["fake"])
+    assert s["engine"] == "twinscore-1"
+    txs = {e["tx"] for e in s["evidence"]}
+    # the twin first appeared on 16 Oct: the real payment at 11:44:39 and its dust 9 s later
+    first = {e["sig"] for e in case["timeline"] if e["at"] in ("2025-10-16T11:44:39+00:00", "2025-10-16T11:44:48+00:00")}
+    assert txs == first
+
+
+def test_correlated_signals_are_capped():
+    case = CASES[0]
+    s = score_address(history(case), case["fake"])
+    assert sum(s["signals"][k]["points"] for k in ("shape", "timing", "behaviour")) > 7.0
+    assert s["score"] <= 99                          # capped: they describe one planting event

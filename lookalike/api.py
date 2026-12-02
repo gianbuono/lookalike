@@ -84,7 +84,7 @@ def _graph():
 
 
 def _score(s):
-    return {"score": s["score"], "level": s["level"], "reasons": s["reasons"]}
+    return {k: s[k] for k in ("score", "level", "reasons", "evidence", "engine")}
 
 
 def _contact(c):

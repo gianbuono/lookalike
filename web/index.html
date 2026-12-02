@@ -461,15 +461,17 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .tscore .tsn span{font-size:.66rem;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
 .tscore .tsbar{grid-column:1;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
 .tscore .tsbar i{display:block;height:100%;border-radius:3px;background:currentColor}
-.tscore.twin{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))} .tscore.suspicious{color:var(--warn)} .tscore.clear{color:var(--real)}
+.tscore.twin{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))} .tscore.suspicious{color:var(--warn)} .tscore.clear{color:var(--real)} .tscore.unknown{color:var(--faint)}
 .tscore ul{grid-column:2;grid-row:1/3;margin:0;padding-left:1.05rem;font-size:.82rem;color:var(--muted);display:grid;gap:.15rem}
 .tscore ul li::marker{color:currentColor}
+.tscore .tsev{grid-column:2;margin:.1rem 0 0;font-size:.74rem;color:var(--faint)} .tscore .tsev a{color:var(--muted)}
 .chk .tscore{grid-column:2}
 @media (max-width:560px){
   .tscore{grid-template-columns:1fr;gap:.45rem}
   .tscore .tsn{flex-direction:row;align-items:baseline;gap:.5rem}
   .tscore .tsbar{grid-column:1}
   .tscore ul{grid-column:1;grid-row:auto}
+  .tscore .tsev{grid-column:1}
 }
 
 /* clean-up and permissions (#14, #15) */
@@ -850,11 +852,13 @@ function renderPortfolio(){
 // The Twin Score: how likely an address is a planted copy, with the reasons it counted.
 function scoreBox(t){
   if(!t) return "";
-  const label={twin:"Twin",suspicious:"Suspicious",clear:"No sign"}[t.level]||"";
-  const rs=(t.reasons||[]).length?t.reasons:["no sign of a planted copy in this wallet's history"];
+  // Four levels, never "safe": twin, suspicious, unknown (nothing to judge by), no known threat (checks done, none found).
+  const label={twin:"Twin",suspicious:"Suspicious",unknown:"Unknown",clear:"No known threat"}[t.level]||"";
+  const rs=(t.reasons||[]).length?t.reasons:["no known threat in the checks performed on this wallet's history"];
   return `<div class="tscore ${t.level}" role="group" aria-label="Twin Score ${t.score} out of 100, ${label}">
-    <div class="tsn"><b>${t.score}</b><span>Twin Score</span></div><div class="tsbar" aria-hidden="true"><i style="width:${t.score}%"></i></div>
-    <ul>${rs.map(r=>`<li>${esc(r.charAt(0).toUpperCase()+r.slice(1))}</li>`).join("")}</ul></div>`;
+    <div class="tsn"><b>${t.level==="unknown"?"?":t.score}</b><span>${t.level==="unknown"?"Unknown":"Twin Score"}</span></div><div class="tsbar" aria-hidden="true"><i style="width:${t.score}%"></i></div>
+    <ul>${rs.map(r=>`<li>${esc(r.charAt(0).toUpperCase()+r.slice(1))}</li>`).join("")}</ul>
+    ${(t.evidence||[]).length?`<p class="tsev">Evidence: ${t.evidence.map(e=>`<a href="https://solscan.io/tx/${esc(e.tx)}" target="_blank" rel="noopener">${esc(e.what)}, ${when(e.at)}</a>`).join(" · ")}</p>`:""}</div>`;
 }
 function renderAlerts(){
   if(!S.tokens){ return; }
