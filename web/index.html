@@ -147,6 +147,8 @@ a.pick{color:var(--ink);text-decoration:none;font-weight:600}
 @media (max-width:560px){#wallet-pick{position:fixed;left:12px;right:12px;top:64px;min-width:0}}
 .pick:hover{background:var(--bg)}
 .pick img{border-radius:5px}
+.pick-note{margin:.1rem .6rem .45rem;padding:.5rem .6rem;border-radius:8px;background:var(--warn-soft);font-size:.78rem;line-height:1.4;color:var(--ink)}
+.pick-note a{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px}
 /* send */
 .flabel{display:block;font-weight:600;font-size:.84rem;margin:.9rem 0 .35rem}
 .finput{width:100%;font:400 .9rem var(--body);padding:.65rem .8rem;border:1px solid var(--line-strong);border-radius:10px;background:var(--raised);color:var(--ink)}
@@ -1368,7 +1370,8 @@ async function connect(){
   btn.disabled=false; btn.textContent=label;
   if(kit){
     $("wallet-pick").innerHTML=`
-      <button type="button" class="pick" id="pick-phone"><b>Phone wallet</b><span>Scan a QR code from your wallet app's scanner (not the phone camera)</span></button>
+      <button type="button" class="pick" id="pick-phone"><b>Phone wallet</b><span>Scan a QR code from your wallet app's scanner (not the phone camera). Works with Phantom, Solflare and Backpack.</span></button>
+      <p class="pick-note"><b>Using MetaMask?</b> It can't connect to Solana by QR code. On your phone, open <a href="https://metamask.app.link/dapp/${location.host}" target="_blank" rel="noopener">${esc(location.host)} in the MetaMask app's browser</a> instead.</p>
       <button type="button" class="pick" id="pick-ext"><b>Browser extension</b><span>MetaMask, Phantom, Solflare or Backpack installed in this browser</span></button>`;
     $("pick-phone").addEventListener("click",()=>{ $("wallet-pick").hidden=true; kit.open({view:"ConnectingWalletConnect"}); });
     $("pick-ext").addEventListener("click",()=>{ $("wallet-pick").hidden=true; kit.open(); });
