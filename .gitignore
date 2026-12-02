@@ -16,3 +16,6 @@ node_modules/
 
 # Local editor and preview config
 .claude/
+
+# Deployment setup and notes: server-specific, never in the public repo
+deploy/
