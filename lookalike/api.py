@@ -4,8 +4,8 @@ import pathlib
 import re
 import time
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from pydantic import BaseModel
@@ -19,6 +19,7 @@ from . import tokens as token_check
 from .check import check_address
 from .coingecko import CoinGecko
 from .detect import find_lookalikes, is_dust, transfers_from_coingecko
+from .limits import RateLimiter, client_ip
 
 WEB = pathlib.Path(__file__).resolve().parent.parent / "web"
 B58 = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
@@ -27,6 +28,22 @@ SCAN_TTL = 300  # seconds a wallet's history is reused before reading CoinGecko 
 app = FastAPI(title="Lookalike")
 _cg = None
 _scans = {}
+_limits = RateLimiter()
+UNLIMITED = {"/api/config", "/api/usage"}
+
+
+@app.middleware("http")
+async def rate_limit(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and path not in UNLIMITED:
+        ip = client_ip(request.headers, request.client.host if request.client else "?")
+        if not _limits.allow(ip):
+            return JSONResponse({"detail": "You're going a bit fast. Wait a few minutes and try again."},
+                                status_code=429, headers={"Retry-After": str(_limits.retry_after(ip))})
+        if _cg is not None and _limits.budget_left(_cg.calls) <= 0:
+            return JSONResponse({"detail": "Lookalike has used today's data allowance. Please try again tomorrow."},
+                                status_code=503)
+    return await call_next(request)
 
 
 def cg():
