@@ -8,7 +8,11 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from pydantic import BaseModel
+
 from . import portfolio as portfolio_mod
+from . import send as send_mod
+from . import solana_tx
 from . import tokens as token_check
 from .check import check_address
 from .coingecko import CoinGecko
@@ -144,6 +148,43 @@ def history(wallet: str, limit: int = Query(200, ge=1, le=500)):
                     "token": t.token, "symbol": t.symbol, "amount": str(t.amount), "tx": t.tx,
                     "dust": is_dust(t), "fake_of": fake_of.get(t.counterparty)})
     return {"wallet": wallet, "transfers": out, "source": "Data by Coingecko API (onchain wallet transfers)."}
+
+
+class SendRequest(BaseModel):
+    sender: str
+    to: str
+    amount: str
+    mint: str | None = None           # None or "SOL" for SOL
+    saved_contacts: list[str] = []
+    acknowledge: bool = False         # send to a flagged recipient on purpose
+
+
+def _token_verdict(mint, rows):
+    info = cg().token_info(mint) or {}
+    symbol = info.get("symbol") or "token"
+    recs = {r.mint: r for r in token_check.received_tokens(rows)}
+    rec = recs.get(mint) or token_check.Received(mint, symbol, info.get("name") or "")
+    listed = token_check.listed_for_symbol(cg(), symbol) if token_check.worth_searching(rec, info) else []
+    return vars(token_check.classify(rec, info, listed)), symbol
+
+
+@app.post("/api/send/prepare")
+def send_prepare(req: SendRequest):
+    sender, to = _valid(req.sender), _valid(req.to.strip())
+    saved = [s for s in req.saved_contacts if B58.match(s)]
+    rows = _rows(sender, 5)
+    mint = None if (req.mint in (None, "", "SOL")) else _valid(req.mint)
+    verdict, symbol = _token_verdict(mint, rows) if mint else (None, "SOL")
+    try:
+        return send_mod.prepare(
+            sender, to, req.amount, mint, history=transfers_from_coingecko(sender, rows), saved=saved,
+            token_verdict=verdict, symbol=symbol, mint_info=solana_tx.mint_info, simulate=solana_tx.simulate,
+            recipient_account_exists=lambda a: solana_tx.rpc("getAccountInfo", [a, {"encoding": "base64"}])["value"] is not None,
+            acknowledge=req.acknowledge)
+    except solana_tx.SendError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, f"Couldn't reach the Solana network to simulate this. Try again in a moment. ({e})")
 
 
 @app.get("/api/config")

@@ -1,0 +1,110 @@
+"""Prepare a send: run every check, then (unless blocked) hand back the transaction to sign.
+
+Checks, in order:
+1. Recipient: a saved or known contact (ok), unknown (warn: confirm it with the person), or a planted
+   look-alike of a real contact (block).
+2. Token: listed on CoinGecko (ok), unlisted (warn), or an impersonator / bait token (warn).
+3. Simulation: the real transfer run as the sending wallet. A failure blocks it, with the reason.
+
+Dependencies are passed in, so the logic is tested without a network.
+"""
+from decimal import Decimal
+from urllib.parse import quote, urlencode
+
+from .check import check_address
+from .solana_tx import NATIVE_MINTS, SendError, build_transfer, tx_base64
+
+BASE_FEE_SOL = Decimal("0.000005")
+ATA_RENT_SOL = Decimal("0.00203928")
+
+
+def _short(a):
+    return f"{a[:4]}…{a[-4:]}"
+
+
+def recipient_check(history, to, saved):
+    r = check_address(history, to, saved_contacts=frozenset(saved))
+    if r["verdict"] == "fake":
+        paid = " This wallet has already paid it once." if r.get("paid_before") else ""
+        return {"name": "recipient", "level": "block", "title": "This is a fake address",
+                "detail": f"It imitates your contact {_short(r['imitates'])}: it {r['reason']}.{paid} "
+                          "Send to the real contact instead.", "imitates": r["imitates"]}
+    if r["verdict"] == "known":
+        if r.get("saved"):
+            how = "a saved contact"
+        elif r.get("sent_to"):
+            how = f"someone this wallet has paid {r['sent_to']}× before"
+        else:
+            how = f"a known contact: it has sent this wallet {r['received_from']}×"
+        return {"name": "recipient", "level": "ok", "title": "Known recipient",
+                "detail": f"{_short(to)} is {how}."}
+    return {"name": "recipient", "level": "warn", "title": "New address",
+            "detail": "This wallet has never dealt with it, and it doesn't imitate any contact. "
+                      "Confirm it with the person directly, not from a chat or your history."}
+
+
+def token_check(mint, symbol, token_verdict):
+    if mint is None or mint in NATIVE_MINTS:
+        return {"name": "token", "level": "ok", "title": "Sending SOL", "detail": "Solana's native token."}
+    v = token_verdict or {}
+    if v.get("verdict") == "REAL":
+        return {"name": "token", "level": "ok", "title": f"Real {symbol}", "detail": v.get("reason", "")}
+    if v.get("verdict") in ("IMPERSONATOR", "BAIT"):
+        return {"name": "token", "level": "warn", "title": f"{symbol} looks fake",
+                "detail": f"It {v.get('reason')}. The recipient may not be able to use or sell it."}
+    return {"name": "token", "level": "warn", "title": f"{symbol} isn't listed on CoinGecko",
+            "detail": "We can't confirm it's the token the recipient expects."}
+
+
+def solana_pay_url(to, amount, mint, label="Lookalike", message=None):
+    params = {"amount": str(Decimal(str(amount)).normalize())}
+    if mint and mint not in NATIVE_MINTS:
+        params["spl-token"] = mint
+    params["label"] = label
+    if message:
+        params["message"] = message
+    return f"solana:{to}?{urlencode(params, quote_via=quote)}"
+
+
+def prepare(sender, to, amount, mint, *, history, saved=(), token_verdict=None, symbol="SOL",
+            mint_info=None, simulate=None, recipient_account_exists=None, acknowledge=False):
+    checks = [recipient_check(history, to, saved), token_check(mint, symbol, token_verdict)]
+
+    kw = {}
+    if mint and mint not in NATIVE_MINTS:
+        dec, prog = mint_info(mint)
+        kw = {"mint": mint, "decimals": dec, "token_program": prog}
+    tx, details = build_transfer(sender, to, amount, **kw)
+
+    sim = simulate(tx, watch=[sender]) if simulate else None
+    if sim is not None:
+        if sim["ok"]:
+            fee = BASE_FEE_SOL
+            extra = ""
+            if details["kind"] == "TOKEN" and recipient_account_exists is not None and not recipient_account_exists(details["recipient_token_account"]):
+                fee += ATA_RENT_SOL
+                extra = f" It includes {ATA_RENT_SOL} SOL to open the recipient's {symbol} account, which they don't have yet."
+            checks.append({"name": "simulation", "level": "ok", "title": "Simulated: it goes through",
+                           "detail": f"We ran this exact transfer as your wallet. Cost about {fee.normalize()} SOL "
+                                     f"plus any priority fee your wallet adds.{extra}"})
+        else:
+            checks.append({"name": "simulation", "level": "block", "title": "Simulated: it would fail",
+                           "detail": sim["error"]})
+
+    blocked = any(c["level"] == "block" for c in checks)
+    sim_failed = any(c["name"] == "simulation" and c["level"] == "block" for c in checks)
+    status = "blocked" if blocked else "warn" if any(c["level"] == "warn" for c in checks) else "ok"
+    # A fake recipient can be overridden only on purpose; a failing simulation never can.
+    signable = not sim_failed and (not blocked or acknowledge)
+    return {
+        "status": status,
+        "checks": checks,
+        "amount": str(amount), "symbol": symbol, "to": to, "from": sender, "mint": mint,
+        "raw": details["raw"], "decimals": details["decimals"],
+        "transaction": tx_base64(tx) if signable else None,
+        "solana_pay": solana_pay_url(to, amount, mint, message=f"Checked by Lookalike: {symbol} to {_short(to)}")
+                      if signable else None,
+    }
+
+
+__all__ = ["prepare", "SendError"]
