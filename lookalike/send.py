@@ -22,8 +22,18 @@ def _short(a):
     return f"{a[:4]}…{a[-4:]}"
 
 
-def recipient_check(history, to, saved):
-    r = check_address(history, to, saved_contacts=frozenset(saved))
+def recipient_check(history, to, saved, graph=None):
+    r = check_address(history, to, saved_contacts=frozenset(saved), graph=graph)
+    score = r["twin_score"]
+    out = _recipient(r, to)
+    out["twin_score"] = score
+    if out["level"] == "warn" and score["level"] == "suspicious":
+        out.update(title=f"Suspicious address · Twin Score {score['score']}",
+                   detail="It " + "; it ".join(score["reasons"]) + ". Confirm it with the person directly before sending.")
+    return out
+
+
+def _recipient(r, to):
     if r["verdict"] == "fake":
         paid = " This wallet has already paid it once." if r.get("paid_before") else ""
         return {"name": "recipient", "level": "block", "title": "This is a fake address",
@@ -68,8 +78,8 @@ def solana_pay_url(to, amount, mint, label="Lookalike", message=None):
 
 def prepare(sender, to, amount, mint, *, history, saved=(), token_verdict=None, symbol="SOL",
             mint_info=None, simulate=None, recipient_account_exists=None, acknowledge=False, blockhash=None,
-            cu_price=None):
-    checks = [recipient_check(history, to, saved), token_check(mint, symbol, token_verdict)]
+            cu_price=None, graph=None):
+    checks = [recipient_check(history, to, saved, graph), token_check(mint, symbol, token_verdict)]
 
     kw = {}
     if mint and mint not in NATIVE_MINTS:

@@ -451,6 +451,17 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 @media (max-width:640px){.tl li{grid-template-columns:minmax(0,1fr) auto}.tl time{grid-column:1/-1}}
 .case-src{font-size:.78rem;color:var(--faint);margin-top:.8rem}
 .case-src a{color:var(--muted)}
+
+/* Twin Score (#25) */
+.tscore{display:grid;grid-template-columns:5.2rem minmax(0,1fr);gap:.4rem .9rem;align-items:center;margin-top:.65rem;padding:.65rem .8rem;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.tscore .tsn{display:flex;flex-direction:column;align-items:flex-start;gap:.15rem}
+.tscore .tsn b{font:700 1.55rem/1 var(--display);font-variant-numeric:tabular-nums}
+.tscore .tsn span{font-size:.66rem;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+.tscore .tsbar{grid-column:1;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.tscore .tsbar i{display:block;height:100%;border-radius:3px;background:currentColor}
+.tscore.twin{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))} .tscore.suspicious{color:var(--warn)} .tscore.clear{color:var(--real)}
+.tscore ul{grid-column:2;grid-row:1/3;margin:0;padding-left:1.05rem;font-size:.82rem;color:var(--muted);display:grid;gap:.15rem}
+.tscore ul li::marker{color:currentColor}
 @media (prefers-reduced-motion:reduce){ .livedot,.atk.fresh{animation:none!important} }
 @media (prefers-reduced-motion:reduce){ .hero-rosette,.holo-text,.btn,.v-REAL,.status.bad::after{animation:none!important} }
 </style>
@@ -809,6 +820,15 @@ function renderPortfolio(){
     </div>`;}).join("") : `<div class="empty">No holdings found.</div>`;
 }
 
+// The Twin Score: how likely an address is a planted copy, with the reasons it counted.
+function scoreBox(t){
+  if(!t) return "";
+  const label={twin:"Twin",suspicious:"Suspicious",clear:"No sign"}[t.level]||"";
+  const rs=(t.reasons||[]).length?t.reasons:["no sign of a planted copy in this wallet's history"];
+  return `<div class="tscore ${t.level}" role="group" aria-label="Twin Score ${t.score} out of 100, ${label}">
+    <div class="tsn"><b>${t.score}</b><span>Twin Score</span></div><div class="tsbar" aria-hidden="true"><i style="width:${t.score}%"></i></div>
+    <ul>${rs.map(r=>`<li>${esc(r.charAt(0).toUpperCase()+r.slice(1))}</li>`).join("")}</ul></div>`;
+}
 function renderAlerts(){
   if(!S.tokens){ return; }
   const list=alerts();
@@ -819,7 +839,7 @@ function renderAlerts(){
     if(a.kind==="addr") return `<div class="alert"><div class="ai">${ICON.addr}</div><div>
       <h3>A fake copy of your contact ${safe(a.f.original.address)} was planted</h3><time>${when(a.at)}</time>
       <p>Planted ${delayText(a.x.delay_s)}. It ${a.x.dust_only?"sent you dust":"sent you bait tokens"} so it shows up in your history looking just like the real one.</p>
-      <div class="pair"><span class="lbl real">Real</span><span class="addr-t real">${ends(a.f.original.address,a.x.address)}</span><span class="lbl fake">Fake</span><span class="addr-t fake">${ends(a.x.address,a.f.original.address)}</span></div></div></div>`;
+      <div class="pair"><span class="lbl real">Real</span><span class="addr-t real">${ends(a.f.original.address,a.x.address)}</span><span class="lbl fake">Fake</span><span class="addr-t fake">${ends(a.x.address,a.f.original.address)}</span></div>${scoreBox(a.x.twin_score)}</div></div>`;
     const t=a.t;
     return `<div class="alert"><div class="ai">${ICON.tok}</div><div>
       <h3>${t.verdict==="IMPERSONATOR"?`Fake ${esc(t.symbol)} token received`:`Bait token ${esc(t.symbol)} received`}</h3><time>${when(t.first)}${t.times>1?` · ${t.times} times`:""}</time>
@@ -858,9 +878,10 @@ async function check(address){
   $("answer").innerHTML =
     d.verdict==="fake" ? `<div class="answer fake"><h3>Stop. This is a fake.</h3>
       <div class="pair"><span class="lbl fake">Pasted</span><span class="addr-t fake">${ends(address,d.imitates)}</span><span class="lbl real">Contact</span><span class="addr-t real">${ends(d.imitates,address)}</span></div>
-      <p>It ${esc(d.reason)}.${d.paid_before?" This wallet has already paid it.":""} Send to the real contact instead, and never copy it from history.</p></div>`
-    : d.verdict==="known" ? `<div class="answer known"><h3>Known contact.</h3><p>This wallet has sent to it ${d.sent_to}× and received from it ${d.received_from}×. Last seen ${when(d.last_seen)}.</p></div>`
-    : `<div class="answer unknown"><h3>Unknown address.</h3><p>It isn't in this wallet's history and doesn't imitate any contact. Confirm it with the person directly before sending.</p></div>`;
+      <p>It ${esc(d.reason)}.${d.paid_before?" This wallet has already paid it.":""} Send to the real contact instead, and never copy it from history.</p>${scoreBox(d.twin_score)}</div>`
+    : d.verdict==="known" ? `<div class="answer known"><h3>Known contact.</h3><p>This wallet has sent to it ${d.sent_to}× and received from it ${d.received_from}×. Last seen ${when(d.last_seen)}.</p>${scoreBox(d.twin_score)}</div>`
+    : d.twin_score && d.twin_score.level==="suspicious" ? `<div class="answer unknown"><h3>Suspicious address.</h3><p>The rules don't match it to a contact, but the Twin Score found warning signs. Confirm it with the person directly before sending.</p>${scoreBox(d.twin_score)}</div>`
+    : `<div class="answer unknown"><h3>Unknown address.</h3><p>It isn't in this wallet's history and doesn't imitate any contact. Confirm it with the person directly before sending.</p>${scoreBox(d.twin_score)}</div>`;
 }
 
 /* ---------- progress (#9) ---------- */
@@ -1032,7 +1053,7 @@ function renderSendResult(d){
   const fake=d.checks.find(c=>c.name==="recipient"&&c.level==="block");
   const simFail=d.checks.some(c=>c.name==="simulation"&&c.level==="block");
   let h=`<div class="result ${d.status}"><div class="head">${head}: ${esc(d.amount)} ${esc(d.symbol)} to ${safe(d.to)}</div>`;
-  h+=d.checks.map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p></div>`).join("");
+  h+=d.checks.map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p>${c.name==="recipient"?scoreBox(c.twin_score):""}</div>`).join("");
   if(d.transaction){
     h+=`<div class="actions">
       ${S.own?`<div><button class="btn" type="button" id="sign-btn">Sign and send in your wallet</button><div class="note" id="sign-note"></div></div>`:""}

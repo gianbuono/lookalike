@@ -259,6 +259,12 @@ class Runner:
         with self.lock:
             return self.t.snapshot(limit)
 
+    def graph(self):
+        """What the tracker knows, for the Twin Score's network signal."""
+        from .twinscore import Graph
+        with self.lock:
+            return Graph(twins={f: len(i["targets"]) for f, i in self.t.fakes.items()}, funders=set(self.t.funders))
+
     # -- one step -----------------------------------------------------------------------------------------
     def _allowed(self):
         day = datetime.now(timezone.utc).date()

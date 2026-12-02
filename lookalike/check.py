@@ -1,5 +1,6 @@
 """Check one address against a wallet's history: a known contact, a fake of one, or unknown."""
 from .detect import build_contacts, find_lookalikes
+from .twinscore import score_address
 
 
 def _shared(a, b):
@@ -12,8 +13,20 @@ def _shared(a, b):
     return p, q
 
 
-def check_address(transfers, address, saved_contacts=frozenset(), bait_tokens=frozenset()):
-    """Return {"verdict": "fake" | "known" | "unknown", ...} for `address` as seen from this history."""
+def check_address(transfers, address, saved_contacts=frozenset(), bait_tokens=frozenset(), graph=None):
+    """Return {"verdict": "fake" | "known" | "unknown", ..., "twin_score": {...}} for `address` as seen from this
+    history. The rules give the verdict; the Twin Score adds its probability and reasons, and when the rules
+    don't know an address but the score's evidence is strong (forgery, the attack graph), it becomes "fake"."""
+    r = _rule_verdict(transfers, address, saved_contacts, bait_tokens)
+    s = score_address(transfers, address, graph=graph, saved_contacts=saved_contacts, bait_tokens=bait_tokens)
+    r["twin_score"] = s
+    if r["verdict"] == "unknown" and s["level"] == "twin":
+        r.update(verdict="fake", imitates=s["imitates"], confidence="high", delay_s=None, paid_before=False,
+                 reason="; ".join(s["reasons"][:2]))
+    return r
+
+
+def _rule_verdict(transfers, address, saved_contacts, bait_tokens):
     contacts = build_contacts(transfers, bait_tokens)
     findings = find_lookalikes(transfers, saved_contacts, bait_tokens)
 

@@ -22,6 +22,7 @@ from . import tokens as token_check
 from .check import check_address
 from .coingecko import CoinGecko
 from .detect import find_lookalikes, is_dust, transfers_from_coingecko
+from .twinscore import Graph, score_address
 from .limits import RateLimiter, client_ip
 
 WEB = pathlib.Path(__file__).resolve().parent.parent / "web"
@@ -76,6 +77,15 @@ def _history(wallet, pages):
     return transfers_from_coingecko(wallet, rows), len(rows)
 
 
+def _graph():
+    """The attack graph from the live tracker (empty when it's off), for the Twin Score's network signal."""
+    return _tracker.graph() if _tracker else Graph()
+
+
+def _score(s):
+    return {"score": s["score"], "level": s["level"], "reasons": s["reasons"]}
+
+
 def _contact(c):
     return {"address": c.address, "first_seen": c.first_seen.isoformat(), "last_seen": c.last_seen.isoformat(),
             "received": c.n_in, "sent": c.n_out, "dust_only": c.only_dust_in}
@@ -96,12 +106,13 @@ def scan(wallet: str, pages: int = Query(5, ge=1, le=5)):
             return None
         return f.delays_s.get(x.address)
 
+    graph = _graph()
     out = []
     for f in findings:
         out.append({
             "verdict": f.verdict, "confidence": f.confidence, "victim": f.victim,
             "original": _contact(f.original) if f.original else None,
-            "fakes": [dict(_contact(x), delay_s=delay(f, x),
+            "fakes": [dict(_contact(x), delay_s=delay(f, x), twin_score=_score(score_address(tr, x.address, graph=graph)),
                            paid=[(s, str(a), at.isoformat()) for _, s, a, at in x.sent_to_it]) for x in f.fakes],
             "members": [_contact(m) for m in f.members] if f.verdict == "ask" else [],
         })
@@ -122,7 +133,7 @@ def scan(wallet: str, pages: int = Query(5, ge=1, le=5)):
 @app.get("/api/check")
 def check(wallet: str, address: str, pages: int = Query(5, ge=1, le=5)):
     tr, _ = _history(_valid(wallet), pages)
-    return check_address(tr, _valid(address.strip()))
+    return check_address(tr, _valid(address.strip()), graph=_graph())
 
 
 @app.get("/api/tokens/{wallet}")
@@ -209,7 +220,7 @@ def send_prepare(req: SendRequest):
             # The wallet signs exactly what it gets, so the transaction carries a fresh blockhash (valid ~1 min)
             # and a priority fee, without which busy-network transfers get dropped.
             blockhash=solana_tx.rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"],
-            cu_price=solana_tx.priority_price([sender, to]))
+            cu_price=solana_tx.priority_price([sender, to]), graph=_graph())
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
