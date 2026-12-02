@@ -376,7 +376,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .navlink:hover{border-color:var(--line-strong)} .navlink[aria-current="page"]{border-color:color-mix(in srgb,var(--fake) 55%,transparent)}
 .livedot{width:8px;height:8px;border-radius:50%;background:var(--fake);box-shadow:0 0 0 0 color-mix(in srgb,var(--fake) 60%,transparent);animation:ping 1.8s infinite}
 @keyframes ping{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
-@media (max-width:560px){.navlink .nl-text{display:none}.navlink{padding:.45rem}.bar-in .pill{display:none}}
+@media (max-width:560px){.nl-cases{display:none!important}.navlink .nl-text{display:none}.navlink{padding:.45rem}.bar-in .pill{display:none}}
 .seelive{margin-top:.55rem;font-size:.84rem;color:var(--muted)} .seelive a{color:var(--ink);font-weight:600}
 .atk-head{position:relative;margin:1.4rem 0 1.1rem}
 .atk-head h1{display:flex;align-items:center;gap:.7rem;margin:0 0 .4rem}
@@ -423,6 +423,34 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .traps li em{font-style:normal;display:block;color:var(--muted);margin-top:.1rem}
 .traps li em strong{color:var(--real);font-weight:600}
 @media (max-width:720px){.vs,.traps{grid-template-columns:1fr}}
+
+/* case history */
+.case{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1.2rem 1.25rem;margin-bottom:1rem}
+.case-top{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .7rem;margin-bottom:.3rem}
+.case-top time{font-size:.8rem;color:var(--faint)}
+.case h2{font:700 1.15rem/1.3 var(--display);margin:.2rem 0 .2rem}
+.case .lossline{font-size:.9rem;color:var(--muted);margin:0 0 .8rem}
+.case .lossline b{color:var(--fake);font-size:1.05rem}
+.case .story{font-size:.9rem;margin:.7rem 0;max-width:780px}
+.case .notable{font-size:.85rem;color:var(--muted);border-left:3px solid var(--fake);padding:.1rem 0 .1rem .7rem;margin:.6rem 0 1rem;max-width:780px}
+.case .notable b{color:var(--ink)}
+.tl{list-style:none;margin:0;padding:0;border-left:2px solid var(--line);margin-left:.35rem}
+.tl li{position:relative;padding:.35rem 0 .35rem 1rem;display:grid;grid-template-columns:12.2rem minmax(0,1fr) auto;gap:.2rem .8rem;font-size:.84rem;align-items:baseline}
+.tl li::before{content:"";position:absolute;left:-6px;top:.75rem;width:10px;height:10px;border-radius:50%;background:var(--line-strong)}
+.tl li.real::before{background:var(--real)} .tl li.dust::before,.tl li.forged::before{background:var(--fake);opacity:.6}
+.tl li.test::before{background:var(--warn)} .tl li.loss::before{background:var(--fake);box-shadow:0 0 0 4px var(--fake-soft)}
+.tl time{font-size:.76rem;color:var(--faint);font-variant-numeric:tabular-nums}
+.tl .amt{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.tl li.loss{font-weight:600} .tl li.loss .amt{color:var(--fake)}
+.tl li.dust,.tl li.forged{color:var(--muted)}
+.tl a{color:var(--faint);font-size:.74rem;text-decoration:underline;text-underline-offset:2px}
+.tl li.stop{padding:.45rem .7rem .45rem 1rem;margin:.3rem 0;border-radius:0 10px 10px 0;background:var(--real-soft);display:block;font-size:.86rem}
+.tl li.stop::before{background:var(--real);box-shadow:0 0 0 4px var(--real-soft)}
+.tl li.stop b{color:var(--real)}
+.tl li.after{opacity:.55}
+@media (max-width:640px){.tl li{grid-template-columns:minmax(0,1fr) auto}.tl time{grid-column:1/-1}}
+.case-src{font-size:.78rem;color:var(--faint);margin-top:.8rem}
+.case-src a{color:var(--muted)}
 @media (prefers-reduced-motion:reduce){ .livedot,.atk.fresh{animation:none!important} }
 @media (prefers-reduced-motion:reduce){ .hero-rosette,.holo-text,.btn,.v-REAL,.status.bad::after{animation:none!important} }
 </style>
@@ -435,6 +463,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
       <path d="M14 2.5L23.5 6v7c0 6-4 10.5-9.5 12.5z" fill="#000" opacity=".22"/></svg>
     <span class="wordmark" aria-hidden="true">L<svg class="o" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4.4" fill="url(#lg-holo)"/></svg><svg class="o" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4.4" fill="url(#lg-holo)" opacity=".55"/></svg>kalike</span>
   </a>
+  <a class="navlink nl-cases" href="/cases" id="nav-cases">Cases</a>
   <a class="navlink" href="/attacks" id="nav-live" aria-label="Live attacks"><span class="livedot" aria-hidden="true"></span><span class="nl-text" aria-hidden="true">Live attacks</span></a>
   <span class="pill">Beta</span>
   <button class="theme-btn" type="button" id="theme-btn" aria-label="Switch to light mode"></button>
@@ -476,6 +505,15 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
     <p class="atk-how"><b>How it works.</b> Each fake address exists to send dust or a bait token to people. A fake's own history, read from CoinGecko's on-chain API, lists every wallet it targeted. Each of those wallets' histories reveals more fakes, from other bots. If a wallet a fake targeted later sends it real value, that is a phished payment: it shows here in red, valued at CoinGecko prices. Times are when the bait landed on chain. The tracker runs at a gentle, fixed pace, so the stream fills over hours, not seconds.</p>
   </section>
 
+  <section id="cases-view" hidden aria-labelledby="cases-title">
+    <div class="atk-head">
+      <h1 id="cases-title">Case history</h1>
+      <p class="sub">Real losses to address poisoning on Solana, checked transaction by transaction on chain. For each one, we ran Lookalike's detector on the victim's history exactly as it stood before the money left.</p>
+    </div>
+    <div id="cases-list"><div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Loading the cases…</span></div></div>
+    <p class="atk-how">Cases come from published investigations (credited on each), and we only list one after confirming every transaction ourselves on a Solana node. Dollar values use CoinGecko's price on the day. <a href="/attacks">See the attempts happening now</a>.</p>
+  </section>
+
   <section class="tiles" id="landing" aria-label="What Lookalike does">
     <div class="tile"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></div>
       <h3>Get your SOL back</h3><p>Every token you've held left a small deposit behind. Most wallets have some stuck; Lookalike returns it free.</p></div>
@@ -495,7 +533,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
       <div class="poison"><h3><span class="verdict v-FAKE">Address poisoning</span> crypto's version, with nothing to click</h3>
         <p>A bot sends you a tiny amount from an address that starts and ends like someone you've paid before. Now it sits in your own history, the one place you trust:</p>
         <div class="lookpair"><span class="real"><i>Real</i><span class="end">3iAq</span>DuNqJNxrapmdwiUtsM9jrgaiBLCFNzFeCA57<span class="end">jbVK</span></span><span class="fake"><i>Fake</i><span class="end">3iAq</span>abkBrNd9pNzGei89F182okpYkdriJNEzkpWB<span class="end">jbVK</span></span></div>
-        <p>One day you copy the address you always use, and it's the fake. Your keys are never touched: you sign the payment yourself, so your wallet sees nothing wrong, and it can't be reversed. <a href="/attacks">Watch it happen live</a>.</p></div>
+        <p>One day you copy the address you always use, and it's the fake. Your keys are never touched: you sign the payment yourself, so your wallet sees nothing wrong, and it can't be reversed. <a href="/attacks">Watch it happen live</a>, or read <a href="/cases">two real losses</a>, $194,000 between them.</p></div>
     </div>
     <div class="traps">
       <div><h3>When you send</h3><ol>
@@ -1340,7 +1378,41 @@ function showAttacks(){
   $("nav-live").setAttribute("aria-current","page");
   loadAttacks(); ATK.timer=setInterval(()=>{ if(!document.hidden) loadAttacks(); }, 15000);
 }
+
+/* ---------- case history ---------- */
+const utc=iso=>new Date(iso).toLocaleString("en-GB",{timeZone:"UTC",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" UTC";
+const exact=v=>{ const n=Number(v); return n>=1?n.toLocaleString("en-US",{maximumFractionDigits:2,minimumFractionDigits:n%1?2:0}):String(v); };
+const KIND={real:"Real payment",dust:"Fake planted",forged:"Forged entry",test:"Test to the fake",loss:"Loss"};
+function renderCase(c){
+  let stopped=false;
+  const items=c.timeline.map(e=>{
+    let pre="";
+    if(!stopped && e.at>=c.stop_at){ stopped=true;
+      pre=`<li class="stop"><b>Lookalike stops it here.</b> ${esc(c.stop_text)}</li>`; }
+    return pre+`<li class="${e.kind}${stopped?" after":""}"><time>${utc(e.at)}</time>
+      <span>${esc(e.text)}</span>
+      <span><span class="amt">${esc(exact(e.amount))} ${esc(e.symbol)}</span> <a href="https://solscan.io/tx/${esc(e.sig)}" target="_blank" rel="noopener" aria-label="${esc(KIND[e.kind])} transaction on Solscan">tx</a></span></li>`;
+  }).join("");
+  return `<article class="case" id="${esc(c.id)}">
+    <div class="case-top"><span class="verdict v-FAKE">Paid a fake</span><span class="verdict v-REAL">Verified on chain</span><time>${new Date(c.date).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"})}</time></div>
+    <h2>${esc(c.headline)}</h2>
+    <p class="lossline">Lost <b>${usd(c.loss.usd)}</b> · ${esc(c.loss.price_note)}</p>
+    <div class="lookpair"><span class="real"><i>Real</i>${ends(c.real,c.fake)}</span><span class="fake"><i>Fake</i>${ends(c.fake,c.real)}</span></div>
+    <p class="story">${esc(c.story)}</p>
+    <p class="notable"><b>What stands out.</b> ${esc(c.notable)}</p>
+    <ol class="tl">${items}</ol>
+    <p class="case-src">Real: ${esc(c.real_label)} · Victim <a href="https://solscan.io/account/${esc(c.victim)}" target="_blank" rel="noopener">${safe(c.victim)}</a> · Fake <a href="https://solscan.io/account/${esc(c.fake)}" target="_blank" rel="noopener">${safe(c.fake)}</a> · First reported by <a href="${esc(c.source.url)}" target="_blank" rel="noopener">${esc(c.source.name)}</a></p>
+  </article>`;
+}
+async function showCases(){
+  document.title="Case history · Lookalike";
+  $("scan-form").hidden=true; $("landing").hidden=true; $("stops").hidden=true; $("results").hidden=true; $("cases-view").hidden=false;
+  $("nav-cases").setAttribute("aria-current","page");
+  try{ const d=await getJSON("/static/cases.json"); $("cases-list").innerHTML=d.cases.map(renderCase).join(""); }
+  catch(e){ $("cases-list").innerHTML=`<p class="err">Couldn't load the cases.</p>`; }
+}
 if(location.pathname==="/attacks") showAttacks();
+else if(location.pathname==="/cases") showCases();
 else{
   const q=new URLSearchParams(location.search).get("wallet");
   if(q && B58.test(q)){ $("wallet").value=q; open(q); }

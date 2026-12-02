@@ -441,4 +441,9 @@ def attacks_page():
     return FileResponse(WEB / "index.html")
 
 
+@app.get("/cases")
+def cases_page():
+    return FileResponse(WEB / "index.html")
+
+
 app.mount("/static", StaticFiles(directory=WEB), name="static")

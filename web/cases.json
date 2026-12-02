@@ -1,0 +1,61 @@
+{
+  "note": "Real Solana address-poisoning losses, each verified transaction by transaction on chain. tests/test_cases.py runs Lookalike's detector on each victim's history as it stood just before the money left.",
+  "cases": [
+    {
+      "id": "gate-2025-11-17",
+      "date": "2025-11-17",
+      "headline": "30,749.80 USDT sent to a fake Gate.io deposit address",
+      "loss": {"amount": "30749.80", "symbol": "USDT", "usd": 30733, "price_note": "USDT at $0.9995, CoinGecko's price that day"},
+      "victim": "5tCdfzYn6Tcxeuo26K6Ggs4twaR3eJZ9hegNMpX9RUr7",
+      "real": "8SnDMnwnkKdKNtiL5Tq1Zxaf86Wig9oSNjKkW2cMGNKH",
+      "real_label": "Gate.io deposit address",
+      "fake": "8SnDSTuTzYmBs69W39iaoGyGVjHjeuRjgegH7BEMGNKH",
+      "copied": {"start": 4, "end": 5},
+      "source": {"name": "Bitquery", "url": "https://bitquery.io/investigations/address-poisoning-solana"},
+      "story": "This wallet paid the same Gate.io deposit address seven times. The fake was planted a month before the loss and re-planted within seconds of every payment, so it always sat right next to the real one in the history. On 17 November the owner sent $10 to Gate.io as usual, and 12 seconds later the fake was planted again. Two minutes after that they sent another $10, copied from their history: to the fake. It arrived, which proves nothing about who receives it, and 78 seconds later the rest followed.",
+      "notable": "Patience: the bot dusted this wallet four times on 16 October, a month before it paid off.",
+      "stop_at": "2025-11-17T10:32:58+00:00",
+      "stop_text": "The second $10, and so the 30,749.80 after it, would never have left. Lookalike's recipient check flags 8SnD…EMGNKH as a fake of the Gate.io address this wallet had paid seven times: it copies the first 4 and last 5 characters, and it had only ever sent dust.",
+      "timeline": [
+        {"at": "2025-09-15T02:12:38+00:00", "kind": "real", "text": "Pays the Gate.io address", "amount": "100", "symbol": "USDT", "sig": "4EfpfnUkDBvqY1vandajBcZvFmh7LaDRLyPoNkM26nvmmX3gJbBTubyjxaEK2v2MPgn4853poLvvJdH81PLtv2EP"},
+        {"at": "2025-09-15T02:28:48+00:00", "kind": "real", "text": "Pays the Gate.io address", "amount": "2890.80", "symbol": "USDT", "sig": "355vWy6XVvkYAjs4qJGGwngkKsZrwXvkJoW4qCpKimDsPcbJ4ndpaeNddUFDj1XQDaz4z7GZ9aVExZVCQTS68NJk"},
+        {"at": "2025-10-16T11:44:39+00:00", "kind": "real", "text": "Pays the Gate.io address", "amount": "10", "symbol": "USDT", "sig": "3EeG34mgrcf3LgkKAiLCHTuckSXnBvwGwQQNXLPMrenNtzq5v8K9zxgXnyLhcywnMC9tazrpZyvuB5w9ZKhNEKHF"},
+        {"at": "2025-10-16T11:44:48+00:00", "kind": "dust", "text": "The fake is planted, 9 seconds later", "amount": "0.00001", "symbol": "SOL", "sig": "3qWPzoAKW5TqaKLnqoJtzpRNVQLpLzKWErzHTUns7L83bXrTKuyz3znshnWzJ8MjgzHzdMX734XZjv57ZrwyEj3W"},
+        {"at": "2025-10-16T12:48:57+00:00", "kind": "real", "text": "Pays the Gate.io address", "amount": "10", "symbol": "USDT", "sig": "3TmRkjfUuv1ywNPpfxdz2DDWMtzYsz5hrVS8MqvsawpUyHnaFZL4QZXYWBxhrWa4Qoc4Tw2t1LnnVVbVzgp8YpVj"},
+        {"at": "2025-10-16T12:49:00+00:00", "kind": "dust", "text": "Planted again, 3 seconds later", "amount": "0.00001", "symbol": "SOL", "sig": "67g3cPpZrNcBLsEExVF4sYHpBnsPbhdNuWT9mKmBCc12eqqWzwTMXCCwXdaxuX4p8iNA2DBTn5myY6AUA9pY9f8J"},
+        {"at": "2025-10-16T12:55:54+00:00", "kind": "real", "text": "Pays the Gate.io address", "amount": "100", "symbol": "USDT", "sig": "48yqsZ7ZTF9uwnTKYQzaDmvx8Mk6e4sMQP7ugH9bBiePC1bPKV4GMqukiUQ6dqWVuSzH9b1Dazcw1XtMLdogpFca"},
+        {"at": "2025-10-16T12:55:58+00:00", "kind": "dust", "text": "Planted again, 4 seconds later", "amount": "0.00001", "symbol": "SOL", "sig": "WKfFtshdgz7mQ4XbuX3FXXcrub2k7BNQsyKpSohoD5wL9SujBnvp7V2euDyrscx7B15UakfKb3HCZoikeY9cgGD"},
+        {"at": "2025-10-16T13:00:34+00:00", "kind": "real", "text": "Pays the Gate.io address", "amount": "13143.80", "symbol": "USDT", "sig": "4Tdq9vgzBUJdybF1bLbDt6kdDaxDX8RF4xk9EEqm16NbTHMbydZvrdaSrWS36aPnRhqUmNqfAX1mzg48TaocA7xX"},
+        {"at": "2025-10-16T13:00:39+00:00", "kind": "dust", "text": "Planted again, 5 seconds later", "amount": "0.00001", "symbol": "SOL", "sig": "3QbP4vUhvESScxB1gAhWJ4Xj1aDeKFbrtYjGZDStMRSg2A2o7gqsLgjnVDgvDZYTEN7SfvGwNokcbd4hicSbYJbW"},
+        {"at": "2025-11-17T10:30:30+00:00", "kind": "real", "text": "Pays the Gate.io address", "amount": "10", "symbol": "USDT", "sig": "h5x4TYmJrkjE9xRsgRx1fSde4LrC9hZacXMHwGNA37xCB6QbKkGqsRxjRqK181q1Btw36TLrcRgUF3qXA9Vh475"},
+        {"at": "2025-11-17T10:30:42+00:00", "kind": "dust", "text": "Planted again, 12 seconds later", "amount": "0.00001", "symbol": "SOL", "sig": "5H5GbCma3iMLwPKVFmptdLEX12kxu7fh6tbDTQXSSXaq59xJigpwXpzRawxCr1j4Ri1a33ySNeGfuW2Khd7KWTXe"},
+        {"at": "2025-11-17T10:32:58+00:00", "kind": "test", "text": "A second $10, copied from history: to the fake", "amount": "10", "symbol": "USDT", "sig": "YJUMEyyeTvCwDCAFXpfs62icfgPw5tnzybho3NSPwCiAShdKsje8ESR9epsvBRj6BVZ7WXrMwiFBuTFcb6rAPFh"},
+        {"at": "2025-11-17T10:34:16+00:00", "kind": "loss", "text": "The rest follows, 78 seconds later", "amount": "30749.80", "symbol": "USDT", "sig": "QjYL7NCJ8WSQR5w7yFks82GsdFFtjY4J3MPJfrYFKhWrNRztRohfW8vsz9qK2KnkKAy4y4qug66B9Y6naSoyH8w"}
+      ]
+    },
+    {
+      "id": "cryptocom-2025-12-03",
+      "date": "2025-12-03",
+      "headline": "1,176.73 SOL sent to a fake Crypto.com deposit address",
+      "loss": {"amount": "1176.73", "symbol": "SOL", "usd": 163180, "price_note": "SOL at $138.67, CoinGecko's price that day"},
+      "victim": "9xTV94SRKfq3o5VHJYRyhTK5SWrUQLDja1eoKtHX3hLD",
+      "real": "HJ7fn4kcgekayxSSD5gEMp6d8tzgDQ4WoBvJsfsBrYEz",
+      "real_label": "Crypto.com deposit address",
+      "fake": "HJ7f9habMFyy1H8ZMMoQzHQ4vC48Z3ZPkTpawsfBrYEz",
+      "copied": {"start": 4, "end": 5},
+      "source": {"name": "Bitquery", "url": "https://bitquery.io/investigations/address-poisoning-solana"},
+      "story": "The owner sent 10 SOL to their Crypto.com deposit address. Eleven seconds later the fake sent dust. Four seconds after that, the attacker made the wallet's own history lie: a token they control, named “CoinEx SOL” with the symbol “SՕԼ” spelled in Armenian letters, was pulled out of the victim's wallet into the fake, so the history now showed “you sent 10 SOL” to the fake as well. 52 minutes later the owner copied it and sent 1,176.73 SOL.",
+      "notable": "A forged outgoing payment: the attacker's token has a permanent delegate, a power to move it out of any wallet, so it could fake a payment the owner never made.",
+      "stop_at": "2025-12-03T19:28:59+00:00",
+      "stop_text": "The 1,176.73 SOL would never have left. Lookalike's recipient check flags HJ7f…rYEz as a fake of the Crypto.com address: it copies the first 4 and last 5 characters, appeared seconds after the real payment, and nothing real ever came from it. The forged “payment” doesn't fool it.",
+      "timeline": [
+        {"at": "2025-11-27T16:22:32+00:00", "kind": "real", "text": "Pays the Crypto.com address", "amount": "2.22", "symbol": "SOL", "sig": "4z38vEyZmccD3XuE5EVd5JSs1HqhTTRpcGiXA9cDXMK2YuXJ272bfbtxRU6FxEtM8ghn5JbdtmoTSKtjtBx7Kmrk"},
+        {"at": "2025-12-03T18:37:00+00:00", "kind": "real", "text": "Pays the Crypto.com address", "amount": "10", "symbol": "SOL", "sig": "5HnpjDt9HVorchPPYgz2NHXSpc8H9R4nRdajaW8pxtSaTbBCq9iz7zog6nJdvPY8h2nuC7MZgKvVuzp8MYeHZo8N"},
+        {"at": "2025-12-03T18:37:11+00:00", "kind": "dust", "text": "The fake is planted, 11 seconds later", "amount": "0.00001", "symbol": "SOL", "sig": "4hhpDZZsEAd5apY7K3A6aNtubKrrWNyPZNXKQSaDBbW1suCNU3jH3E6mGGrRb2jQr6bcvhnoGthY3gv73niRG7Lk"},
+        {"at": "2025-12-03T18:37:15+00:00", "kind": "forged", "text": "A forged “you sent 10 SՕԼ” to the fake, moved by the attacker", "amount": "10", "symbol": "SՕԼ", "token": "GiWY9kCgpiB25Lisu3vdxYMg2BfJPD1jjyjmfHtNG538", "sig": "4pcE8h6CFNcXXAfNkHsoaJprPvwnXXDgNpGRcSzg8Mzd6LQACeenFNHwXnU6gtvcNk6sX8mssGprdF34komAtkE1"},
+        {"at": "2025-12-03T18:37:29+00:00", "kind": "forged", "text": "And another forged entry", "amount": "0.0001", "symbol": "SՕԼ", "token": "GiWY9kCgpiB25Lisu3vdxYMg2BfJPD1jjyjmfHtNG538", "sig": "3xV6God7t3HnLm5dM3MCnWXjaJnYcyiFansxMYRn1TAqdaFcZdAJfdcAn6PdnN1751oLHKSEpfvoRbNAmxAoAreK"},
+        {"at": "2025-12-03T19:28:59+00:00", "kind": "loss", "text": "Copied from history: sent to the fake, 52 minutes later", "amount": "1176.73", "symbol": "SOL", "sig": "42MCeVaKQMSyC1kLKr4itDgM9aB1gSANatsFxSENutrUfpJc4y27RMj6SXs24uK39r9sn5Am17zpnAfdTgXuXgr4"}
+      ]
+    }
+  ]
+}
