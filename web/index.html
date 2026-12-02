@@ -758,6 +758,12 @@ async function open(wallet, own=false){
 
 /* ---------- derived ---------- */
 function fakeTokenSet(){ return new Map((S.tokens?.tokens||[]).filter(t=>t.verdict==="IMPERSONATOR"||t.verdict==="BAIT").map(t=>[t.mint,t])); }
+// Fake tokens received in the history we read, plus those still held (the portfolio flags ones that arrived
+// earlier), each mint once: the headline and banner match what the Portfolio shows.
+function fakeTokenCount(){
+  const held=(S.port?.holdings||[]).filter(h=>h.verdict==="IMPERSONATOR"||h.verdict==="BAIT").map(h=>h.mint);
+  return new Set([...fakeTokenSet().keys(), ...held]).size;
+}
 function alerts(){
   const out=[];
   for(const f of S.scan.findings){
@@ -775,7 +781,7 @@ function alerts(){
 function renderAll(){ renderStatus(); renderMetrics(); renderPortfolio(); renderAlerts(); renderActivity(); renderSend(); renderSwap(); }
 
 function renderStatus(){
-  const d=S.scan, nTok=S.tokens?fakeTokenSet().size:0, bad=d.fakes||nTok||d.victim;
+  const d=S.scan, nTok=S.tokens?fakeTokenCount():0, bad=d.fakes||nTok||d.victim;
   const parts=[]; if(d.fakes) parts.push(`${d.fakes} fake address${d.fakes>1?"es":""}`); if(nTok) parts.push(`${nTok} fake token${nTok>1?"s":""}`);
   $("status").className=`status ${bad?"bad":"good"}`;
   $("status").textContent = d.victim ? "This wallet has paid a fake address. See Alerts."
@@ -791,7 +797,8 @@ function usdShort(v){
   return usd(v);
 }
 function renderMetrics(){
-  const d=S.scan, nTok=S.tokens?fakeTokenSet().size:null, al=S.tokens?alerts().length:null;
+  const nTok=S.tokens?fakeTokenCount():null;
+  const d=S.scan, al=S.tokens?alerts().length:null;
   const pv=S.port?S.port.total_value_usd:null;
   $("metrics").innerHTML=[
     [S.port?usdShort(pv):"…","portfolio value","",S.port?`$${Number(pv).toLocaleString(undefined,{maximumFractionDigits:2})}`:""],
@@ -941,7 +948,7 @@ async function prepareReclaim(){
 }
 // After a confirmed reclaim: say what happened and offer a share. The post never includes the wallet address.
 function reclaimDone(sol, count){
-  const fakes=(S.scan?.fakes||0)+(S.tokens?fakeTokenSet().size:0);
+  const fakes=(S.scan?.fakes||0)+(S.tokens?fakeTokenCount():0);
   const text=`I just got back ${sol.toFixed(4)} SOL that was stuck in ${count} empty token account${count>1?"s":""} of my Solana wallet, free, with Lookalike.`+
     (fakes?` It also found ${fakes} fake address${fakes>1?"es":""} and tokens targeting me.`:"")+` Check yours:`;
   const href=`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(location.origin)}`;
