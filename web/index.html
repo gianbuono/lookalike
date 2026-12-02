@@ -370,6 +370,38 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .wordmark{font:700 1.06rem/1 var(--display);letter-spacing:.01em;display:inline-flex;align-items:baseline}
 .wordmark .o{width:.66em;height:.66em;margin:0 .03em;align-self:center;transform:translateY(.06em)}
 .mark{filter:drop-shadow(0 0 8px rgba(153,69,255,.4))}
+
+/* live attacks (#13) */
+.navlink{display:inline-flex;align-items:center;gap:.45rem;font-weight:600;font-size:.86rem;color:var(--ink);text-decoration:none;padding:.4rem .7rem;border-radius:10px;border:1px solid var(--line)}
+.navlink:hover{border-color:var(--line-strong)} .navlink[aria-current="page"]{border-color:color-mix(in srgb,var(--fake) 55%,transparent)}
+.livedot{width:8px;height:8px;border-radius:50%;background:var(--fake);box-shadow:0 0 0 0 color-mix(in srgb,var(--fake) 60%,transparent);animation:ping 1.8s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (max-width:560px){.navlink .nl-text{display:none}.navlink{padding:.45rem}.bar-in .pill{display:none}}
+.seelive{margin-top:.55rem;font-size:.84rem;color:var(--muted)} .seelive a{color:var(--ink);font-weight:600}
+.atk-head{position:relative;margin:1.4rem 0 1.1rem}
+.atk-head h1{display:flex;align-items:center;gap:.7rem;margin:0 0 .4rem}
+.atk-head .sub{font-size:.95rem;max-width:760px}
+.livebadge{display:inline-flex;align-items:center;gap:.4rem;font:600 .7rem var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--fake);padding:.25rem .55rem;border-radius:99px;background:var(--fake-soft)}
+.atk-paid{margin-bottom:1rem}
+.atk-paid h2,.atk-list h2{font-size:.95rem;margin:0 0 .5rem;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.atk-paid p{margin:0;color:var(--muted);font-size:.88rem}
+.atk-bar small{color:var(--faint);font-weight:400;font-size:.76rem}
+.atk{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:.25rem .9rem;padding:.8rem 0;border-top:1px solid var(--line);align-items:start}
+.atk:first-of-type{border-top:0}
+.atk time{font-size:.76rem;color:var(--faint);font-variant-numeric:tabular-nums;padding-top:.1rem}
+.atk .what{font-size:.88rem}
+.atk .what a{color:inherit;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:2px}
+.atk .pair{margin-top:.3rem;display:grid;grid-template-columns:none;gap:.1rem;font:400 .76rem var(--mono);color:var(--muted);word-break:break-all}
+.atk .pair>span{display:block}
+.atk .pair i{font-style:normal;display:inline-block;width:2.6rem;color:var(--faint);font-family:var(--body);font-size:.7rem;text-transform:uppercase;letter-spacing:.05em}
+.atk .st{font:600 .66rem var(--body);letter-spacing:.05em;text-transform:uppercase;padding:.2rem .5rem;border-radius:6px;white-space:nowrap;background:var(--bg);color:var(--muted)}
+.atk .st.paid{background:var(--fake);color:#fff}
+.atk.paid{background:var(--fake-soft);margin:0 -1.1rem;padding-left:1.1rem;padding-right:1.1rem}
+.atk.fresh{animation:rise .5s ease both}
+.atk.fresh time{color:var(--real)}
+@media (max-width:560px){.atk{grid-template-columns:minmax(0,1fr) auto}.atk time{grid-column:1/-1}}
+.atk-how{font-size:.82rem;color:var(--muted);margin:1rem 0 0;max-width:760px}
+@media (prefers-reduced-motion:reduce){ .livedot,.atk.fresh{animation:none!important} }
 @media (prefers-reduced-motion:reduce){ .hero-rosette,.holo-text,.btn,.v-REAL,.status.bad::after{animation:none!important} }
 </style>
 </head>
@@ -381,6 +413,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
       <path d="M14 2.5L23.5 6v7c0 6-4 10.5-9.5 12.5z" fill="#000" opacity=".22"/></svg>
     <span class="wordmark" aria-hidden="true">L<svg class="o" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4.4" fill="url(#lg-holo)"/></svg><svg class="o" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4.4" fill="url(#lg-holo)" opacity=".55"/></svg>kalike</span>
   </a>
+  <a class="navlink" href="/attacks" id="nav-live" aria-label="Live attacks"><span class="livedot" aria-hidden="true"></span><span class="nl-text" aria-hidden="true">Live attacks</span></a>
   <span class="pill">Beta</span>
   <button class="theme-btn" type="button" id="theme-btn" aria-label="Switch to light mode"></button>
   <div style="position:relative">
@@ -404,7 +437,22 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
       <button class="chip" type="button" data-sample="8N2ssXZGJbvVLszanERuCJpLZd2nuADgpZwLkDDxwNnS">24 fake addresses</button>
       <button class="chip" type="button" data-sample="D1XkpG4C34xGrtwiEDL6evUBVRwy8U2PwmjV73Dp2vyt">7 fake tokens</button>
     </div>
+    <div class="seelive"><span class="livedot" style="display:inline-block;margin-right:.35rem" aria-hidden="true"></span>See it happen: <a href="/attacks">poisoning attempts on Solana, live</a></div>
   </form>
+
+  <section id="attacks-view" hidden aria-labelledby="atk-title">
+    <div class="atk-head">
+      <h1 id="atk-title">Live attacks <span class="livebadge"><span class="livedot" aria-hidden="true"></span>Live</span></h1>
+      <p class="sub">Address poisoning, happening now on Solana. Bots plant look-alike addresses in people's histories, hoping one gets copied. Lookalike follows them: every wallet a planted fake sent bait to, and whether anyone fell for it and paid the fake.</p>
+    </div>
+    <div class="metrics" id="atk-metrics"></div>
+    <div class="panel atk-paid" id="atk-paid"></div>
+    <div class="panel atk-list">
+      <h2 class="atk-bar">Attempts, newest first <small id="atk-upd"></small></h2>
+      <div id="atk-stream" aria-live="polite"><div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Reading the stream…</span></div></div>
+    </div>
+    <p class="atk-how"><b>How it works.</b> Each fake address exists to send dust or a bait token to people. A fake's own history, read from CoinGecko's on-chain API, lists every wallet it targeted. Each of those wallets' histories reveals more fakes, from other bots. If a wallet a fake targeted later sends it real value, that is a phished payment: it shows here in red, valued at CoinGecko prices. Times are when the bait landed on chain. The tracker runs at a gentle, fixed pace, so the stream fills over hours, not seconds.</p>
+  </section>
 
   <section class="tiles" id="landing" aria-label="What Lookalike does">
     <div class="tile"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></div>
@@ -511,6 +559,9 @@ const S={wallet:null, own:false, scan:null, tokens:null, port:null, hist:null, a
 
 const short=a=>a?`${a.slice(0,4)}…${a.slice(-4)}`:"";
 const long=a=>`${a.slice(0,6)}…${a.slice(-6)}`;
+// Fakes copy an address's first and last characters, so "9Cqu…KYPk" can be the real contact or its fake.
+// Wherever the reader picks or trusts a contact, show a slice of the middle too: that part a fake can't match.
+const safe=a=>a?`${a.slice(0,4)}…${a.slice(18,22)}…${a.slice(-4)}`:"";
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const when=iso=>iso?new Date(iso).toLocaleString(undefined,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
 const usd=v=>v==null?"n/a":v>=1000?`$${Math.round(v).toLocaleString()}`:v>=1?`$${v.toFixed(2)}`:v>0?`$${v.toPrecision(2)}`:"$0";
@@ -678,9 +729,9 @@ function renderAlerts(){
   $("alert-list").innerHTML = list.length ? list.map(a=>{
     if(a.kind==="paid") return `<div class="alert critical"><div class="ai">${ICON.paid}</div><div>
       <h3>You sent ${esc(a.p[1])} ${esc(a.p[0])} to a fake address</h3><time>${when(a.p[2])}</time>
-      <p>It copies your contact ${short(a.f.original.address)}. Contact the recipient you meant to pay and report the fake.</p></div></div>`;
+      <p>It copies your contact ${safe(a.f.original.address)}. Contact the recipient you meant to pay and report the fake.</p></div></div>`;
     if(a.kind==="addr") return `<div class="alert"><div class="ai">${ICON.addr}</div><div>
-      <h3>A fake copy of your contact ${short(a.f.original.address)} was planted</h3><time>${when(a.at)}</time>
+      <h3>A fake copy of your contact ${safe(a.f.original.address)} was planted</h3><time>${when(a.at)}</time>
       <p>Planted ${delayText(a.x.delay_s)}. It ${a.x.dust_only?"sent you dust":"sent you bait tokens"} so it shows up in your history looking just like the real one.</p>
       <div class="pair"><span class="lbl real">Real</span><span class="addr-t real">${ends(a.f.original.address,a.x.address)}</span><span class="lbl fake">Fake</span><span class="addr-t fake">${ends(a.x.address,a.f.original.address)}</span></div></div></div>`;
     const t=a.t;
@@ -699,7 +750,7 @@ function renderActivity(){
   $("act-list").innerHTML = rows.length ? rows.slice(0,200).map(t=>{
     const flag=t.fake_of||t.ftok;
     const who = t.fake_of ? `<span class="addr-t fake">${ends(t.counterparty,t.fake_of)}</span>` : `<span class="addr-t">${long(t.counterparty)}</span>`;
-    const badges=[t.fake_of?`<span class="verdict v-FAKE">Fake address · copies ${short(t.fake_of)}</span>`:"", t.ftok?`<span class="verdict v-${t.ftok.verdict}">${LABEL[t.ftok.verdict]} token</span>`:"", t.dust&&!t.fake_of?`<span class="verdict v-UNKNOWN">Dust</span>`:""].join(" ");
+    const badges=[t.fake_of?`<span class="verdict v-FAKE">Fake address · copies ${safe(t.fake_of)}</span>`:"", t.ftok?`<span class="verdict v-${t.ftok.verdict}">${LABEL[t.ftok.verdict]} token</span>`:"", t.dust&&!t.fake_of?`<span class="verdict v-UNKNOWN">Dust</span>`:""].join(" ");
     return `<div class="item">
       <div class="dir ${flag?"flag":""}">${t.direction==="in"?ICON.in:ICON.out}</div>
       <div><div class="nm">${t.direction==="in"?"Received":"Sent"} ${amt(t.amount)} ${esc(t.symbol)}</div>
@@ -829,8 +880,8 @@ function suggestedContacts(){
 }
 function renderSendContacts(){
   const saved=savedContacts(), sugg=suggestedContacts().filter(a=>!saved.includes(a)).slice(0,6);
-  $("send-contacts").innerHTML = (saved.map(a=>`<span class="contact saved"><button type="button" class="cpick" data-to="${a}"><b>Saved</b> <span class="mono">${short(a)}</span></button><button type="button" class="cdel" data-del="${a}" aria-label="Remove ${short(a)} from saved contacts">×</button></span>`).join("")
-    + sugg.map(a=>`<button type="button" class="contact" data-to="${a}"><span class="mono">${short(a)}</span></button>`).join(""))
+  $("send-contacts").innerHTML = (saved.map(a=>`<span class="contact saved"><button type="button" class="cpick" data-to="${a}"><b>Saved</b> <span class="mono">${safe(a)}</span></button><button type="button" class="cdel" data-del="${a}" aria-label="Remove ${safe(a)} from saved contacts">×</button></span>`).join("")
+    + sugg.map(a=>`<button type="button" class="contact" data-to="${a}"><span class="mono">${safe(a)}</span></button>`).join(""))
     || `<span class="note">No contacts yet. After a checked send, you can save the recipient.</span>`;
   $("send-contacts").querySelectorAll("[data-to]").forEach(b=>b.addEventListener("click",()=>{ $("send-to").value=b.dataset.to; $("send-result").innerHTML=""; }));
   $("send-contacts").querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",()=>removeContact(b.dataset.del)));
@@ -894,17 +945,17 @@ function renderSendResult(d){
   const sym={ok:"✓",warn:"!",block:"✕"};
   const fake=d.checks.find(c=>c.name==="recipient"&&c.level==="block");
   const simFail=d.checks.some(c=>c.name==="simulation"&&c.level==="block");
-  let h=`<div class="result ${d.status}"><div class="head">${head}: ${esc(d.amount)} ${esc(d.symbol)} to ${short(d.to)}</div>`;
+  let h=`<div class="result ${d.status}"><div class="head">${head}: ${esc(d.amount)} ${esc(d.symbol)} to ${safe(d.to)}</div>`;
   h+=d.checks.map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p></div>`).join("");
   if(d.transaction){
     h+=`<div class="actions">
       ${S.own?`<div><button class="btn" type="button" id="sign-btn">Sign and send in your wallet</button><div class="note" id="sign-note"></div></div>`:""}
       <div class="qr" id="pay-qr" aria-label="Solana Pay QR code"></div>
       <div class="how"><b>Pay from your phone.</b> Scan this Solana Pay code with your wallet app's scanner. It carries the checked address and amount, so there's nothing to copy.
-        <div style="margin-top:.5rem"><button class="mini" type="button" id="save-contact">Save ${short(d.to)} as a contact</button></div></div>
+        <div style="margin-top:.5rem"><button class="mini" type="button" id="save-contact">Save ${safe(d.to)} as a contact</button></div></div>
     </div>`;
   }else if(fake && !simFail){
-    h+=`<div class="actions"><div class="how"><button class="btn" type="button" id="use-real">Send to the real contact ${short(fake.imitates)}</button>
+    h+=`<div class="actions"><div class="how"><button class="btn" type="button" id="use-real">Send to the real contact ${safe(fake.imitates)}</button>
       <label class="ack"><input type="checkbox" id="ack-box"> I know this isn't my contact and I still want to send to it</label>
       <button class="mini" type="button" id="ack-btn" style="margin-top:.4rem">Prepare it anyway</button></div></div>`;
   }
@@ -1194,8 +1245,58 @@ $("theme-btn").addEventListener("click",()=>{
 });
 paintThemeBtn();
 drawHero();
-const q=new URLSearchParams(location.search).get("wallet");
-if(q && B58.test(q)){ $("wallet").value=q; open(q); }
+
+/* ---------- live attacks (#13) ---------- */
+const ATK={seen:null, timer:null};
+function ago(iso){ const s=(Date.now()-new Date(iso))/1000;
+  return s<60?"just now":s<3600?`${Math.floor(s/60)} min ago`:s<86400?`${Math.floor(s/3600)} h ago`:`${Math.floor(s/86400)} d ago`; }
+function plantedText(s){ if(s==null||s<0) return "";
+  return s<120?` · planted ${Math.round(s)} s after the real transfer`:s<7200?` · planted ${Math.round(s/60)} min after the real transfer`:""; }
+function renderAttacks(d){
+  if(d.off){ $("atk-stream").innerHTML=`<p class="sub">The tracker isn't running on this server.</p>`; return; }
+  const st=d.stats||{};
+  $("atk-metrics").innerHTML=[
+    [(st.attempts||0).toLocaleString(),"attempts seen","bad"],
+    [(st.targets||0).toLocaleString(),"wallets targeted",""],
+    [(st.fakes||0).toLocaleString(),"fake addresses tracked",""],
+    [st.victims?`${st.victims} · ${usdShort(st.lost_usd)}`:"0","paid a fake",st.victims?"bad":"good"],
+  ].map(([v,l,c])=>`<div class="metric ${c}"><b>${v}</b><span>${l}</span></div>`).join("");
+  const pays=d.payments||[];
+  $("atk-paid").innerHTML = pays.length
+    ? `<h2><span class="verdict v-FAKE">Paid</span> ${pays.length} payment${pays.length>1?"s":""} to a planted fake</h2>`+
+      pays.map(p=>`<div class="atk paid"><time title="${esc(p.at)}">${ago(p.at)}</time>
+        <div><div class="what"><a href="/?wallet=${p.victim}">${safe(p.victim)}</a> sent <b>${esc(amt(p.amount))} ${esc(p.symbol)}</b>${p.usd!=null?` (${usd(p.usd)})`:""} to a fake of ${safe(p.imitates)}</div>
+        <div class="pair">${p.imitates?`<span class="real"><i>Real</i>${ends(p.imitates,p.fake)}</span>`:""}<span class="fake"><i>Fake</i>${p.imitates?ends(p.fake,p.imitates):p.fake}</span></div></div>
+        <a class="st paid" href="https://solscan.io/tx/${esc(p.tx)}" target="_blank" rel="noopener">Paid · tx</a></div>`).join("")
+    : `<h2><span class="verdict v-REAL">No one fooled yet</span></h2><p>Out of ${(st.targets||0).toLocaleString()} wallets these bots targeted, none has paid a fake so far. Most people never copy from their history, and that's the point: the bots only need one. When it happens, it shows here first, with the amount.</p>`;
+  const prev=ATK.seen; ATK.seen=new Set();
+  const rows=(d.stream||[]).map(a=>{
+    const key=a.tx+":"+a.target; ATK.seen.add(key);
+    const fresh=prev && !prev.has(key);
+    return `<div class="atk${a.paid?" paid":""}${fresh?" fresh":""}"><time title="${esc(a.at)}">${ago(a.at)}</time>
+      <div><div class="what">A fake${a.imitates?` of ${safe(a.imitates)}`:""} sent ${esc(amt(a.amount))} ${esc(a.symbol)} to <a href="/?wallet=${a.target}" title="Scan this wallet">${safe(a.target)}</a><span class="sub">${plantedText(a.delay_s)}</span></div>
+      <div class="pair">${a.imitates?`<span class="real"><i>Real</i>${ends(a.imitates,a.fake)}</span>`:""}<span class="fake"><i>Fake</i>${a.imitates?ends(a.fake,a.imitates):a.fake}</span></div></div>
+      <span class="st${a.paid?" paid":""}">${a.paid?"Paid":"Not paid"}</span></div>`;
+  });
+  $("atk-stream").innerHTML = rows.length ? rows.join("") : `<p class="sub">The tracker has just started. The first attempts appear within a minute or two.</p>`;
+  const t=d.tracker||{};
+  $("atk-upd").textContent = t.last_tick?` · tracker last read the chain ${ago(t.last_tick)} · ${(st.wallets_read||0)} wallets and ${(st.fakes_read||0)} fakes read`:"";
+}
+async function loadAttacks(){
+  try{ renderAttacks(await api("/api/attacks?limit=150")); }
+  catch(e){ if(!ATK.seen) $("atk-stream").innerHTML=`<p class="err">${esc(e.message||"Couldn't load the stream.")}</p>`; }
+}
+function showAttacks(){
+  document.title="Live attacks · Lookalike";
+  $("scan-form").hidden=true; $("landing").hidden=true; $("results").hidden=true; $("attacks-view").hidden=false;
+  $("nav-live").setAttribute("aria-current","page");
+  loadAttacks(); ATK.timer=setInterval(()=>{ if(!document.hidden) loadAttacks(); }, 15000);
+}
+if(location.pathname==="/attacks") showAttacks();
+else{
+  const q=new URLSearchParams(location.search).get("wallet");
+  if(q && B58.test(q)){ $("wallet").value=q; open(q); }
+}
 </script>
 </body>
 </html>

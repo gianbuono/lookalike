@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from pydantic import BaseModel
 
+from . import attacks
 from . import jupiter
 from . import portfolio as portfolio_mod
 from . import send as send_mod
@@ -31,7 +32,7 @@ app = FastAPI(title="Lookalike")
 _cg = None
 _scans = {}
 _limits = RateLimiter()
-UNLIMITED = {"/api/config", "/api/usage"}
+UNLIMITED = {"/api/config", "/api/usage", "/api/attacks"}   # none of these call CoinGecko
 
 
 @app.middleware("http")
@@ -404,8 +405,39 @@ def usage():
     return {"coingecko_calls_since_start": cg().calls if _cg else 0}
 
 
+_tracker = None
+
+
+@app.on_event("startup")
+def _start_tracker():
+    """The live-attacks tracker runs in the background when ATTACK_TRACKER=1 (production), never in tests."""
+    global _tracker
+    _tracker = attacks.from_env(cg(), _limits.budget_left) if os.environ.get("ATTACK_TRACKER") == "1" else None
+    if _tracker:
+        _tracker.start()
+
+
+@app.on_event("shutdown")
+def _save_tracker():
+    if _tracker:
+        _tracker.save()
+
+
+@app.get("/api/attacks")
+def attack_stream(limit: int = Query(120, ge=1, le=300)):
+    """Poisoning attempts the tracker has seen across Solana, newest first, and any that got paid."""
+    if _tracker is None:
+        return {"off": True, "stats": None, "stream": [], "payments": []}
+    return _tracker.snapshot(limit)
+
+
 @app.get("/")
 def index():
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/attacks")
+def attacks_page():
     return FileResponse(WEB / "index.html")
 
 

@@ -6,6 +6,8 @@ x-app: &app
   environment:
     PYTHONPATH: /app
     HOME: /tmp
+    ATTACK_TRACKER: "${ATTACK_TRACKER:-0}"     # the live-attacks tracker spends CoinGecko calls: off unless asked
+    ATTACK_TICK_S: "${ATTACK_TICK_S:-20}"
   volumes:
     - .:/app
     - ./data:/app/data
