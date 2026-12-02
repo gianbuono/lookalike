@@ -32,3 +32,19 @@ def test_daily_budget_resets_each_utc_day():
 def test_client_ip():
     assert client_ip({"x-forwarded-for": "1.2.3.4, 10.0.0.1"}, "172.18.0.5") == "1.2.3.4"
     assert client_ip({}, "127.0.0.1") == "127.0.0.1"
+
+
+def test_anonymous_counters_and_events(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from lookalike import api, db as dbmod
+    monkeypatch.setattr(dbmod, "_db", dbmod.DB(tmp_path / "c.db"))
+    c = TestClient(api.app)
+    assert c.post("/api/event", json={"name": "connect"}).status_code == 200
+    assert c.post("/api/event", json={"name": "first_result", "ms": 12_500}).status_code == 200
+    assert c.post("/api/event", json={"name": "first_result", "ms": 90_000}).status_code == 200
+    assert c.post("/api/event", json={"name": "my-wallet-address"}).status_code == 400     # only listed names
+    s = c.get("/api/stats").json()
+    assert s["totals"]["connect"] == 1 and s["totals"]["first_result"] == 2
+    assert s["funnel"]["first_result_avg_s"] == 51.25 and s["funnel"]["first_result_under_60s"] == 0.5
+    stored = dbmod._db.all("SELECT * FROM counters")
+    assert {r["name"] for r in stored} <= {"connect", "first_result", "first_result_ms_sum", "first_result_under_60s"}

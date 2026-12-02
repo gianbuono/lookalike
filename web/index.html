@@ -526,6 +526,8 @@ details.alert>summary:hover{background:var(--raised)}
 .rp-block b{color:var(--fake)}
 .rp-gone{margin-top:.7rem;font-size:.86rem;color:var(--muted)}
 .rp-ctl{display:flex;gap:.5rem;margin-top:.8rem}
+.priv h3{font:600 .98rem var(--display);margin:1.2rem 0 .3rem} .priv h3:first-child{margin-top:0}
+.priv p{margin:0;font-size:.92rem;color:var(--muted);max-width:780px;line-height:1.55} .priv p b{color:var(--ink)}
 .rp-track{display:flex;gap:4px;margin-bottom:.75rem}
 .rp-track i{flex:1;height:6px;border-radius:3px;background:var(--line);transition:background .6s ease,transform .6s ease}
 .rp-track i.done.real,.rp-track i.now.real{background:var(--real)} .rp-track i.done.dust,.rp-track i.now.dust,.rp-track i.done.forged,.rp-track i.now.forged{background:var(--fake)}
@@ -605,6 +607,29 @@ details.alert>summary:hover{background:var(--raised)}
     </div>
     <div id="cases-list"><div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Loading the cases…</span></div></div>
     <p class="atk-how">Cases come from published investigations (credited on each), and we only list one after confirming every transaction ourselves on a Solana node. Dollar values use CoinGecko's price on the day. <a href="/attacks">See the attempts happening now</a>.</p>
+  </section>
+
+  <section id="privacy-view" hidden aria-labelledby="privacy-title">
+    <div class="atk-head"><h1 id="privacy-title">Privacy</h1>
+      <p class="sub">Short version: Lookalike never asks for keys, seed phrases, an email or an account, and it keeps nothing that identifies you.</p></div>
+    <div class="panel priv">
+      <h3>When you scan an address</h3>
+      <p>The address you paste goes to our server, which reads its <b>public</b> on-chain history from CoinGecko's API and the Solana network. The results are cached for about 5 minutes so a reload is fast, then discarded. Token and price data, which isn't about you, is cached for up to a day.</p>
+      <h3>When you connect a wallet</h3>
+      <p>Your wallet shares only your public address. Lookalike never sees your keys. Every action (send, swap, reclaim, clean-up) is built and simulated first, then approved by you in your wallet. A signed transaction passes through our server on its way to the Solana network, where it becomes public anyway.</p>
+      <h3>Saved contacts and settings</h3>
+      <p>Saved contacts and your light or dark choice stay in your browser's storage. Contacts are sent to our server only to check a send, and aren't kept. There are no cookies.</p>
+      <h3>Live attacks and case history</h3>
+      <p>The attack tracker stores public on-chain data about address poisoning: twin addresses, the wallets they targeted, and the wallets that fund them. It's about attacks seen on Solana, not about visitors to this site, and it's kept so the attack graph can grow.</p>
+      <h3>What we count</h3>
+      <p>Anonymous daily totals only: scans started and finished, wallets connected, actions signed, and how long a first result takes. No addresses, no IPs, no visitor identifiers.</p>
+      <h3>Logs and rate limits</h3>
+      <p>The server keeps no request logs. To share the CoinGecko allowance fairly, your IP address is held in memory for 10 minutes to limit request rates, and is never written to disk.</p>
+      <h3>Services involved</h3>
+      <p>CoinGecko (on-chain and market data), a public Solana node (balances, simulation, sending), Jupiter (swap quotes), Google Fonts (the typefaces), and Reown / WalletConnect only if you connect a phone wallet by QR code. Each sees the requests it serves.</p>
+      <h3>Deleting your data</h3>
+      <p>There's nothing personal to delete: scan caches expire within minutes, and contacts live in your own browser. Clear the site's storage in your browser to remove them.</p>
+    </div>
   </section>
 
   <section class="tiles" id="landing" aria-label="What Lookalike does">
@@ -729,7 +754,7 @@ details.alert>summary:hover{background:var(--raised)}
 
 <footer>
   <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Coingecko API</a>. CoinGecko's GT score is theirs; detection rules and verdicts are Lookalike's.</span>
-  <span><a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · Lookalike beta · Long Tail hackathon</span>
+  <span><a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
 </footer>
 
 <script>
@@ -808,6 +833,9 @@ async function getJSON(url){ return api(url); }
 
 function setBusy(b){ const btn=$("scan-btn"); btn.disabled=b; btn.innerHTML=b?'<span class="spin" aria-hidden="true"></span>Reading the wallet…':"Free scan"; }
 
+// Anonymous daily counters (#31): an event name from a fixed list, never an address. Fire and forget.
+function track(name, extra){ try{ fetch("/api/event",{method:"POST",headers:{"content-type":"application/json"},
+  body:JSON.stringify({name,...(extra||{})}),keepalive:true}).catch(()=>{}); }catch(e){} }
 async function open(wallet, own=false){
   $("scan-err").textContent="";
   if(!wallet){ $("scan-err").textContent="Paste a wallet address first."; return; }
@@ -815,7 +843,9 @@ async function open(wallet, own=false){
   setBusy(true);
   Object.assign(S,{wallet, own, scan:null, tokens:null, port:null, hist:null, actFilter:"all"});
   try{
+    const t0=performance.now();
     S.scan=await getJSON(`/api/scan/${wallet}`);
+    track("first_result",{ms:Math.round(performance.now()-t0)});
   }catch(e){ $("scan-err").textContent=e.message; setBusy(false); return; }
   setBusy(false);
   if(!own) history.replaceState(null,"",`?wallet=${wallet}`);
@@ -1301,6 +1331,7 @@ async function signB64(b64, note, btn, after){
     clearInterval(clock);
     if(res.status==="confirmed"||res.status==="finalized"){
       note.innerHTML=`<div class="confirm"><svg class="drawn" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.5l3.2 3.2L17 9"/></svg><b style="color:var(--real)">Confirmed in ${Math.max(1,Math.round((Date.now()-t0)/1000))} s</b> ${link}</div>`;
+      track("signed_"+({"sign-btn":"send","swap-sign":"swap","rc-sign":"reclaim","cl-sign":"cleanup","rv-sign":"revoke"}[btn.id]||"send"));
       if(after) after();
     }else if(res.status==="failed"){
       note.innerHTML=`<b style="color:var(--fake)">Failed on-chain:</b> ${esc(res.error||"")} ${link}`; btn.disabled=false;
@@ -1393,7 +1424,7 @@ async function connectWith(w){
     const acct=(r?.accounts||w.accounts||[]).find(a=>(a.chains||[]).some(c=>c.startsWith("solana:")))||(r?.accounts||w.accounts)[0];
     if(!acct) throw new Error("no account");
     S.walletObj=w;
-    $("connect").textContent=`${w.name} · ${short(acct.address)}`; $("connect").classList.add("ghost");
+    $("connect").textContent=`${w.name} · ${short(acct.address)}`; $("connect").classList.add("ghost"); track("connect");
     open(acct.address, true);
   }catch(e){ $("scan-err").textContent=`${w.name} didn't connect. If it's MetaMask, make sure a Solana account is enabled in it. You can also view any wallet read-only below.`; }
 }
@@ -1415,7 +1446,7 @@ async function getAppKit(){
   });
   appKit.subscribeAccount(a=>{
     if(a?.isConnected && a.address && !(S.own && S.wallet===a.address)){
-      $("connect").textContent=`Connected · ${short(a.address)}`; $("connect").classList.add("ghost");
+      $("connect").textContent=`Connected · ${short(a.address)}`; $("connect").classList.add("ghost"); track("connect");
       open(a.address, true);
     }
   });
@@ -1483,7 +1514,7 @@ async function connectLegacy(){
   }
   try{
     const r=await p.connect(); const pk=(r?.publicKey||p.publicKey).toString(); S.legacy=p;
-    $("connect").textContent=short(pk); $("connect").classList.add("ghost");
+    $("connect").textContent=short(pk); $("connect").classList.add("ghost"); track("connect");
     open(pk, true);
   }catch(e){ $("scan-err").textContent="The wallet didn't connect. Try again, or view any wallet read-only below."; }
 }
@@ -1669,6 +1700,11 @@ async function showCases(){
 }
 if(location.pathname==="/attacks") showAttacks();
 else if(location.pathname==="/cases") showCases();
+else if(location.pathname==="/privacy"){
+  document.title="Privacy · Lookalike";
+  for(const id of ["scan-form","landing","stops","results"]) $(id).hidden=true;
+  $("privacy-view").hidden=false;
+}
 else{
   const q=new URLSearchParams(location.search).get("wallet");
   if(q && B58.test(q)){ $("wallet").value=q; open(q); }

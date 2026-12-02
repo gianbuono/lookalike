@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS payments (
   usd REAL, verified INTEGER DEFAULT 0, seen TEXT);
 CREATE TABLE IF NOT EXISTS funders (address TEXT PRIMARY KEY, twin TEXT, tx TEXT, at TEXT);
 CREATE TABLE IF NOT EXISTS pending (tx TEXT PRIMARY KEY, body TEXT);
+-- Anonymous daily totals (#31): event name and a count per UTC day. Never an address, an IP or a visitor id.
+CREATE TABLE IF NOT EXISTS counters (day TEXT, name TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (day, name));
 """
 
 
@@ -89,6 +91,19 @@ class DB:
 
     def meta_set(self, key, value):
         self.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, json.dumps(value)))
+
+    def bump(self, name, n=1):
+        """Add n to today's anonymous total for `name`."""
+        day = time.strftime("%Y-%m-%d", time.gmtime())
+        self.run("INSERT INTO counters (day, name, n) VALUES (?, ?, ?) "
+                 "ON CONFLICT(day, name) DO UPDATE SET n = n + excluded.n", (day, name, int(n)))
+
+    def counters(self, days=14):
+        since = time.strftime("%Y-%m-%d", time.gmtime(time.time() - days * 86400))
+        out = {}
+        for r in self.all("SELECT day, name, n FROM counters WHERE day > ? ORDER BY day", (since,)):
+            out.setdefault(r["day"], {})[r["name"]] = r["n"]
+        return out
 
     def cache_get(self, key):
         r = self.one("SELECT expires, body FROM cache WHERE key=?", (key,))

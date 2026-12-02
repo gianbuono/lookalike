@@ -96,7 +96,9 @@ def _contact(c):
 
 @app.get("/api/scan/{wallet}")
 def scan(wallet: str, pages: int = Query(5, ge=1, le=5)):
+    dbmod.get().bump("scan_started")
     tr, n_rows = _history(_valid(wallet), pages)
+    dbmod.get().bump("scan_completed")
     findings = find_lookalikes(tr)
     start = min((t.at for t in tr), default=None)
     end = max((t.at for t in tr), default=None)
@@ -527,6 +529,50 @@ def balance(wallet: str, mint: str = "SOL"):
         raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
 
 
+# -- anonymous counters (#31) -------------------------------------------------------------------------------
+EVENTS = {"connect", "first_result", "signed_send", "signed_swap", "signed_reclaim", "signed_cleanup", "signed_revoke"}
+
+
+class Event(BaseModel):
+    name: str
+    ms: float | None = None
+
+
+@app.post("/api/event")
+def event(e: Event):
+    """Count one anonymous event. Only names from a fixed list are accepted; nothing about the visitor is kept."""
+    if e.name not in EVENTS:
+        raise HTTPException(400, "Unknown event.")
+    db = dbmod.get()
+    if e.name == "first_result":
+        ms = max(0, min(int(e.ms or 0), 600_000))
+        db.bump("first_result"); db.bump("first_result_ms_sum", ms)
+        if ms < 60_000:
+            db.bump("first_result_under_60s")
+    else:
+        db.bump(e.name)
+    return {"ok": True}
+
+
+@app.get("/api/stats")
+def stats(days: int = Query(14, ge=1, le=90)):
+    """Daily anonymous totals, with the funnel and time to first result worked out."""
+    per_day = dbmod.get().counters(days)
+    tot = {}
+    for d in per_day.values():
+        for k, v in d.items():
+            tot[k] = tot.get(k, 0) + v
+    div = lambda a, b: round(a / b, 3) if b else None
+    signed = sum(v for k, v in tot.items() if k.startswith("signed_"))
+    return {"days": per_day, "totals": tot, "funnel": {
+        "scan_completion": div(tot.get("scan_completed", 0), tot.get("scan_started", 0)),
+        "connect_per_scan": div(tot.get("connect", 0), tot.get("scan_completed", 0)),
+        "signed_per_connect": div(signed, tot.get("connect", 0)),
+        "first_result_avg_s": div(tot.get("first_result_ms_sum", 0) / 1000, tot.get("first_result", 0)),
+        "first_result_under_60s": div(tot.get("first_result_under_60s", 0), tot.get("first_result", 0))},
+        "note": "Anonymous daily totals only: no addresses, no IPs, no visitor ids."}
+
+
 @app.get("/api/config")
 def config():
     """Public client config. The WalletConnect project ID is not a secret: it identifies the app to the relay."""
@@ -575,6 +621,11 @@ def case_replay(case_id: str):
     if not case:
         raise HTTPException(404, "No such case.")
     return replay_mod.replay(case)
+
+
+@app.get("/privacy")
+def privacy_page():
+    return FileResponse(WEB / "index.html")
 
 
 @app.get("/cases")
