@@ -112,8 +112,23 @@ def simulation_check(sim, received_raw, quoted_raw, min_raw, out_decimals, out_s
                       f" ({'+' if gap >= 0 else '−'}{_pct(gap)} vs the quote)."}
 
 
+SOL_OVERHEAD = 10_000_000      # lamports a SOL swap may spend beyond the amount: fees, priority, account setup
+
+
+def flows_check(spent_raw, in_raw, in_decimals, in_symbol, is_sol):
+    fmt = lambda raw: format((Decimal(raw) / (Decimal(10) ** in_decimals)).normalize(), "f")
+    limit = in_raw + (SOL_OVERHEAD if is_sol else 0)
+    if spent_raw > limit:
+        return {"name": "flows", "level": "block", "title": "It takes more than you asked",
+                "detail": f"Run as your wallet, this transaction takes {fmt(spent_raw)} {in_symbol}, more than the "
+                          f"{fmt(in_raw)} {in_symbol} you asked to swap. Don't sign it."}
+    extra = " including network fees and any account setup" if is_sol else ""
+    return {"name": "flows", "level": "ok", "title": "What leaves your wallet",
+            "detail": f"Run as your wallet, it takes {fmt(max(spent_raw, 0))} {in_symbol}{extra}, and nothing else."}
+
+
 def prepare(sender, in_mint, out_mint, amount, *, in_decimals, in_symbol, out_symbol, out_flags, out_verdict,
-            quote, swap_tx, simulate, balance, prices, acknowledge=False):
+            quote, swap_tx, simulate, balance, prices, acknowledge=False, inspect=None):
     in_m, out_m = _mint(in_mint), _mint(out_mint)
     if in_m == out_m:
         raise SendError("Pick two different tokens.")
@@ -144,7 +159,8 @@ def prepare(sender, in_mint, out_mint, amount, *, in_decimals, in_symbol, out_sy
         out_raw, min_raw = int(q["outAmount"]), int(q["otherAmountThreshold"])
         tx_b64 = swap_tx(q, sender)
         watch_key, pre = balance(sender, out_m)
-        sim = simulate(tx_b64, watch=[watch_key])
+        in_key, in_pre = balance(sender, in_m)
+        sim = simulate(tx_b64, watch=[watch_key, in_key])
         if sim["ok"] or sim.get("error") != SLIPPAGE_MSG:
             break
 
@@ -169,6 +185,23 @@ def prepare(sender, in_mint, out_mint, amount, *, in_decimals, in_symbol, out_sy
             if parsed:
                 received = int(parsed["info"]["tokenAmount"]["amount"]) - pre
     checks.append(simulation_check(sim, received, out_raw, min_raw, out_decimals, out_symbol))
+
+    # What leaves the wallet, from the same simulation: never more than asked (SOL also pays fees and setup).
+    spent = None
+    after = sim.get("accounts_after") or []
+    if sim["ok"] and len(after) > 1 and after[1]:
+        b = after[1]
+        if in_m == WSOL:
+            spent = in_pre - b.get("lamports", in_pre)
+        else:
+            parsed = (b.get("data") or {}).get("parsed") if isinstance(b.get("data"), dict) else None
+            if parsed:
+                spent = in_pre - int(parsed["info"]["tokenAmount"]["amount"])
+    if spent is not None:
+        checks.append(flows_check(spent, in_raw, in_decimals, in_symbol, in_m == WSOL))
+
+    if inspect is not None:
+        checks.append(inspect(tx_b64, sender))
 
     blocked = any(c["level"] == "block" for c in checks)
     sim_failed = not sim["ok"]

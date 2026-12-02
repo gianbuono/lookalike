@@ -1242,7 +1242,10 @@ const POST=body=>({method:"POST",headers:{"content-type":"application/json"},bod
 async function signB64(b64, note, btn, after){
   btn.disabled=true; note.textContent="Preparing a fresh transaction…";
   // The transaction's blockhash expires about a minute after it's built; refresh it right before signing.
-  try{ b64=(await api("/api/tx/fresh", POST({transaction:b64}))).transaction; }catch(e){}
+  // It's also simulated again right now: if it would fail, stop before the wallet is ever asked.
+  try{ const r=await api("/api/tx/fresh", POST({transaction:b64}));
+       if(r.blocked){ note.textContent=r.blocked; btn.disabled=false; return; }
+       b64=r.transaction; }catch(e){}
   note.textContent="Approve it in your wallet…";
   const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
   // Prefer "wallet signs, Lookalike submits and re-submits until it lands"; fall back to the wallet sending it.

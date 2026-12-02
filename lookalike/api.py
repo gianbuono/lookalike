@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import attacks
+from . import inspect_tx
 from . import cleanup as cleanup_mod
 from . import db as dbmod
 from . import jupiter
@@ -249,9 +250,9 @@ def swap_prepare(req: SwapRequest):
     rows = _rows(sender, 5)
     try:
         if in_m == "SOL":
-            in_dec, in_sym = 9, "SOL"
+            in_dec, in_sym, in_prog = 9, "SOL", None
         else:
-            in_dec = solana_tx.mint_info(in_m)[0]
+            in_dec, in_prog = solana_tx.mint_info(in_m)
             in_sym = (cg().token_info(in_m) or {}).get("symbol") or "token"
         if out_m == "SOL":
             out_flags, out_verdict, out_sym = None, None, "SOL"
@@ -259,17 +260,28 @@ def swap_prepare(req: SwapRequest):
             out_flags = solana_tx.mint_flags(out_m)
             out_verdict, out_sym = _token_verdict(out_m, rows)
 
+        progs = {in_m: in_prog, out_m: (out_flags or {}).get("program")}
+
         def balance(owner, mint):
             if mint == swap_mod.WSOL:
                 return owner, solana_tx.token_balance_raw(owner, "SOL", None)
+            prog = progs.get(mint) or out_flags["program"]
             key = str(solana_tx.ata(solana_tx.Pubkey.from_string(owner), solana_tx.Pubkey.from_string(mint),
-                                    solana_tx.Pubkey.from_string(out_flags["program"])))
-            return key, solana_tx.token_balance_raw(owner, mint, out_flags["program"])
+                                    solana_tx.Pubkey.from_string(prog)))
+            return key, solana_tx.token_balance_raw(owner, mint, prog)
+
+        def lookup_table(addr):
+            acc = solana_tx.rpc("getAccountInfo", [addr, {"encoding": "jsonParsed"}])["value"]
+            return acc["data"]["parsed"]["info"]["addresses"]
+
+        def inspect(tx_b64, owner):
+            return inspect_tx.intent_check(inspect_tx.inspect(tx_b64, owner, lookup_table))
 
         return swap_mod.prepare(
             sender, in_m, out_m, req.amount, in_decimals=in_dec, in_symbol=in_sym, out_symbol=out_sym,
             out_flags=out_flags, out_verdict=out_verdict, quote=jupiter.quote, swap_tx=jupiter.swap_transaction,
-            simulate=solana_tx.simulate_b64, balance=balance, prices=_usd_prices, acknowledge=req.acknowledge)
+            simulate=solana_tx.simulate_b64, balance=balance, prices=_usd_prices, acknowledge=req.acknowledge,
+            inspect=inspect)
     except jupiter.NoRoute:
         raise HTTPException(400, "There's no way to buy this token right now: no market has it, or it can't be traded.")
     except solana_tx.SendError as e:
@@ -292,7 +304,15 @@ def tx_fresh(body: TxBody):
         raise HTTPException(400, "That transaction is too large.")
     try:
         bh = solana_tx.rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"]
-        return {"transaction": solana_tx.with_blockhash(body.transaction, bh)}
+        fresh = solana_tx.with_blockhash(body.transaction, bh)
+        # The check the user saw may be minutes old: run it again now, and refuse to hand the wallet a
+        # transaction that would fail (#36).
+        sim = solana_tx.simulate_b64(fresh)
+        if not sim["ok"]:
+            return {"transaction": None,
+                    "blocked": f"Checked again just now, and it would fail: {sim['error'] or 'the network rejects it'} "
+                               "Nothing was signed. Run the check again."}
+        return {"transaction": fresh}
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
