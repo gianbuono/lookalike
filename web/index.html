@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lookalike · Never send to a fake</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{
+  --bg:#f3f4f7; --surface:#fff; --raised:#fafbfc; --ink:#14161b; --muted:#5b616c; --faint:#8a909b; --line:#e1e4ea; --line-strong:#cfd4dc;
+  --accent:#2948c9; --accent-soft:#e8edfc;
+  --fake:#c2362b; --fake-soft:#fcebe8; --real:#127556; --real-soft:#e1f3eb; --warn:#946000; --warn-soft:#fcf2dd;
+  --display:"Schibsted Grotesk",system-ui,sans-serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  --r:12px; color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0e1014; --surface:#161920; --raised:#1b1f27; --ink:#eaecf0; --muted:#a0a6b2; --faint:#767c88; --line:#272b34; --line-strong:#353a45;
+  --accent:#8fa5ff; --accent-soft:#1c2442; --fake:#ff8b7c; --fake-soft:#3a1c19; --real:#5fd1a9; --real-soft:#12302a; --warn:#f2c26a; --warn-soft:#352913; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--body);-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+.mono{font-family:var(--mono)}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+
+/* App bar */
+.bar{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.bar-in{max-width:1080px;margin:0 auto;display:flex;align-items:center;gap:1.5rem;height:58px;padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+.logo{display:flex;align-items:center;gap:.55rem;font:700 1.08rem var(--display);color:var(--ink);text-decoration:none}
+nav{display:flex;gap:.25rem;flex:1;overflow-x:auto}
+nav span{font-size:.86rem;color:var(--muted);padding:.4rem .7rem;border-radius:8px;white-space:nowrap}
+nav span.on{color:var(--ink);background:var(--bg);font-weight:500}
+nav em{font-style:normal;font-size:.66rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);margin-left:.3rem}
+.pill{font:600 .7rem var(--body);letter-spacing:.04em;text-transform:uppercase;padding:.22rem .55rem;border-radius:99px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+
+main{max-width:1080px;margin:0 auto;padding:1.75rem max(16px,env(safe-area-inset-right)) 4rem max(16px,env(safe-area-inset-left))}
+
+/* Search */
+.search{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:1.4rem 1.4rem 1.1rem}
+.search h1{font:700 clamp(1.45rem,3.2vw,1.95rem)/1.15 var(--display);margin:0 0 .35rem;text-wrap:balance}
+.search p.sub{margin:0 0 1rem;color:var(--muted);max-width:62ch}
+.field{display:flex;gap:8px;flex-wrap:wrap}
+.field input{flex:1 1 320px;min-width:0;font:400 .9rem var(--mono);padding:.75rem .9rem;border:1px solid var(--line-strong);border-radius:10px;background:var(--raised);color:var(--ink)}
+.btn{font-weight:600;font-size:.92rem;padding:.72rem 1.2rem;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);display:inline-flex;align-items:center;gap:.5rem}
+.btn:disabled{opacity:.65;cursor:progress}
+.chip{font-size:.8rem;padding:.32rem .7rem;border-radius:99px;border:1px solid var(--line-strong);background:transparent;color:var(--ink)}
+.chip:hover{background:var(--bg)}
+.samples{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center;margin-top:.8rem;font-size:.8rem;color:var(--muted)}
+.err{color:var(--fake);font-size:.85rem;min-height:1.25em;margin-top:.35rem}
+.spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* Landing tiles */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:1rem}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1rem 1.1rem}
+.tile h3{font-size:.95rem;margin:.55rem 0 .25rem}
+.tile p{margin:0;font-size:.86rem;color:var(--muted)}
+.ico{width:32px;height:32px;border-radius:9px;display:grid;place-items:center}
+
+/* Wallet header */
+.whead{display:flex;align-items:center;gap:.9rem;flex-wrap:wrap;margin:1.5rem 0 1rem}
+.avatar{width:42px;height:42px;border-radius:12px;flex:none}
+.whead .id{min-width:0;flex:1}
+.whead .addr{font:600 .95rem var(--mono);display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.copy{font-size:.75rem;padding:.15rem .5rem;border-radius:6px;border:1px solid var(--line-strong);background:transparent;color:var(--muted)}
+.whead .meta{font-size:.82rem;color:var(--muted)}
+.status{display:flex;align-items:center;gap:.7rem;border-radius:var(--r);padding:.85rem 1rem;margin-bottom:1rem;font-weight:500}
+.status.bad{background:var(--fake-soft);color:var(--fake)} .status.good{background:var(--real-soft);color:var(--real)}
+
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:1.25rem}
+@media (max-width:640px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.metric{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:.8rem .95rem}
+.metric b{display:block;font:700 1.55rem/1.15 var(--display);font-variant-numeric:tabular-nums}
+.metric span{font-size:.78rem;color:var(--muted)}
+.metric.bad b{color:var(--fake)} .metric.good b{color:var(--real)}
+
+/* Tabs */
+.tabs{display:flex;gap:.25rem;border-bottom:1px solid var(--line);margin-bottom:1rem;overflow-x:auto}
+.tab{background:none;border:0;border-bottom:2px solid transparent;padding:.6rem .85rem;color:var(--muted);font-weight:500;font-size:.9rem;white-space:nowrap;margin-bottom:-1px}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.count{font:600 .72rem var(--body);background:var(--bg);color:var(--muted);border-radius:99px;padding:.05rem .45rem;margin-left:.3rem}
+.tab[aria-selected="true"] .count.hot{background:var(--fake-soft);color:var(--fake)}
+
+.list{background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.toolbar{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;padding:.7rem .9rem;border-bottom:1px solid var(--line);font-size:.8rem;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.3rem 1rem;padding:.85rem .95rem;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.pair{display:grid;grid-template-columns:3.4rem minmax(0,1fr);gap:.2rem .6rem;align-items:baseline}
+.lbl{font:600 .64rem var(--body);letter-spacing:.07em;text-transform:uppercase;padding:.1rem .4rem;border-radius:5px;justify-self:start}
+.lbl.real{background:var(--real-soft);color:var(--real)} .lbl.fake{background:var(--fake-soft);color:var(--fake)} .lbl.ask{background:var(--warn-soft);color:var(--warn)}
+.addr-t{font:400 .8rem var(--mono);word-break:break-all;color:var(--muted)}
+.addr-t .end{color:var(--ink);font-weight:600;border-radius:3px;padding:0 1px}
+.real .end{background:var(--real-soft);color:var(--real)} .fake .end{background:var(--fake-soft);color:var(--fake)}
+.side{text-align:right;display:flex;flex-direction:column;gap:.3rem;align-items:flex-end}
+.tag{font-size:.74rem;padding:.15rem .5rem;border-radius:6px;background:var(--bg);color:var(--muted);white-space:nowrap}
+.tag.hot{background:var(--fake-soft);color:var(--fake);font-weight:600}
+.victim{grid-column:1/-1;background:var(--fake-soft);color:var(--fake);border-radius:8px;padding:.5rem .7rem;font-weight:600;font-size:.86rem}
+.empty{padding:1.5rem 1rem;color:var(--muted);text-align:center;font-size:.9rem}
+@media (max-width:560px){.row{grid-template-columns:1fr}.side{align-items:flex-start;flex-direction:row;flex-wrap:wrap}}
+
+/* Tokens */
+.tok{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:.2rem .8rem;align-items:center;padding:.8rem .95rem;border-top:1px solid var(--line)}
+.tok:first-of-type{border-top:0}
+.tav{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font:700 .78rem var(--display);color:#fff}
+.tok .nm{font-weight:600;font-size:.92rem}
+.tok .nm small{font-weight:400;color:var(--muted);margin-left:.3rem}
+.tok .sub{font-size:.8rem;color:var(--muted)}
+.verdict{font:600 .7rem var(--body);letter-spacing:.05em;text-transform:uppercase;padding:.2rem .5rem;border-radius:6px;white-space:nowrap}
+.v-IMPERSONATOR,.v-BAIT{background:var(--fake-soft);color:var(--fake)} .v-REAL{background:var(--real-soft);color:var(--real)} .v-UNKNOWN{background:var(--warn-soft);color:var(--warn)}
+.gt{display:flex;align-items:center;gap:.4rem;font-size:.74rem;color:var(--muted);justify-content:flex-end;margin-top:.3rem}
+.meter{width:64px;height:5px;border-radius:3px;background:var(--bg);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--muted)}
+.skel{height:14px;border-radius:6px;background:var(--bg);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
+@media (max-width:560px){.tok{grid-template-columns:40px minmax(0,1fr)}.tok .side{grid-column:2;align-items:flex-start}}
+
+/* Check */
+.check{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1.1rem}
+.check p{margin:.1rem 0 .8rem;color:var(--muted);font-size:.9rem}
+.answer{margin-top:.9rem;border-radius:10px;padding:.9rem 1rem;border:1px solid var(--line)}
+.answer.fake{background:var(--fake-soft);border-color:var(--fake)} .answer.known{background:var(--real-soft);border-color:var(--real)} .answer.unknown{background:var(--warn-soft);border-color:var(--warn)}
+.answer h3{margin:0 0 .35rem;font-size:1rem}
+.answer.fake h3{color:var(--fake)} .answer.known h3{color:var(--real)} .answer.unknown h3{color:var(--warn)}
+.answer p{margin:.25rem 0 0;font-size:.88rem}
+
+footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-inset-right)) 2rem;font-size:.78rem;color:var(--faint);display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){.spin,.skel{animation:none}}
+</style>
+</head>
+<body>
+<header class="bar"><div class="bar-in">
+  <a class="logo" href="/" aria-label="Lookalike home">
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1.5" y="5" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="8.5" y="1.5" width="16" height="16" rx="4" fill="none" stroke="#e0533f" stroke-width="2.2" stroke-dasharray="3.2 2.4"/></svg>
+    Lookalike
+  </a>
+  <nav aria-label="Sections">
+    <span class="on">Scan</span><span>Saved contacts<em>soon</em></span><span>Alerts<em>soon</em></span>
+  </nav>
+  <span class="pill">Beta · read-only</span>
+</div></header>
+
+<main>
+  <form class="search" id="scan-form" novalidate>
+    <h1>Is someone faking your contacts?</h1>
+    <p class="sub">Paste any Solana wallet. We read its recent history and show the fake look-alike addresses and fake tokens planted in it. No wallet connection needed.</p>
+    <div class="field">
+      <input id="wallet" aria-label="Solana wallet address" autocomplete="off" spellcheck="false" placeholder="Solana wallet address">
+      <button class="btn" id="scan-btn" type="submit">Scan wallet</button>
+    </div>
+    <div class="err" id="scan-err" role="alert"></div>
+    <div class="samples">Try:
+      <button class="chip" type="button" data-sample="8N2ssXZGJbvVLszanERuCJpLZd2nuADgpZwLkDDxwNnS">Wallet with 24 fake addresses</button>
+      <button class="chip" type="button" data-sample="D1XkpG4C34xGrtwiEDL6evUBVRwy8U2PwmjV73Dp2vyt">Wallet with fake tokens</button>
+    </div>
+  </form>
+
+  <section class="tiles" id="landing" aria-label="What Lookalike checks">
+    <div class="tile"><div class="ico" style="background:var(--fake-soft);color:var(--fake)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="12" height="12" rx="3"/><rect x="9" y="3" width="12" height="12" rx="3" stroke-dasharray="3 2"/></svg></div>
+      <h3>Fake addresses</h3><p>Bots copy the start and end of addresses you deal with and plant the copy in your history, often within 2 minutes.</p></div>
+    <div class="tile"><div class="ico" style="background:var(--warn-soft);color:var(--warn)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16h.01"/></svg></div>
+      <h3>Fake tokens</h3><p>Tokens named like real ones, sent to make fake transfers look legitimate. CoinGecko's listings tell real from copy.</p></div>
+    <div class="tile"><div class="ico" style="background:var(--real-soft);color:var(--real)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12l4 4 10-10"/></svg></div>
+      <h3>Check before you send</h3><p>Paste an address you're about to pay. We tell you if it's a known contact, a fake of one, or unknown.</p></div>
+  </section>
+
+  <section id="results" hidden>
+    <div class="whead">
+      <canvas class="avatar" id="avatar" width="42" height="42" aria-hidden="true"></canvas>
+      <div class="id">
+        <div class="addr"><span id="w-short"></span><button class="copy" type="button" id="copy">Copy</button></div>
+        <div class="meta" id="w-meta"></div>
+      </div>
+      <button class="chip" type="button" id="rescan">Scan again</button>
+    </div>
+    <div class="status" id="status" role="status"></div>
+    <div class="metrics" id="metrics"></div>
+
+    <div class="tabs" role="tablist" aria-label="Results">
+      <button class="tab" role="tab" id="t-addr" aria-selected="true" aria-controls="p-addr">Fake addresses<span class="count" id="c-addr">0</span></button>
+      <button class="tab" role="tab" id="t-tok" aria-selected="false" aria-controls="p-tok">Fake tokens<span class="count" id="c-tok">…</span></button>
+      <button class="tab" role="tab" id="t-chk" aria-selected="false" aria-controls="p-chk">Check an address</button>
+    </div>
+
+    <div id="p-addr" role="tabpanel" aria-labelledby="t-addr">
+      <div class="list">
+        <div class="toolbar">Show:
+          <button class="chip" type="button" data-f="all" aria-pressed="true">All</button>
+          <button class="chip" type="button" data-f="fast" aria-pressed="false">Planted within 5 min</button>
+          <button class="chip" type="button" data-f="paid" aria-pressed="false">Paid a fake</button>
+        </div>
+        <div id="addr-list"></div>
+      </div>
+    </div>
+
+    <div id="p-tok" role="tabpanel" aria-labelledby="t-tok" hidden>
+      <div class="list"><div id="tok-list"></div></div>
+    </div>
+
+    <div id="p-chk" role="tabpanel" aria-labelledby="t-chk" hidden>
+      <form class="check" id="check-form" novalidate>
+        <p>For an address someone just sent you, or one you copied and aren't sure about. We compare it with this wallet's real contacts.</p>
+        <div class="field">
+          <input id="addr" aria-label="Address to check" autocomplete="off" spellcheck="false" placeholder="Address you're about to send to">
+          <button class="btn" type="submit">Check</button>
+        </div>
+        <div class="err" id="check-err" role="alert"></div>
+        <div id="answer" aria-live="polite"></div>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Coingecko API</a>. CoinGecko's GT score is theirs; detection rules and verdicts are Lookalike's.</span>
+  <span>Lookalike beta · Long Tail hackathon</span>
+</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+const B58=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const state={wallet:null, scan:null, tokens:null, filter:"all"};
+
+const short=a=>`${a.slice(0,6)}…${a.slice(-6)}`;
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const when=iso=>iso?new Date(iso).toLocaleString(undefined,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
+function ends(a, ref){
+  let p=0; while(p<a.length && a[p]===ref[p]) p++;
+  let q=0; while(q<a.length-p && a[a.length-1-q]===ref[ref.length-1-q]) q++;
+  return `<span class="end">${a.slice(0,p)}</span>${a.slice(p,a.length-q)}<span class="end">${a.slice(a.length-q)}</span>`;
+}
+function delayText(s){
+  if(s==null) return "after the real one";
+  if(s<0) return "seen before the real one in this history";
+  if(s<3600) return `${Math.floor(s/60)} min ${Math.round(s%60)} s after`;
+  if(s<172800) return `${(s/3600).toFixed(1)} h after`;
+  return `${(s/86400).toFixed(1)} days after`;
+}
+function hue(str){ let h=0; for(const c of str) h=(h*31+c.charCodeAt(0))%360; return h; }
+function drawAvatar(a){
+  const c=$("avatar"), x=c.getContext("2d"), h=hue(a);
+  x.clearRect(0,0,42,42);
+  for(let i=0;i<5;i++) for(let j=0;j<3;j++){
+    if((a.charCodeAt(i*3+j)+i)%2){ x.fillStyle=`hsl(${(h+i*18)%360} 55% 52%)`; x.fillRect(j*7+7,i*7+3.5,7,7); x.fillRect((4-j)*7+7-14+14,i*7+3.5,7,7); }
+  }
+  c.style.background=`hsl(${h} 40% 92%)`;
+}
+
+function setBusy(b){ const btn=$("scan-btn"); btn.disabled=b; btn.innerHTML=b?'<span class="spin" aria-hidden="true"></span>Scanning…':"Scan wallet"; }
+
+async function scan(wallet){
+  $("scan-err").textContent="";
+  if(!wallet){ $("scan-err").textContent="Paste a wallet address first."; return; }
+  if(!B58.test(wallet)){ $("scan-err").textContent="That doesn't look like a Solana address: 32–44 letters and digits, without 0, O, I or l."; return; }
+  setBusy(true);
+  try{
+    const r=await fetch(`/api/scan/${wallet}`); const d=await r.json();
+    if(!r.ok) throw new Error(d.detail||"The scan failed. Try again in a moment.");
+    Object.assign(state,{wallet, scan:d, tokens:null, filter:"all"});
+    history.replaceState(null,"",`?wallet=${wallet}`);
+    renderScan(); loadTokens(wallet);
+  }catch(e){ $("scan-err").textContent=e.message; }
+  finally{ setBusy(false); }
+}
+
+function renderScan(){
+  const d=state.scan, a=d.wallet;
+  $("landing").hidden=true; $("results").hidden=false;
+  $("w-short").textContent=short(a); drawAvatar(a);
+  $("w-meta").textContent=`${d.transfers_read} transfers read · ${when(d.from)} – ${when(d.to)} · ${d.contacts} addresses`;
+  renderStatus(); renderMetrics(); renderAddr(); selectTab("t-addr");
+  $("answer").innerHTML=""; $("addr").value="";
+}
+
+function renderStatus(){
+  const d=state.scan, t=state.tokens, nTok=t?t.counts.IMPERSONATOR+t.counts.BAIT:null;
+  const bad=d.fakes>0||nTok>0||d.victim;
+  const parts=[];
+  if(d.fakes) parts.push(`${d.fakes} fake address${d.fakes>1?"es":""}`);
+  if(nTok) parts.push(`${nTok} fake token${nTok>1?"s":""}`);
+  $("status").className=`status ${bad?"bad":"good"}`;
+  $("status").innerHTML = d.victim
+    ? `<strong>This wallet has paid a fake address.</strong>`
+    : bad ? `<span>${parts.join(" and ")} target this wallet. ${d.fakes?"Never copy an address from its history.":"Don't trade or follow links in these tokens."}</span>`
+          : `<span>No fakes found in the history we read${t?"":" so far"}.</span>`;
+}
+
+function renderMetrics(){
+  const d=state.scan, t=state.tokens;
+  const nTok=t?t.counts.IMPERSONATOR+t.counts.BAIT:"…";
+  const fast=d.findings.flatMap(f=>f.fakes).filter(x=>x.delay_s!=null&&x.delay_s>0&&x.delay_s<300).length;
+  $("metrics").innerHTML=[
+    [d.fakes,"fake addresses",d.fakes?"bad":"good"],
+    [nTok,"fake tokens",t?(nTok?"bad":"good"):""],
+    [fast,"planted within 5 minutes",""],
+    [d.victim?"Yes":"No","ever paid a fake",d.victim?"bad":"good"]
+  ].map(([v,l,c])=>`<div class="metric ${c}"><b>${v}</b><span>${l}</span></div>`).join("");
+  $("c-addr").textContent=d.fakes; $("c-addr").classList.toggle("hot",d.fakes>0);
+  $("c-tok").textContent=t?nTok:"…"; $("c-tok").classList.toggle("hot",!!(t&&nTok));
+}
+
+function renderAddr(){
+  const d=state.scan; let rows=d.findings;
+  if(state.filter==="fast") rows=rows.filter(f=>f.fakes.some(x=>x.delay_s!=null&&x.delay_s>0&&x.delay_s<300));
+  if(state.filter==="paid") rows=rows.filter(f=>f.victim);
+  let h="";
+  for(const f of rows){
+    if(f.verdict==="ask"){
+      h+=`<div class="row"><div class="pair">${f.members.map(m=>`<span class="lbl ask">Which?</span><span class="addr-t">${m.address}</span>`).join("")}</div>
+          <div class="side"><span class="tag">Both moved value: which is yours?</span></div></div>`; continue;
+    }
+    const o=f.original;
+    for(const x of f.fakes){
+      const fast=x.delay_s!=null&&x.delay_s>0&&x.delay_s<300;
+      h+=`<div class="row">
+        <div class="pair">
+          <span class="lbl real">Real</span><span class="addr-t real">${ends(o.address,x.address)}</span>
+          <span class="lbl fake">Fake</span><span class="addr-t fake">${ends(x.address,o.address)}</span>
+        </div>
+        <div class="side">
+          <span class="tag ${fast?"hot":""}">${delayText(x.delay_s)}</span>
+          <span class="tag">${x.dust_only?"sent only dust":"sent bait tokens"}</span>
+          <span class="tag">real one: sent you ${o.received}×</span>
+        </div>
+        ${x.paid.length?`<div class="victim">This wallet paid the fake: ${x.paid.map(p=>`${esc(p[1])} ${esc(p[0])} on ${when(p[2])}`).join(", ")}</div>`:""}
+      </div>`;
+    }
+  }
+  $("addr-list").innerHTML = h || `<div class="empty">${state.filter==="all"?"No look-alike addresses in the history we read.":"Nothing matches this filter."}</div>`;
+}
+
+async function loadTokens(wallet){
+  $("tok-list").innerHTML=Array.from({length:4},()=>`<div class="tok"><div class="tav" style="background:var(--bg)"></div><div><div class="skel" style="width:40%"></div><div class="skel" style="width:70%;margin-top:6px"></div></div><div class="skel" style="width:80px"></div></div>`).join("");
+  try{
+    const r=await fetch(`/api/tokens/${wallet}`); const d=await r.json();
+    if(!r.ok) throw new Error(d.detail||"Token check failed.");
+    if(state.wallet!==wallet) return;
+    state.tokens=d; renderTokens(); renderMetrics(); renderStatus();
+  }catch(e){ $("tok-list").innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
+}
+
+function renderTokens(){
+  const toks=state.tokens.tokens;
+  const label={IMPERSONATOR:"Impersonator",BAIT:"Bait airdrop",UNKNOWN:"Unlisted",REAL:"Real"};
+  $("tok-list").innerHTML = toks.length ? toks.map(t=>{
+    const gt=t.gt_score==null?null:Math.round(t.gt_score);
+    const why = t.verdict==="IMPERSONATOR" ? `Copies <b>${esc(t.imitates.name)}</b>, whose official mint is <span class="mono">${short(t.imitates.mint)}</span>`
+              : esc(t.reason[0].toUpperCase()+t.reason.slice(1));
+    return `<div class="tok">
+      <div class="tav" style="background:hsl(${hue(t.mint)} 45% 48%)">${esc((t.symbol||"?").slice(0,3).toUpperCase())}</div>
+      <div><div class="nm">${esc(t.symbol)}<small>${esc(t.name)}</small></div>
+        <div class="sub">${why}</div>
+        <div class="sub mono">${short(t.mint)} · received ${t.times}× from ${t.senders} wallet${t.senders>1?"s":""}</div></div>
+      <div class="side"><span class="verdict v-${t.verdict}">${label[t.verdict]}</span>
+        <div class="gt" title="CoinGecko GT score, out of 100">GT score ${gt??"n/a"}<span class="meter"><i style="width:${gt??0}%"></i></span></div></div>
+    </div>`;}).join("")
+    : `<div class="empty">This wallet hasn't received any tokens besides SOL in the history we read.</div>`;
+}
+
+function selectTab(id){
+  for(const [t,p] of [["t-addr","p-addr"],["t-tok","p-tok"],["t-chk","p-chk"]]){
+    $(t).setAttribute("aria-selected", t===id); $(p).hidden = t!==id;
+  }
+}
+
+async function check(address){
+  $("check-err").textContent="";
+  if(!address){ $("check-err").textContent="Paste an address first."; return; }
+  if(!B58.test(address)){ $("check-err").textContent="That doesn't look like a Solana address."; return; }
+  const r=await fetch(`/api/check?wallet=${state.wallet}&address=${address}`); const d=await r.json();
+  if(!r.ok){ $("check-err").textContent=d.detail||"The check failed."; return; }
+  let h;
+  if(d.verdict==="fake") h=`<div class="answer fake"><h3>Stop. This is a fake.</h3>
+      <div class="pair"><span class="lbl fake">Pasted</span><span class="addr-t fake">${ends(address,d.imitates)}</span>
+      <span class="lbl real">Contact</span><span class="addr-t real">${ends(d.imitates,address)}</span></div>
+      <p>It ${esc(d.reason)}.${d.paid_before?" This wallet has already paid it.":""} Send to the contact's address instead, and never copy it from history.</p></div>`;
+  else if(d.verdict==="known") h=`<div class="answer known"><h3>Known contact.</h3><p>This wallet has sent to it ${d.sent_to}× and received from it ${d.received_from}×. Last seen ${when(d.last_seen)}.</p></div>`;
+  else h=`<div class="answer unknown"><h3>Unknown address.</h3><p>It isn't in this wallet's history and doesn't imitate any contact. Confirm it with the person directly before sending.</p></div>`;
+  $("answer").innerHTML=h;
+}
+
+$("scan-form").addEventListener("submit",e=>{e.preventDefault(); scan($("wallet").value.trim());});
+$("check-form").addEventListener("submit",e=>{e.preventDefault(); check($("addr").value.trim());});
+document.querySelectorAll("[data-sample]").forEach(b=>b.addEventListener("click",()=>{ $("wallet").value=b.dataset.sample; scan(b.dataset.sample); }));
+document.querySelectorAll("[data-f]").forEach(b=>b.addEventListener("click",()=>{
+  state.filter=b.dataset.f; document.querySelectorAll("[data-f]").forEach(x=>x.setAttribute("aria-pressed",x===b)); renderAddr();
+}));
+for(const id of ["t-addr","t-tok","t-chk"]) $(id).addEventListener("click",()=>selectTab(id));
+$("rescan").addEventListener("click",()=>scan(state.wallet));
+$("copy").addEventListener("click",async()=>{ try{ await navigator.clipboard.writeText(state.wallet); $("copy").textContent="Copied"; }catch(e){ $("copy").textContent="Select it above"; } setTimeout(()=>$("copy").textContent="Copy",1500); });
+$("wallet").addEventListener("input",()=>$("scan-err").textContent="");
+$("addr").addEventListener("input",()=>$("check-err").textContent="");
+const q=new URLSearchParams(location.search).get("wallet");
+if(q && B58.test(q)){ $("wallet").value=q; scan(q); }
+</script>
+</body>
+</html>
