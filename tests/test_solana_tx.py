@@ -83,6 +83,35 @@ def test_only_validly_signed_transactions_are_sent():
         require_signed(tx_base64(forged))
 
 
+def _acct(addr, amount="0", state="initialized", withheld=0, close_authority=None, program=str(TOKEN_PROGRAM)):
+    return {"address": addr, "mint": USDC, "program": program, "amount": amount, "ui_amount": "0", "decimals": 6,
+            "lamports": 2_039_280, "state": state, "close_authority": close_authority, "extensions": [],
+            "withheld": withheld}
+
+
+def test_closable_filters_what_cant_be_closed():
+    from lookalike.solana_tx import closable
+    accts = [_acct("E1"), _acct("Full", amount="5"), _acct("Frozen", state="frozen"),
+             _acct("Fees", withheld=3), _acct("OtherAuth", close_authority=B), _acct("MyAuth", close_authority=A)]
+    assert [a["address"] for a in closable(accts, A)] == ["E1", "MyAuth"]
+
+
+def test_build_close_shape_and_reclaimed_total():
+    from lookalike.solana_tx import MAX_CLOSES_PER_TX, TOKEN_2022_PROGRAM, build_close
+    accts = [_acct(str(Pubkey.new_unique())), _acct(str(Pubkey.new_unique()), program=str(TOKEN_2022_PROGRAM))]
+    tx, lamports = build_close(A, accts, cu_price=100_000)
+    keys = [str(k) for k in tx.message.account_keys]
+    progs = [keys[ix.program_id_index] for ix in tx.message.instructions]
+    assert progs == ["ComputeBudget111111111111111111111111111111"] * 2 + [str(TOKEN_PROGRAM), str(TOKEN_2022_PROGRAM)]
+    assert all(bytes(ix.data) == b"\x09" for ix in tx.message.instructions[2:])
+    assert keys[0] == A and lamports == 2 * 2_039_280
+    many = [_acct(str(Pubkey.new_unique())) for _ in range(MAX_CLOSES_PER_TX + 5)]
+    tx, lamports = build_close(A, many, cu_price=100_000)
+    assert len(tx.message.instructions) == MAX_CLOSES_PER_TX + 2 and len(bytes(tx)) <= 1232
+    with pytest.raises(SendError):
+        build_close(A, [])
+
+
 def test_same_wallet_and_bad_address_rejected():
     with pytest.raises(SendError):
         build_transfer(A, A, "1")

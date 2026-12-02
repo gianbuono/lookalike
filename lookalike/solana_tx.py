@@ -120,6 +120,55 @@ def build_transfer(sender, recipient, amount, mint=None, decimals=None, token_pr
     return tx, details
 
 
+MAX_CLOSES_PER_TX = 20       # keeps the transaction well under Solana's 1232-byte limit
+CU_PER_CLOSE = 4_000
+
+
+def token_accounts(owner, url=None):
+    """Every token account the owner has, in both token programs, as plain dicts."""
+    out = []
+    for program in (TOKEN_PROGRAM, TOKEN_2022_PROGRAM):
+        res = rpc("getTokenAccountsByOwner", [owner, {"programId": str(program)}, {"encoding": "jsonParsed"}], url)
+        for a in res["value"]:
+            info = a["account"]["data"]["parsed"]["info"]
+            out.append({"address": a["pubkey"], "mint": info["mint"], "program": str(program),
+                        "amount": info["tokenAmount"]["amount"], "ui_amount": info["tokenAmount"]["uiAmountString"],
+                        "decimals": info["tokenAmount"]["decimals"], "lamports": a["account"]["lamports"],
+                        "state": info.get("state"), "close_authority": info.get("closeAuthority"),
+                        "extensions": [e.get("extension") for e in info.get("extensions") or []],
+                        "withheld": next((int(e["state"].get("withheldAmount", 0)) for e in info.get("extensions") or []
+                                          if e.get("extension") == "transferFeeAmount"), 0)})
+    return out
+
+
+def closable(accounts, owner):
+    """Empty accounts the owner can close: zero balance, not frozen, no withheld Token-2022 fees, and closable
+    by the owner (no other close authority)."""
+    return [a for a in accounts if a["amount"] == "0" and a["state"] != "frozen" and not a["withheld"]
+            and a["close_authority"] in (None, owner)]
+
+
+def close_account_ix(account, owner, program):
+    return Instruction(Pubkey.from_string(program), bytes([9]), [
+        AccountMeta(Pubkey.from_string(account), False, True),   # the empty account
+        AccountMeta(Pubkey.from_string(owner), False, True),     # its rent goes back to the owner
+        AccountMeta(Pubkey.from_string(owner), True, False),     # the owner signs
+    ])
+
+
+def build_close(owner, accounts, cu_price=None, blockhash=None):
+    """Unsigned transaction closing up to MAX_CLOSES_PER_TX empty accounts; returns (tx, reclaimed_lamports)."""
+    accounts = accounts[:MAX_CLOSES_PER_TX]
+    if not accounts:
+        raise SendError("There are no empty token accounts to close.")
+    ixs = [close_account_ix(a["address"], owner, a["program"]) for a in accounts]
+    if cu_price:
+        ixs = [set_compute_unit_limit(1_000 + CU_PER_CLOSE * len(accounts)), set_compute_unit_price(int(cu_price))] + ixs
+    bh = Hash.from_string(blockhash) if blockhash else Hash.default()
+    msg = MessageV0.try_compile(Pubkey.from_string(owner), ixs, [], bh)
+    return VersionedTransaction.populate(msg, [Signature.default()]), sum(a["lamports"] for a in accounts)
+
+
 def tx_base64(tx):
     return base64.b64encode(bytes(tx)).decode()
 

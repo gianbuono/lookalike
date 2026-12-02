@@ -4,6 +4,7 @@ import pathlib
 import re
 import threading
 import time
+from decimal import Decimal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -140,10 +141,13 @@ _ports = {}
 
 
 @app.get("/api/portfolio/{wallet}")
-def portfolio(wallet: str):
+def portfolio(wallet: str, fresh: bool = False):
     hit = _ports.get(_valid(wallet))
-    if hit and hit[0] > time.time():
+    if hit and hit[0] > time.time() and not fresh:
         return hit[1]
+    if fresh:   # after the user's own transaction: re-read balances (token verdicts stay cached in the client)
+        for k in [k for k in _scans if k[0] == wallet]:
+            del _scans[k]
     rows = _rows(wallet, 5)
     p = portfolio_mod.gather(cg(), wallet, rows)
     p["wallet"] = wallet
@@ -313,6 +317,80 @@ def tx_status(signature: str):
     if st.get("err"):
         return {"status": "failed", "error": solana_tx.explain(st["err"], [])}
     return {"status": st.get("confirmationStatus") or "processed"}
+
+
+KNOWN_SYMBOLS = {"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "USDC", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": "USDT",
+                 "So11111111111111111111111111111111111111112": "wrapped SOL", "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN": "JUP",
+                 "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263": "BONK"}
+
+
+def _empty_accounts(owner):
+    accts = solana_tx.closable(solana_tx.token_accounts(owner), owner)
+    for a in accts:
+        a["symbol"] = KNOWN_SYMBOLS.get(a["mint"])
+    return accts
+
+
+@app.get("/api/reclaim/{wallet}")
+def reclaim_list(wallet: str):
+    """Empty token accounts this wallet could close to get their rent deposit back."""
+    try:
+        accts = _empty_accounts(_valid(wallet))
+    except RuntimeError as e:
+        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+    return {"wallet": wallet, "count": len(accts), "lamports": sum(a["lamports"] for a in accts),
+            "accounts": [{k: a[k] for k in ("address", "mint", "symbol", "program", "lamports")} for a in accts]}
+
+
+class ReclaimRequest(BaseModel):
+    owner: str
+
+
+@app.post("/api/reclaim/prepare")
+def reclaim_prepare(req: ReclaimRequest):
+    """Build and simulate closing the empty accounts (up to 20 per transaction)."""
+    owner = _valid(req.owner)
+    try:
+        accts = _empty_accounts(owner)
+        tx, lamports = solana_tx.build_close(
+            owner, accts, cu_price=solana_tx.priority_price([owner]),
+            blockhash=solana_tx.rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"])
+        pre = solana_tx.rpc("getBalance", [owner])["value"]
+        sim = solana_tx.simulate(tx, watch=[owner])
+    except solana_tx.SendError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+    closing = min(len(accts), solana_tx.MAX_CLOSES_PER_TX)
+    if not sim["ok"]:
+        return {"status": "blocked", "closing": closing, "remaining": len(accts) - closing, "transaction": None,
+                "checks": [{"name": "simulation", "level": "block", "title": "Simulated: it would fail", "detail": sim["error"]}]}
+    post = (sim.get("accounts_after") or [{}])[0].get("lamports", pre)
+    net = (post - pre) / 1e9
+    return {"status": "ok", "closing": closing, "remaining": len(accts) - closing, "transaction": solana_tx.tx_base64(tx),
+            "reclaimed_sol": round(net, 9), "deposits_sol": lamports / 1e9,
+            "checks": [{"name": "simulation", "level": "ok", "title": "Simulated: it goes through",
+                        "detail": f"We ran this exact transaction as your wallet: closing {closing} empty account"
+                                  f"{'s' if closing != 1 else ''} returns {net:.6f} SOL to you after the network fee. "
+                                  "Only empty accounts are closed; nothing you hold is touched."}]}
+
+
+@app.get("/api/balance/{wallet}")
+def balance(wallet: str, mint: str = "SOL"):
+    """The exact on-chain balance of SOL or a token (CoinGecko's balance view can lag)."""
+    _valid(wallet)
+    try:
+        if mint in ("SOL", "", "11111111111111111111111111111111"):
+            lamports = solana_tx.rpc("getBalance", [wallet])["value"]
+            return {"mint": "SOL", "amount": format(Decimal(lamports) / Decimal(10 ** 9), "f"), "decimals": 9}
+        _valid(mint)
+        accts = solana_tx.rpc("getTokenAccountsByOwner", [wallet, {"mint": mint}, {"encoding": "jsonParsed"}])["value"]
+        raw = sum(int(a["account"]["data"]["parsed"]["info"]["tokenAmount"]["amount"]) for a in accts)
+        dec = accts[0]["account"]["data"]["parsed"]["info"]["tokenAmount"]["decimals"] if accts else 0
+        return {"mint": mint, "amount": format((Decimal(raw) / Decimal(10 ** dec)).normalize(), "f") if raw else "0",
+                "decimals": dec}
+    except RuntimeError as e:
+        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
 
 
 @app.get("/api/config")

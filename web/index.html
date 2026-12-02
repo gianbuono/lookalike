@@ -175,6 +175,18 @@ a.pick{color:var(--ink);text-decoration:none;font-weight:600}
 #swap-form .btn{margin-top:.6rem}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.5rem 1rem;padding:.8rem 1rem;border-top:1px solid var(--line);font-size:.82rem;color:var(--muted)}
 .figs b{display:block;color:var(--ink);font-size:.95rem;font-variant-numeric:tabular-nums}
+/* reclaim + max (#5, #10) */
+#reclaim{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);margin-bottom:1rem;overflow:hidden}
+#reclaim .rc{display:flex;align-items:center;gap:.9rem;flex-wrap:wrap;padding:.9rem 1rem}
+#reclaim .rc .ico{background:var(--real-soft);color:var(--real);flex:none}
+#reclaim .rc .txt{flex:1 1 240px;min-width:0}
+#reclaim .rc b{font-size:.98rem}
+#reclaim .rc p{margin:.1rem 0 0;font-size:.84rem;color:var(--muted)}
+#reclaim .running,#reclaim .result{margin:0 1rem 1rem}
+.amt{position:relative}
+.amt .finput{padding-right:3.6rem}
+.amt .maxbtn{position:absolute;right:.45rem;top:50%;transform:translateY(-50%)}
+
 /* progress and motion (#9) */
 .running{margin-top:1.1rem;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
 .running .head{padding:.8rem 1rem;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:.55rem}
@@ -268,7 +280,7 @@ footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-ins
       <button class="tab" role="tab" id="t-swap" aria-controls="p-swap">Swap</button>
     </div>
 
-    <div id="p-port" role="tabpanel" aria-labelledby="t-port"><div class="list"><div class="toolbar"><span id="port-note">Holdings from CoinGecko, top 50 by value</span><span class="total" id="port-total"></span></div><div id="port-list"></div></div></div>
+    <div id="p-port" role="tabpanel" aria-labelledby="t-port"><div id="reclaim" hidden></div><div class="list"><div class="toolbar"><span id="port-note">Holdings from CoinGecko, top 50 by value</span><span class="total" id="port-total"></span></div><div id="port-list"></div></div></div>
 
     <div id="p-alert" role="tabpanel" aria-labelledby="t-alert" hidden><div class="list"><div id="alert-list"></div></div></div>
 
@@ -303,7 +315,7 @@ footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-ins
         <input class="finput mono" id="send-to" autocomplete="off" spellcheck="false" placeholder="Pick a contact above, or paste an address">
         <div class="frow">
           <div style="flex:2 1 200px;min-width:0"><label class="flabel" for="send-token">Token</label><select class="finput" id="send-token"></select></div>
-          <div style="flex:1 1 140px;min-width:0"><label class="flabel" for="send-amount">Amount</label><input class="finput" id="send-amount" inputmode="decimal" autocomplete="off" placeholder="0.00"></div>
+          <div style="flex:1 1 140px;min-width:0"><label class="flabel" for="send-amount">Amount</label><div class="amt"><input class="finput" id="send-amount" inputmode="decimal" autocomplete="off" placeholder="0.00"><button type="button" class="mini maxbtn" id="send-max">Max</button></div></div>
         </div>
         <div class="err" id="send-err" role="alert"></div>
         <button class="btn" type="submit" id="send-btn">Check before sending</button>
@@ -315,7 +327,7 @@ footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-ins
         <p id="swap-mode"></p>
         <div class="frow">
           <div style="flex:2 1 200px;min-width:0"><label class="flabel" for="swap-in">You pay</label><select class="finput" id="swap-in"></select></div>
-          <div style="flex:1 1 140px;min-width:0"><label class="flabel" for="swap-amount">Amount</label><input class="finput" id="swap-amount" inputmode="decimal" autocomplete="off" placeholder="0.00"></div>
+          <div style="flex:1 1 140px;min-width:0"><label class="flabel" for="swap-amount">Amount</label><div class="amt"><input class="finput" id="swap-amount" inputmode="decimal" autocomplete="off" placeholder="0.00"><button type="button" class="mini maxbtn" id="swap-max">Max</button></div></div>
         </div>
         <label class="flabel" for="swap-out">You get</label>
         <div class="contacts" id="swap-picks"></div>
@@ -412,6 +424,7 @@ async function open(wallet, own=false){
   getJSON(`/api/portfolio/${w}`).then(d=>{ if(S.wallet===w){ S.port=d; renderAll(); } }).catch(e=>{ $("port-list").innerHTML=`<div class="empty">${esc(e.message)}</div>`; });
   getJSON(`/api/tokens/${w}`).then(d=>{ if(S.wallet===w){ S.tokens=d; renderAll(); } }).catch(()=>{ if(S.wallet===w){ S.tokens={tokens:[],counts:{IMPERSONATOR:0,BAIT:0}}; renderAll(); } });
   getJSON(`/api/history/${w}?limit=300`).then(d=>{ if(S.wallet===w){ S.hist=d; renderAll(); } }).catch(e=>{ $("act-list").innerHTML=`<div class="empty">${esc(e.message)}</div>`; });
+  loadReclaim();
 }
 
 /* ---------- derived ---------- */
@@ -547,6 +560,55 @@ function loadNote(id, msgs){
   show(); const timer=setInterval(()=>{ if(!show()) clearInterval(timer); }, 500);
 }
 const noteRow=id=>`<div class="loadnote" id="${id}"><span class="spin" aria-hidden="true"></span><span></span></div>`;
+
+/* ---------- reclaim SOL (#5) ---------- */
+async function loadReclaim(){
+  const w=S.wallet, box=$("reclaim"); box.hidden=true;
+  try{
+    const d=await api(`/api/reclaim/${w}`); if(S.wallet!==w) return;
+    S.reclaim=d;
+    if(!d.count){ box.hidden=true; return; }
+    const sol=(d.lamports/1e9).toFixed(4);
+    box.innerHTML=`<div class="rc"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></div>
+      <div class="txt"><b>${sol} SOL of yours is locked in ${d.count} empty token account${d.count>1?"s":""}</b>
+      <p>Each token you've held opened an account with a small deposit. Closing the empty ones gives it back, free. Nothing you hold is touched.</p></div>
+      ${S.own?`<button class="btn sm" type="button" id="rc-go">Get it back</button>`:`<span class="note">Read-only view. Connect this wallet to reclaim it.</span>`}</div><div id="rc-out"></div>`;
+    box.hidden=false;
+    if(S.own) $("rc-go").addEventListener("click",prepareReclaim);
+  }catch(e){ box.hidden=true; }
+}
+async function prepareReclaim(){
+  const btn=$("rc-go"); btn.disabled=true;
+  const stop=runChecklist($("rc-out"),"Preparing",["Finding empty token accounts you can close","Building one transaction to close them","Running it as your wallet, without signing"]);
+  try{
+    const d=await api("/api/reclaim/prepare", POST({owner:S.wallet})); stop();
+    const sym={ok:"✓",warn:"!",block:"✕"};
+    let h=`<div class="result ${d.status==="ok"?"ok":"blocked"}"><div class="head">${d.status==="ok"?`Ready: get back ${d.reclaimed_sol.toFixed(6)} SOL`:"Can't reclaim right now"}</div>`;
+    h+=d.checks.map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p></div>`).join("");
+    if(d.remaining) h+=`<div class="chk warn"><span class="dot">!</span><b>${d.remaining} more after this</b><p>Up to 20 accounts close per transaction. Run it again afterwards for the rest.</p></div>`;
+    if(d.transaction) h+=`<div class="actions"><div><button class="btn" type="button" id="rc-sign">Sign and reclaim in your wallet</button><div class="note" id="rc-note"></div></div></div>`;
+    $("rc-out").innerHTML=h+`</div>`; stagger($("rc-out"));
+    if(d.transaction) $("rc-sign").addEventListener("click",()=>signB64(d.transaction,$("rc-note"),$("rc-sign"),()=>setTimeout(()=>{ loadReclaim(); refreshPortfolio(); },1500)));
+  }catch(e){ stop(); $("rc-out").innerHTML=`<p class="err" style="margin:0 1rem 1rem">${esc(e.message)}</p>`; btn.disabled=false; }
+}
+async function refreshPortfolio(){
+  const w=S.wallet;
+  try{ const d=await api(`/api/portfolio/${w}?fresh=1`); if(S.wallet===w){ S.port=d; renderAll(); } }catch(e){}
+}
+
+/* ---------- Max (#10): fill the exact on-chain balance, keeping a little SOL for fees and account deposits ---------- */
+async function fillMax(kind){
+  const mint=$(kind==="send"?"send-token":"swap-in").value, input=$(`${kind}-amount`), btn=$(`${kind}-max`);
+  btn.disabled=true;
+  try{
+    const d=await api(`/api/balance/${S.wallet}?mint=${encodeURIComponent(mint)}`);
+    let v=Number(d.amount);
+    if(mint==="SOL"){ const keep=kind==="send"?0.001:0.004; v=Math.max(0, v-keep); input.value=v>0?v.toFixed(6).replace(/\.?0+$/,""):"0"; }
+    else input.value=d.amount;
+    if(!(Number(input.value)>0)) $(`${kind}-err`).textContent=mint==="SOL"?"Not enough SOL left after keeping a little for network fees.":"This wallet holds none of that token.";
+  }catch(e){ $(`${kind}-err`).textContent=e.message; }
+  finally{ btn.disabled=false; }
+}
 
 /* ---------- send ---------- */
 const CKEY=w=>`lookalike-contacts-${w}`;
@@ -887,6 +949,8 @@ $("scan-form").addEventListener("submit",e=>{e.preventDefault(); open($("wallet"
 $("check-form").addEventListener("submit",e=>{e.preventDefault(); check($("addr").value.trim());});
 $("send-form").addEventListener("submit",e=>{e.preventDefault(); prepareSend();});
 $("swap-form").addEventListener("submit",e=>{e.preventDefault(); prepareSwap();});
+$("send-max").addEventListener("click",()=>fillMax("send"));
+$("swap-max").addEventListener("click",()=>fillMax("swap"));
 for(const id of ["swap-out","swap-amount","swap-in"]) $(id).addEventListener("input",()=>{ $("swap-err").textContent=""; });
 for(const id of ["send-to","send-amount","send-token"]) $(id).addEventListener("input",()=>{ $("send-err").textContent=""; });
 $("connect").addEventListener("click",connect);
