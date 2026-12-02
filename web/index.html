@@ -286,6 +286,12 @@ body{
 .hero-rosette{position:absolute;right:-130px;top:50%;width:440px;height:440px;transform:translateY(-50%);opacity:.7;pointer-events:none;animation:turn 140s linear infinite;-webkit-mask-image:radial-gradient(circle at 62% 50%,#000 38%,transparent 72%);mask-image:radial-gradient(circle at 62% 50%,#000 38%,transparent 72%)}
 @keyframes turn{to{transform:translateY(-50%) rotate(360deg)}}
 .compact .hero-rosette{display:none}
+.rc.ok{padding:.6rem .9rem}.rc.ok b{color:var(--real)}.rc.ok span{color:var(--muted);font-size:.86rem}
+.freecheck{position:relative;margin-top:.7rem;font-size:.86rem;color:var(--muted)}
+.freecheck b{color:var(--real)}
+.compact .freecheck{display:none}
+#reclaim{border-color:color-mix(in srgb,var(--real) 30%,var(--line))}
+#reclaim .rc b{font-family:var(--display);font-size:.92rem}
 .compact .search{border-radius:14px}
 @media (max-width:640px){.hero-rosette{width:300px;height:300px;right:-150px;opacity:.45}}
 .field input,.finput{background:var(--raised);border-color:var(--line-strong);color:var(--ink)}
@@ -368,9 +374,9 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 <header class="bar"><div class="bar-in">
   <a class="logo" href="/" aria-label="Lookalike home">
     <svg class="mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="lg-holo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9945ff"/><stop offset=".35" stop-color="#7d6bff"/><stop offset=".65" stop-color="#2fd8c0"/><stop offset="1" stop-color="#14f195"/></linearGradient></defs>
-      <path d="M14 2.5L4.5 6v7c0 6 4 10.5 9.5 12.5z" fill="url(#lg-holo)"/>
-      <path d="M14 2.5L23.5 6v7c0 6-4 10.5-9.5 12.5" fill="none" stroke="#ff5a5f" stroke-width="1.8" stroke-dasharray="2.4 2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <span class="wordmark" aria-hidden="true">L<svg class="o" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4.4" fill="url(#lg-holo)"/></svg><svg class="o" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3.7" fill="none" stroke="#ff5a5f" stroke-width="1.5" stroke-dasharray="2.3 1.6" stroke-linecap="round"/></svg>kalike</span>
+      <path d="M14 2.5L23.5 6v7c0 6-4 10.5-9.5 12.5C8.5 23.5 4.5 19 4.5 13V6z" fill="url(#lg-holo)"/>
+      <path d="M14 2.5L23.5 6v7c0 6-4 10.5-9.5 12.5z" fill="#000" opacity=".22"/></svg>
+    <span class="wordmark" aria-hidden="true">L<svg class="o" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4.4" fill="url(#lg-holo)"/></svg><svg class="o" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4.4" fill="url(#lg-holo)" opacity=".55"/></svg>kalike</span>
   </a>
   <span class="pill">Beta</span>
   <button class="theme-btn" type="button" id="theme-btn" aria-label="Switch to light mode"></button>
@@ -384,11 +390,12 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
   <form class="search" id="scan-form" novalidate>
     <canvas class="hero-rosette" id="hero-rosette" aria-hidden="true"></canvas>
     <h1>A <span class="holo-text">shield</span> for your Solana wallet.</h1>
-    <p class="sub">Lookalike stands between you and the wallet you already use. It finds the fake addresses and fake tokens planted in your history, and checks every send and swap before your wallet signs. Your keys never leave your wallet. Connect it, or check any public wallet read-only.</p>
+    <p class="sub">Lookalike stands between you and the wallet you already use. It finds the fake addresses and fake tokens planted in your history, and checks every send and swap before your wallet signs. Your keys never leave your wallet. Scan any wallet for free by pasting its address; connect only to send, swap or reclaim.</p>
     <div class="field">
-      <input id="wallet" aria-label="Solana wallet address" autocomplete="off" spellcheck="false" placeholder="View any wallet: paste a Solana address">
-      <button class="btn" id="scan-btn" type="submit">View wallet</button>
+      <input id="wallet" aria-label="Solana wallet address" autocomplete="off" spellcheck="false" placeholder="Paste your Solana address: no connecting needed">
+      <button class="btn" id="scan-btn" type="submit">Free scan</button>
     </div>
+    <div class="freecheck"><b>Free scan, no connecting:</b> see the fakes planted in your wallet and how much SOL is stuck in empty token accounts. Connect only when you want it back.</div>
     <div class="err" id="scan-err" role="alert"></div>
     <div class="samples">Try a real wallet:
       <button class="chip" type="button" data-sample="8N2ssXZGJbvVLszanERuCJpLZd2nuADgpZwLkDDxwNnS">24 fake addresses</button>
@@ -397,12 +404,12 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
   </form>
 
   <section class="tiles" id="landing" aria-label="What Lookalike does">
-    <div class="tile"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12h2"/></svg></div>
-      <h3>Portfolio</h3><p>Every token you hold, valued with CoinGecko, and checked: real, impersonator or bait.</p></div>
+    <div class="tile"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></div>
+      <h3>Get your SOL back</h3><p>Every token you've held left a small deposit behind. Most wallets have some stuck; Lookalike returns it free.</p></div>
     <div class="tile"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg></div>
       <h3>Alerts</h3><p>Each time a bot copied one of your contacts or sent you a fake token, with when and how.</p></div>
-    <div class="tile"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
-      <h3>Activity</h3><p>Your history with every fake address and fake token marked, so you never copy the wrong one.</p></div>
+    <div class="tile"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12h2"/></svg></div>
+      <h3>Portfolio</h3><p>Every token you hold, valued with CoinGecko and checked: real, impersonator or bait.</p></div>
     <div class="tile"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h12M12 6l6 6-6 6"/></svg></div>
       <h3>Send and swap, checked</h3><p>Every recipient and every token you buy is checked, and the trade simulated as your wallet, before you sign.</p></div>
   </section>
@@ -419,6 +426,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
     <div class="status" id="status" role="status"></div>
     <div class="metrics" id="metrics"></div>
 
+    <div id="reclaim" hidden></div>
     <div class="tabs" role="tablist" aria-label="Wallet">
       <button class="tab" role="tab" id="t-port" aria-controls="p-port">Portfolio</button>
       <button class="tab" role="tab" id="t-alert" aria-controls="p-alert">Alerts<span class="count" id="c-alert">…</span></button>
@@ -428,7 +436,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
       <button class="tab" role="tab" id="t-swap" aria-controls="p-swap">Swap</button>
     </div>
 
-    <div id="p-port" role="tabpanel" aria-labelledby="t-port"><div id="reclaim" hidden></div><div class="list"><div class="toolbar"><span id="port-note">Holdings from CoinGecko, top 50 by value</span><span class="total" id="port-total"></span></div><div id="port-list"></div></div></div>
+    <div id="p-port" role="tabpanel" aria-labelledby="t-port"><div class="list"><div class="toolbar"><span id="port-note">Holdings from CoinGecko, top 50 by value</span><span class="total" id="port-total"></span></div><div id="port-list"></div></div></div>
 
     <div id="p-alert" role="tabpanel" aria-labelledby="t-alert" hidden><div class="list"><div id="alert-list"></div></div></div>
 
@@ -564,7 +572,7 @@ async function api(url, opts){
 }
 async function getJSON(url){ return api(url); }
 
-function setBusy(b){ const btn=$("scan-btn"); btn.disabled=b; btn.innerHTML=b?'<span class="spin" aria-hidden="true"></span>Reading the wallet…':"View wallet"; }
+function setBusy(b){ const btn=$("scan-btn"); btn.disabled=b; btn.innerHTML=b?'<span class="spin" aria-hidden="true"></span>Reading the wallet…':"Free scan"; }
 
 async function open(wallet, own=false){
   $("scan-err").textContent="";
@@ -745,14 +753,15 @@ async function loadReclaim(){
   try{
     const d=await api(`/api/reclaim/${w}`); if(S.wallet!==w) return;
     S.reclaim=d;
-    if(!d.count){ box.hidden=true; return; }
+    if(!d.count){ box.innerHTML=`<div class="rc ok"><div class="txt"><b>No SOL stuck.</b> <span>No empty token accounts in this wallet: every deposit is already back.</span></div></div>`; box.hidden=false; return; }
     const sol=(d.lamports/1e9).toFixed(4);
     box.innerHTML=`<div class="rc"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></div>
       <div class="txt"><b>${sol} SOL of yours is locked in ${d.count} empty token account${d.count>1?"s":""}</b>
       <p>Each token you've held opened an account with a small deposit. Closing the empty ones gives it back, free. Nothing you hold is touched.</p></div>
-      ${S.own?`<button class="btn sm" type="button" id="rc-go">Get it back</button>`:`<span class="note">Read-only view. Connect this wallet to reclaim it.</span>`}</div><div id="rc-out"></div>`;
+      ${S.own?`<button class="btn sm" type="button" id="rc-go">Get it back</button>`:`<button class="btn sm" type="button" id="rc-connect">Connect to get it back</button>`}</div><div id="rc-out"></div>`;
     box.hidden=false;
     if(S.own) $("rc-go").addEventListener("click",prepareReclaim);
+    else $("rc-connect").addEventListener("click",()=>{ window.scrollTo({top:0,behavior:"smooth"}); connect(); });
   }catch(e){ box.hidden=true; }
 }
 async function prepareReclaim(){
@@ -766,8 +775,19 @@ async function prepareReclaim(){
     if(d.remaining) h+=`<div class="chk warn"><span class="dot">!</span><b>${d.remaining} more after this</b><p>Up to 20 accounts close per transaction. Run it again afterwards for the rest.</p></div>`;
     if(d.transaction) h+=`<div class="actions"><div><button class="btn" type="button" id="rc-sign">Sign and reclaim in your wallet</button><div class="note" id="rc-note"></div></div></div>`;
     $("rc-out").innerHTML=h+`</div>`; stagger($("rc-out"));
-    if(d.transaction) $("rc-sign").addEventListener("click",()=>signB64(d.transaction,$("rc-note"),$("rc-sign"),()=>setTimeout(()=>{ loadReclaim(); refreshPortfolio(); },1500)));
+    if(d.transaction) $("rc-sign").addEventListener("click",()=>signB64(d.transaction,$("rc-note"),$("rc-sign"),()=>{ setTimeout(()=>reclaimDone(d.reclaimed_sol, d.closing),1200); refreshPortfolio(); }));
   }catch(e){ stop(); $("rc-out").innerHTML=`<p class="err" style="margin:0 1rem 1rem">${esc(e.message)}</p>`; btn.disabled=false; }
+}
+// After a confirmed reclaim: say what happened and offer a share. The post never includes the wallet address.
+function reclaimDone(sol, count){
+  const fakes=(S.scan?.fakes||0)+(S.tokens?fakeTokenSet().size:0);
+  const text=`I just got back ${sol.toFixed(4)} SOL that was stuck in ${count} empty token account${count>1?"s":""} of my Solana wallet, free, with Lookalike.`+
+    (fakes?` It also found ${fakes} fake address${fakes>1?"es":""} and tokens targeting me.`:"")+` Check yours:`;
+  const href=`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(location.origin)}`;
+  $("reclaim").innerHTML=`<div class="rc"><svg class="drawn" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.5l3.2 3.2L17 9"/></svg>
+    <div class="txt"><b>You got back ${sol.toFixed(6)} SOL</b><p>${count} empty account${count>1?"s":""} closed. It's already in your wallet.</p></div>
+    <a class="btn sm" href="${href}" target="_blank" rel="noopener">Share on X</a></div>`;
+  $("reclaim").hidden=false;
 }
 async function refreshPortfolio(){
   const w=S.wallet;
