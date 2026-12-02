@@ -1,0 +1,36 @@
+from lookalike.portfolio import build
+from lookalike.tokens import Received
+
+FAKE_CLAUDIA = "7t9nv4DTMKo8VSQ7SDzuT9xcsZ43LPFQbRNmzcxnhUBC"
+REAL_CLAUDIA = "2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM"
+
+BALANCES = {"total_holdings": 3, "balances": [
+    {"address": "11111111111111111111111111111111", "symbol": "SOL", "name": "Solana", "token_type": "native",
+     "coingecko_coin_id": "solana", "balance": "2.5", "price_usd": "72.2", "value_usd": "180.5",
+     "h24_price_change_percentage": "-1.7", "total_reserve_in_usd": "16101334000.0"},
+    {"address": FAKE_CLAUDIA, "symbol": "CLAUDIA", "name": "Claudia", "token_type": "spl",
+     "coingecko_coin_id": None, "balance": "1000", "price_usd": "0.0001", "value_usd": "0.1",
+     "h24_price_change_percentage": None, "total_reserve_in_usd": "40.0"},
+    {"address": "Unpriced111", "symbol": "ZZZ", "name": "Zed", "token_type": "spl",
+     "coingecko_coin_id": None, "balance": "5", "price_usd": None, "value_usd": None},
+]}
+
+
+def test_listed_and_native_are_real_without_lookups():
+    p = build(BALANCES, {}, {}, {})
+    sol = next(h for h in p["holdings"] if h["symbol"] == "SOL")
+    assert sol["verdict"] == "REAL" and sol["native"] and sol["value_usd"] == 180.5
+
+
+def test_impersonator_holding_flagged_first():
+    received = {FAKE_CLAUDIA: Received(FAKE_CLAUDIA, "CLAUDIA", "Claudia", times=10, senders={"S"})}
+    info = {FAKE_CLAUDIA: {"coingecko_coin_id": None, "gt_score": 14.3}}
+    listed = {"CLAUDIA": [{"coin_id": "claudia-2", "name": "Claudia", "mint": REAL_CLAUDIA}]}
+    p = build(BALANCES, received, info, listed)
+    assert p["holdings"][0]["mint"] == FAKE_CLAUDIA and p["holdings"][0]["verdict"] == "IMPERSONATOR"
+    assert p["flagged"] == 1 and p["flagged_value_usd"] == 0.1
+
+
+def test_totals_and_unvalued():
+    p = build(BALANCES, {}, {}, {})
+    assert p["total_value_usd"] == 180.6 and p["unvalued"] == 1 and p["total_holdings"] == 3

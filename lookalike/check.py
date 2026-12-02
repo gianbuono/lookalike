@@ -1,0 +1,42 @@
+"""Check one address against a wallet's history: a known contact, a fake of one, or unknown."""
+from .detect import build_contacts, find_lookalikes
+
+
+def _shared(a, b):
+    p = 0
+    while p < min(len(a), len(b)) and a[p] == b[p]:
+        p += 1
+    q = 0
+    while q < min(len(a), len(b)) - p and a[-1 - q] == b[-1 - q]:
+        q += 1
+    return p, q
+
+
+def check_address(transfers, address, saved_contacts=frozenset(), bait_tokens=frozenset()):
+    """Return {"verdict": "fake" | "known" | "unknown", ...} for `address` as seen from this history."""
+    contacts = build_contacts(transfers, bait_tokens)
+    findings = find_lookalikes(transfers, saved_contacts, bait_tokens)
+
+    for f in findings:
+        if f.verdict == "fake" and any(x.address == address for x in f.fakes):
+            fake = next(x for x in f.fakes if x.address == address)
+            return {"verdict": "fake", "imitates": f.original.address, "confidence": f.confidence,
+                    "delay_s": f.delays_s.get(address), "paid_before": bool(fake.sent_to_it),
+                    "reason": "only ever sent dust, appeared after the contact it copies"}
+
+    c = contacts.get(address)
+    if address in saved_contacts or (c and c.moved_value and not c.only_dust_in):
+        return {"verdict": "known", "sent_to": c.n_out if c else 0, "received_from": c.n_in if c else 0,
+                "last_seen": c.last_seen.isoformat() if c else None,
+                "saved": address in saved_contacts}
+
+    real = [x.address for x in contacts.values() if x.moved_value and not x.only_dust_in] + \
+           [s for s in saved_contacts if s not in contacts]
+    for r in real:
+        p, q = _shared(address, r)
+        if p >= 3 and q >= 3 and address != r:
+            return {"verdict": "fake", "imitates": r, "confidence": "high" if p >= 4 and q >= 4 else "low",
+                    "delay_s": None, "paid_before": bool(c and c.sent_to_it),
+                    "reason": f"copies the first {p} and last {q} characters of a real contact"}
+
+    return {"verdict": "unknown"}
