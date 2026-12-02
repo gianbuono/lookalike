@@ -48,15 +48,30 @@ def token_check(symbol, verdict):
 def powers_check(flags, listed):
     """Creator powers. For listed tokens (USDC and similar) freeze and mint authorities are normal."""
     ext = set(flags.get("extensions") or [])
-    if "permanentDelegate" in ext:
-        return {"name": "powers", "level": "block", "title": "The creator can take tokens out of your wallet",
-                "detail": "This token has a permanent delegate: someone else can move or burn your balance at any time."}
     if "nonTransferable" in ext:
         return {"name": "powers", "level": "block", "title": "You couldn't move or sell it",
                 "detail": "This token is non-transferable once you hold it."}
+    if flags.get("paused"):
+        return {"name": "powers", "level": "block", "title": "Transfers are paused right now",
+                "detail": "The issuer has paused this token: you couldn't move or sell it until they resume it."}
+    if "permanentDelegate" in ext and not listed:
+        return {"name": "powers", "level": "block", "title": "The creator can take tokens out of your wallet",
+                "detail": "This token has a permanent delegate: someone else can move or burn your balance at any time."}
+    if flags.get("default_state") == "frozen" and not listed:
+        return {"name": "powers", "level": "block", "title": "Your tokens would arrive frozen",
+                "detail": "New accounts of this token start frozen until the creator approves them: you couldn't move or sell what you buy."}
     notes, level = [], "ok"
+    if "permanentDelegate" in ext:          # listed: a regulated issuer's compliance power, said plainly
+        notes.append("the issuer can move or burn tokens in any wallet (a permanent delegate), "
+                     "which regulated tokens like tokenized stocks keep for compliance"); level = "warn"
+    if flags.get("default_state") == "frozen":
+        notes.append("new accounts start frozen until the issuer approves them"); level = "warn"
+    if "pausableConfig" in ext:
+        notes.append("the issuer can pause all transfers")
+        level = level if listed else "warn"
     if "transferHook" in ext:
-        notes.append("custom code runs on every transfer, and can change or stop them"); level = "warn"
+        notes.append("custom code runs on every transfer, and can change or stop them")
+        level = level if listed else "warn"
     if flags.get("transfer_fee_bps"):
         notes.append(f"every transfer pays a {flags['transfer_fee_bps'] / 100:.2f}% fee to the creator"); level = "warn"
     if flags.get("freeze_authority"):

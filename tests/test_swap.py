@@ -97,9 +97,9 @@ def test_same_token_rejected():
 
 
 def test_creator_powers():
-    assert powers_check(dict(PLAIN, extensions=["permanentDelegate"]), True)["level"] == "block"
+    assert powers_check(dict(PLAIN, extensions=["permanentDelegate"]), False)["level"] == "block"   # unlisted
     assert powers_check(dict(PLAIN, extensions=["nonTransferable"]), False)["level"] == "block"
-    assert powers_check(dict(PLAIN, extensions=["transferHook"]), True)["level"] == "warn"
+    assert powers_check(dict(PLAIN, extensions=["transferHook"]), False)["level"] == "warn"         # unlisted
     fee = powers_check(dict(PLAIN, transfer_fee_bps=500), False)
     assert fee["level"] == "warn" and "5.00%" in fee["detail"]
     usdc_like = powers_check(dict(PLAIN, freeze_authority="X", mint_authority="Y"), True)
@@ -129,3 +129,28 @@ def test_a_network_failure_is_couldnt_verify_never_an_accusation_or_a_crash():
 def test_no_route_still_blocks():
     r = prepare(SENDER, "SOL", TOKEN, "1", out_flags=PLAIN, out_verdict=REAL, **deps(sell_route=False))
     assert lv(r)["exit"] == "block"
+
+
+def _flags(**kw):
+    return dict(PLAIN, **kw)
+
+
+def test_permanent_delegate_blocks_unlisted_but_is_explained_on_listed_tokens():
+    pd = _flags(extensions=["permanentDelegate"])
+    assert powers_check(pd, listed=False)["level"] == "block"
+    c = powers_check(pd, listed=True)
+    assert c["level"] == "warn" and "compliance" in c["detail"]
+
+
+def test_frozen_by_default_and_paused_tokens():
+    frozen = _flags(extensions=["defaultAccountState"], default_state="frozen")
+    assert powers_check(frozen, listed=False)["level"] == "block"
+    assert powers_check(frozen, listed=True)["level"] == "warn"
+    assert powers_check(_flags(extensions=["pausableConfig"], paused=True), listed=True)["level"] == "block"
+    c = powers_check(_flags(extensions=["pausableConfig"], paused=False), listed=False)
+    assert c["level"] == "warn" and "pause" in c["detail"]
+
+
+def test_transfer_hook_warns_only_on_unlisted():
+    hook = _flags(extensions=["transferHook"])
+    assert powers_check(hook, listed=False)["level"] == "warn" and powers_check(hook, listed=True)["level"] == "ok"

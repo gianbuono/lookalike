@@ -253,14 +253,18 @@ def mint_flags(mint, url=None):
         raise SendError("That address isn't a token mint.")
     info = acc["data"]["parsed"]["info"]
     exts = info.get("extensions") or []
-    fee_bps = None
+    fee_bps, default_state, paused = None, None, None
     for e in exts:
+        st = e.get("state") or {}
         if e.get("extension") == "transferFeeConfig":
-            st = e.get("state") or {}
             fee_bps = (st.get("newerTransferFee") or {}).get("transferFeeBasisPoints")
+        elif e.get("extension") == "defaultAccountState":
+            default_state = st.get("accountState")
+        elif e.get("extension") == "pausableConfig":
+            paused = bool(st.get("paused"))
     return {"decimals": info["decimals"], "program": acc["owner"], "mint_authority": info.get("mintAuthority"),
             "freeze_authority": info.get("freezeAuthority"), "extensions": [e.get("extension") for e in exts],
-            "transfer_fee_bps": fee_bps}
+            "transfer_fee_bps": fee_bps, "default_state": default_state, "paused": paused}
 
 
 def token_balance_raw(owner, mint, program, url=None):
