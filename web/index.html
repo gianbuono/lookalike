@@ -340,7 +340,15 @@ const ICON={
 };
 
 /* ---------- loading ---------- */
-async function getJSON(url){ const r=await fetch(url); const d=await r.json(); if(!r.ok) throw new Error(d.detail||"Something went wrong. Try again in a moment."); return d; }
+const OFFLINE="Couldn't reach Lookalike. Check your connection and try again.";
+async function api(url, opts){
+  let r;
+  try{ r=await fetch(url, opts); }catch(e){ throw new Error(OFFLINE); }   // network-level failure ("Load failed", "Failed to fetch")
+  let d=null; try{ d=await r.json(); }catch(e){}
+  if(!r.ok || !d) throw new Error((d&&d.detail) || (r.status>=500?"Lookalike is restarting or busy. Try again in a moment.":"Something went wrong. Try again in a moment."));
+  return d;
+}
+async function getJSON(url){ return api(url); }
 
 function setBusy(b){ const btn=$("scan-btn"); btn.disabled=b; btn.innerHTML=b?'<span class="spin" aria-hidden="true"></span>Loading…':"View wallet"; }
 
@@ -526,9 +534,8 @@ async function prepareSend(ack=false){
   if(!amount || !(Number(amount)>0)){ $("send-err").textContent="Enter an amount above zero."; return; }
   const btn=$("send-btn"); btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Checking…';
   try{
-    const r=await fetch("/api/send/prepare",{method:"POST",headers:{"content-type":"application/json"},
+    const d=await api("/api/send/prepare",{method:"POST",headers:{"content-type":"application/json"},
       body:JSON.stringify({sender:S.wallet,to,amount,mint:$("send-token").value,saved_contacts:savedContacts(),acknowledge:ack})});
-    const d=await r.json(); if(!r.ok) throw new Error(d.detail||"The check failed.");
     lastPrep=d; renderSendResult(d);
   }catch(e){ $("send-err").textContent=e.message; }
   finally{ btn.disabled=false; btn.textContent="Check before sending"; }
@@ -623,9 +630,8 @@ async function prepareSwap(ack=false){
   if(!amount || !(Number(amount)>0)){ $("swap-err").textContent="Enter an amount above zero."; return; }
   const btn=$("swap-btn"); btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Checking…';
   try{
-    const r=await fetch("/api/swap/prepare",{method:"POST",headers:{"content-type":"application/json"},
+    const d=await api("/api/swap/prepare",{method:"POST",headers:{"content-type":"application/json"},
       body:JSON.stringify({sender:S.wallet,input_mint:$("swap-in").value,output_mint:out,amount,acknowledge:ack})});
-    const d=await r.json(); if(!r.ok) throw new Error(d.detail||"The check failed.");
     renderSwapResult(d);
   }catch(e){ $("swap-err").textContent=e.message; }
   finally{ btn.disabled=false; btn.textContent="Check before swapping"; }
