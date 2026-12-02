@@ -526,6 +526,20 @@ details.alert>summary:hover{background:var(--raised)}
 .rp-block b{color:var(--fake)}
 .rp-gone{margin-top:.7rem;font-size:.86rem;color:var(--muted)}
 .rp-ctl{display:flex;gap:.5rem;margin-top:.8rem}
+.rp-track{display:flex;gap:4px;margin-bottom:.75rem}
+.rp-track i{flex:1;height:6px;border-radius:3px;background:var(--line);transition:background .6s ease,transform .6s ease}
+.rp-track i.done.real,.rp-track i.now.real{background:var(--real)} .rp-track i.done.dust,.rp-track i.now.dust,.rp-track i.done.forged,.rp-track i.now.forged{background:var(--fake)}
+.rp-track i.now{transform:scaleY(1.7)} .rp-track i.stop{box-shadow:0 0 0 2px var(--warn)} .rp-track i.now.test,.rp-track i.now.loss{background:var(--warn)}
+.rp-head em{font-style:normal;color:var(--muted);margin-left:.35rem;font-weight:600}
+.rp-head b{color:var(--ink);font-weight:600}
+.rp-stage{animation:rpIn .55s cubic-bezier(.2,.7,.2,1) both}
+.rp-stage .tscore{animation:rpIn .6s .12s cubic-bezier(.2,.7,.2,1) both}
+.rp-stage .rp-block{animation:rpIn .6s .05s cubic-bezier(.2,.7,.2,1) both}
+@keyframes rpIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.tl li[data-step]{transition:opacity .6s ease,background-color .6s ease}
+.tl li.rp-future{opacity:.32} .tl li.rp-now{background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:8px}
+@media (prefers-reduced-motion:reduce){.rp-stage,.rp-stage .tscore,.rp-stage .rp-block{animation:none}.rp-track i,.tl li[data-step]{transition:none}}
+
 @media (prefers-reduced-motion:reduce){ .livedot,.atk.fresh{animation:none!important} }
 @media (prefers-reduced-motion:reduce){ .hero-rosette,.holo-text,.btn,.v-REAL,.status.bad::after{animation:none!important} }
 </style>
@@ -1563,34 +1577,59 @@ async function startReplay(id){
   try{ RP[id]={d:await api(`/api/cases/${id}/replay`), i:0, timer:null}; drawReplay(id); box.scrollIntoView({block:"nearest",behavior:"smooth"}); }
   catch(e){ box.innerHTML=`<p class="err">${esc(e.message)}</p>`; }
 }
+function gapText(prev, cur){
+  if(!prev) return "";
+  const sec=(new Date(cur)-new Date(prev))/1000;
+  const f=(n,u)=>`+${n} ${u}${n===1?"":"s"}`;
+  if(sec<120) return f(Math.round(sec),"second"); if(sec<7200) return f(Math.round(sec/60),"minute");
+  if(sec<172800) return f(Math.round(sec/3600),"hour"); if(sec<5184000) return f(Math.round(sec/86400),"day");
+  return f(Math.round(sec/2592000),"month");
+}
+const RP_WHAT={real:"Real payment",dust:"Twin planted",forged:"Forged entry",test:"Payment to the twin",loss:"Payment to the twin"};
 function drawReplay(id){
-  const r=RP[id], d=r.d, s=d.steps[r.i], n=d.steps.length;
+  const r=RP[id], d=r.d, s=d.steps[r.i], n=d.steps.length, prev=d.steps[r.i-1];
   let panel;
   if(s.blocked) panel=`<div class="rp-block"><b>Lookalike blocks this send.</b> The recipient is a fake copy of ${esc(d.real_label)} ${safe(d.real)}. Send to the real address instead.</div>${scoreBox({score:s.score,level:s.level,reasons:s.reasons})}`;
-  else if(!s.happened) panel=`<div class="rp-gone">With Lookalike, this never happens. Without it, it did:</div>`;
+  else if(!s.happened) panel=`<div class="rp-gone">With Lookalike, this never happens. Without it, it did.</div>`;
   else if(s.twin_known) panel=scoreBox({score:s.score,level:s.level,reasons:s.reasons});
-  else panel=`<p class="sub">No twin in this wallet's history yet: everything is normal.</p>`;
-  $(`rp-${id}`).innerHTML=`<div class="rp-head"><span>Step ${r.i+1} of ${n}${r.i===d.stop?" · the moment that matters":""}</span><time>${utc(s.at)}</time></div>
-    <div class="rp-event ${s.kind}${s.happened||s.blocked?"":" gone"}"><b>${esc(s.text)}</b><span>${esc(exact(s.amount))} ${esc(s.symbol)} <a href="https://solscan.io/tx/${esc(s.sig)}" target="_blank" rel="noopener">tx</a></span></div>
-    ${panel}
+  else panel=`<p class="sub rp-calm">No twin in this wallet's history yet: everything is normal.</p>`;
+  const track=d.steps.map((x,k)=>`<i class="${x.kind}${k<r.i?" done":k===r.i?" now":""}${k===d.stop?" stop":""}" title="${esc(RP_WHAT[x.kind]||"")}"></i>`).join("");
+  $(`rp-${id}`).innerHTML=`<div class="rp-track" aria-hidden="true">${track}</div>
+    <div class="rp-head"><span>Step ${r.i+1} of ${n} · <b>${esc(RP_WHAT[s.kind]||"")}</b>${r.i===d.stop?" · the moment that matters":""}</span><span><time>${utc(s.at)}</time>${prev?` <em>${gapText(prev.at,s.at)}</em>`:""}</span></div>
+    <div class="rp-stage">
+      <div class="rp-event ${s.kind}${s.happened||s.blocked?"":" gone"}"><b>${esc(s.text)}</b><span>${esc(exact(s.amount))} ${esc(s.symbol)} <a href="https://solscan.io/tx/${esc(s.sig)}" target="_blank" rel="noopener">tx</a></span></div>
+      ${panel}
+    </div>
     <div class="rp-ctl"><button class="btn sm ghost" type="button" data-rp="back" ${r.i===0?"disabled":""}>Back</button>
       <button class="btn sm" type="button" data-rp="play">${r.timer?"Pause":r.i>=d.stop?"Play from the start":"Play"}</button>
       <button class="btn sm ghost" type="button" data-rp="next" ${r.i===n-1?"disabled":""}>Next</button></div>`;
+  // the case's own timeline follows along: this step highlighted, the future dimmed
+  document.querySelectorAll(`#${id} .tl li[data-step]`).forEach(li=>{ const k=+li.dataset.step;
+    li.classList.toggle("rp-now",k===r.i); li.classList.toggle("rp-future",k>r.i); });
 }
 function replayStep(id, to){
   const r=RP[id]; r.i=Math.max(0,Math.min(r.d.steps.length-1,to)); drawReplay(id);
+}
+// Slow enough to read: ~3 s a step, longer on the moments that carry the story.
+function replayDwell(s, isStop){ return isStop ? 6000 : (s.kind==="dust"||s.kind==="forged") ? 4500 : 3000; }
+function replayTick(id){
+  const r=RP[id]; if(!r.timer) return;
+  if(r.i>=r.d.stop){ r.timer=null; drawReplay(id); return; }
+  replayStep(id,r.i+1);
+  r.timer=setTimeout(()=>replayTick(id), replayDwell(r.d.steps[r.i], r.i===r.d.stop));
 }
 document.addEventListener("click",e=>{
   const go=e.target.closest("[data-replay]"); if(go){ startReplay(go.dataset.replay); return; }
   const b=e.target.closest("[data-rp]"); if(!b) return;
   const id=b.closest(".rp").id.slice(3), r=RP[id]; if(!r) return;
+  if(b.dataset.rp!=="play" && r.timer){ clearTimeout(r.timer); r.timer=null; }
   if(b.dataset.rp==="back") replayStep(id,r.i-1);
   if(b.dataset.rp==="next") replayStep(id,r.i+1);
   if(b.dataset.rp==="play"){
-    if(r.timer){ clearInterval(r.timer); r.timer=null; drawReplay(id); return; }
+    if(r.timer){ clearTimeout(r.timer); r.timer=null; drawReplay(id); return; }
     if(r.i>=r.d.stop) r.i=0;
     // Plays up to the block and pauses there: the point of the story. Next shows what happened without Lookalike.
-    r.timer=setInterval(()=>{ if(r.i>=r.d.stop){ clearInterval(r.timer); r.timer=null; drawReplay(id); return; } replayStep(id,r.i+1); },1700);
+    r.timer=setTimeout(()=>replayTick(id), replayDwell(r.d.steps[r.i], false));
     drawReplay(id);
   }
 });
@@ -1601,11 +1640,11 @@ const exact=v=>{ const n=Number(v); return n>=1?n.toLocaleString("en-US",{maximu
 const KIND={real:"Real payment",dust:"Fake planted",forged:"Forged entry",test:"Test to the fake",loss:"Loss"};
 function renderCase(c){
   let stopped=false;
-  const items=c.timeline.map(e=>{
+  const items=c.timeline.map((e,k)=>{
     let pre="";
     if(!stopped && e.at>=c.stop_at){ stopped=true;
       pre=`<li class="stop"><b>Lookalike stops it here.</b> ${esc(c.stop_text)}</li>`; }
-    return pre+`<li class="${e.kind}${stopped?" after":""}"><time>${utc(e.at)}</time>
+    return pre+`<li data-step="${k}" class="${e.kind}${stopped?" after":""}"><time>${utc(e.at)}</time>
       <span>${esc(e.text)}</span>
       <span><span class="amt">${esc(exact(e.amount))} ${esc(e.symbol)}</span> <a href="https://solscan.io/tx/${esc(e.sig)}" target="_blank" rel="noopener" aria-label="${esc(KIND[e.kind])} transaction on Solscan">tx</a></span></li>`;
   }).join("");
