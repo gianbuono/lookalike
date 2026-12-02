@@ -57,7 +57,7 @@ def test_spoofed_symbols():
 def test_results_carry_evidence_links_and_the_engine_version():
     case = CASES[0]
     s = score_address(history(case), case["fake"])
-    assert s["engine"] == "twinscore-1"
+    assert s["engine"] == "twinscore-2"
     txs = {e["tx"] for e in s["evidence"]}
     # the twin first appeared on 16 Oct: the real payment at 11:44:39 and its dust 9 s later
     first = {e["sig"] for e in case["timeline"] if e["at"] in ("2025-10-16T11:44:39+00:00", "2025-10-16T11:44:48+00:00")}

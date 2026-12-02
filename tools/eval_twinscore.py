@@ -4,8 +4,10 @@ Labels come from evidence the per-wallet score doesn't use, so the measurement i
 
   positive  an address the attack graph saw baiting >= 3 different wallets (its own behaviour across the
             network), which reached this wallet
-  negative  a counterparty that exchanged real value with this wallet (not dust, not bait) and that the attack
-            graph has never seen as a twin or a funder
+  negative  a counterparty that exchanged real value with this wallet and that the attack graph has never seen
+            as a twin or a funder. Real value: the wallet sent it SOL above dust or any token, or it sent the
+            wallet SOL above dust or at least a cent in USDC/USDT. An address that only sent tokens of unknown
+            worth is left unlabelled (it could be bait or a gift: we don't guess)
 
 Each labelled address is scored from the wallet's own history with the network signal switched OFF (no graph),
 so the graph that produced the labels can't leak into the score. Everything else is unlabelled and skipped.
@@ -23,9 +25,25 @@ from datetime import datetime, timezone
 from lookalike.coingecko import CoinGecko
 from lookalike.db import get as get_db
 from lookalike.detect import build_contacts, transfers_from_coingecko
-from lookalike.twinscore import score_address, _shared
+from lookalike.twinscore import ENGINE, score_address, _shared  # noqa: E402
 
 THRESHOLDS = {"twin": 80, "suspicious": 40}
+
+
+STABLES = {"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"}
+NATIVE = {"11111111111111111111111111111111", "So11111111111111111111111111111111111111112"}
+
+
+def _real_value(tr, address):
+    for t in tr:
+        if t.counterparty != address:
+            continue
+        amt = float(t.amount)
+        if t.direction == "out" and ((t.token in NATIVE and amt > 0.0001) or t.token not in NATIVE):
+            return True
+        if t.direction == "in" and ((t.token in NATIVE and amt > 0.0001) or (t.token in STABLES and amt >= 0.01)):
+            return True
+    return False
 
 
 def rates(tp, fp, tn, fn):
@@ -39,7 +57,14 @@ def main():
     ap.add_argument("--graph", default="data/prod_graph.db")
     ap.add_argument("--wallets", type=int, default=60)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--engine-file", help="score with another version of twinscore.py, for comparisons")
     a = ap.parse_args()
+    global score_address, ENGINE
+    if a.engine_file:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("lookalike.twinscore_alt", a.engine_file)
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        score_address, ENGINE = mod.score_address, getattr(mod, "ENGINE", "twinscore-1")
 
     g = sqlite3.connect(a.graph)
     baiting = {t: n for t, n in g.execute("SELECT twin, COUNT(*) FROM twin_targets GROUP BY twin")}
@@ -66,7 +91,7 @@ def main():
         for c in contacts.values():
             if c.address in twins3 and c.n_in:
                 label = 1
-            elif c.address not in known and (c.n_in > c.n_in_dust or any(float(x[2]) > 0.0001 for x in c.sent_to_it)):
+            elif c.address not in known and _real_value(tr, c.address):
                 label = 0
             else:
                 continue
@@ -78,12 +103,12 @@ def main():
             n_neg += label == 0
         per_wallet.append({"wallet": w, "transfers": len(rows), "positives": n_pos, "negatives": n_neg})
 
-    res = {"run_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "engine": "twinscore-1",
+    res = {"run_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "engine": ENGINE,
            "wallets": len(wallets), "transfers_read": sum(p.get("transfers", 0) for p in per_wallet), "skipped": sum("skipped" in p for p in per_wallet),
            "positives": sum(r["label"] == 1 for r in rows_out), "negatives": sum(r["label"] == 0 for r in rows_out),
            "near_match_negatives": sum(r["label"] == 0 and r["near_match"] for r in rows_out),
-           "network_signal": "off", "label_rule": "positive = baited >= 3 wallets in the attack graph; "
-           "negative = exchanged real value, unknown to the graph", "at": {}}
+           "network_signal": "off", "label_rule": "positive = baited >= 3 wallets in the attack graph; negative = exchanged real value "
+           "(wallet sent it SOL above dust or any token, or it sent SOL above dust or >= 0.01 USDC/USDT), unknown to the graph", "at": {}}
     for name, t in THRESHOLDS.items():
         tp = sum(r["label"] == 1 and r["score"] >= t for r in rows_out)
         fp = sum(r["label"] == 0 and r["score"] >= t for r in rows_out)

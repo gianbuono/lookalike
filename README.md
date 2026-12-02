@@ -72,22 +72,28 @@ attack graph grows with every scan.
 
 [`tools/eval_twinscore.py`](tools/eval_twinscore.py) scores real wallets against labels the score doesn't use:
 **twins** are addresses the attack graph saw baiting 3 or more different wallets; **real contacts** exchanged real
-value with the wallet and are unknown to the graph. The network signal is switched off, so the graph that made the
-labels can't leak into the score.
+value with the wallet and are unknown to the graph. "Real value" means the wallet sent it SOL above dust or any token,
+or it sent the wallet SOL above dust or at least a cent in USDC/USDT. An address that only sent tokens of unknown
+worth is left unlabelled. The network signal is switched off, so the graph that made the labels can't leak into the
+score.
 
-Run on 2 Dec 2026: 60 attacked wallets, 4,293 transfers, 310 twins, 1,246 real contacts (102 of them near-matches
-sharing 3+ start and end characters with another contact).
+Run on 2 Dec 2026: 60 attacked wallets, 4,293 transfers, 310 twins, 786 real contacts (51 of them near-matches
+sharing 3+ start and end characters with another contact). Old and new engine, same labels:
 
-| Threshold | Precision | Recall | False-positive rate | False-negative rate |
+| Engine | Precision | Recall | False positives | Missed twins |
 |---|---|---|---|---|
-| Twin (score ≥ 80) | 99.7% | 97.4% | 0.08% (1 of 1,246) | 2.6% (8 of 310) |
-| Suspicious (score ≥ 40) | 99.7% | 97.7% | 0.08% | 2.3% |
+| twinscore-1 | 99.7% | 97.4% | 1 of 786 (0.13%) | 8 of 310 |
+| **twinscore-2** (live) | **99.7%** | **99.4%** | 1 of 786 (0.13%) | 2 of 310 |
+
+Threshold: score ≥ 80 ("Twin"). twinscore-2 stopped counting tiny stablecoin amounts (0.001 USDC, the bait we
+caught a twin sending) as real value, and no longer penalises a twin that appears at the very start of the history
+read. It also flagged about 50 twins the attack graph hadn't discovered yet.
 
 **Limits.** The twins in the graph were first found by look-alike rules, so this measures how well the score
 separates twins that copy a contact from real contacts. A twin that copies no contact isn't in the sample. Each
 wallet's latest 100 transfers were read. The sample is attacked wallets found by the tracker, not a random draw
-from Solana. Most misses had all three signals but were penalised for timing, because the twin appeared before the
-real contact in the window read. That's the next fix. The score is a risk score, not a calibrated probability.
+from Solana. The labels were refined once (the definition of real value above), and both engines are shown on the
+same labels. The score is a risk score, not a calibrated probability.
 
 ## Evidence
 

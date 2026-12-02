@@ -17,9 +17,15 @@ from dataclasses import dataclass, field
 
 from .detect import build_contacts
 
-ENGINE = "twinscore-1"       # returned with every result: same input + same engine = same result
+ENGINE = "twinscore-2"       # returned with every result: same input + same engine = same result
 PRIOR = -3.0                 # most addresses are not twins
-CORRELATED_CAP = 7.0         # shape, timing and behaviour describe one planting event: don't let them inflate each other
+CORRELATED_CAP = 7.0
+# What counts as real value received: SOL above dust, or stablecoins worth at least a cent. Tiny stablecoin
+# amounts and tokens of unknown worth are how twins bait (0.001173 USDC, a million fake tokens), not value.
+SOL_DUST = 0.0001
+STABLES = {"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"}
+NATIVE = {"11111111111111111111111111111111", "So11111111111111111111111111111111111111112"}
+WINDOW_EDGE = 0.05           # a twin in the first 5% of the history read: its contact's past is out of view         # shape, timing and behaviour describe one planting event: don't let them inflate each other
 TWIN_AT, SUSPICIOUS_AT = 80, 40
 KNOWN_SYMBOLS = {"SOL", "WSOL", "USDC", "USDT", "JUP", "BONK", "ETH", "BTC", "WBTC", "WETH", "PYUSD", "JITOSOL", "MSOL"}
 
@@ -121,6 +127,9 @@ def score_address(transfers, address, *, graph=None, saved_contacts=frozenset(),
     # 2. Timing: how soon after a real exchange with that contact it first showed up.
     if best and cand:
         appeared = cand.first_in or cand.first_seen
+        t_start = min(t.at for t in transfers)
+        t_end = max(t.at for t in transfers)
+        at_edge = t_end > t_start and (appeared - t_start) <= (t_end - t_start) * WINDOW_EDGE
         before = [t for t in transfers if t.counterparty == imitates and t.at <= appeared]
         planted = min((t for t in transfers if t.counterparty == address and t.direction == "in"),
                       key=lambda t: t.at, default=None)
@@ -136,15 +145,20 @@ def score_address(transfers, address, *, graph=None, saved_contacts=frozenset(),
                 add("timing", 1.5, f"appeared {_ago(d)} after a real payment to {_short(imitates)}", delay_s=d)
             else:
                 add("timing", 0.5, None, delay_s=d)
+        elif at_edge:
+            add("timing", 0.0, None, delay_s=None, unknown="the history read starts here")
         else:
             add("timing", -1.5, f"was in your history before {_short(imitates)} was", delay_s=None)
 
     # 3. Behaviour: what it ever sent this wallet.
     if cand:
-        if cand.n_in and cand.only_dust_in:
-            add("behaviour", 2.0, f"only ever sent you dust or bait ({cand.n_in}×)", dust=cand.n_in)
-        elif cand.n_in > cand.n_in_dust:
-            add("behaviour", -4.0, None, real_in=cand.n_in - cand.n_in_dust)
+        inbound = [t for t in transfers if t.counterparty == address and t.direction == "in"]
+        real_in = [t for t in inbound if (t.token in NATIVE and float(t.amount) > SOL_DUST)
+                   or (t.token in STABLES and float(t.amount) >= 0.01)]
+        if inbound and not real_in:
+            add("behaviour", 2.0, f"only ever sent you dust or bait ({len(inbound)}×)", dust=len(inbound))
+        elif real_in:
+            add("behaviour", -4.0, None, real_in=len(real_in))
 
     # 4. Forgery: "payments" to it in tokens spelled like real ones, which the attacker can move itself.
     forged = sorted({(t.symbol, spoofs_symbol(t.symbol)) for t in transfers
