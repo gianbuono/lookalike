@@ -1,0 +1,58 @@
+import pytest
+from solders.pubkey import Pubkey
+
+from lookalike.solana_tx import (ATA_PROGRAM, TOKEN_PROGRAM, SendError, ata, build_transfer, explain, to_raw)
+
+A = "8N2ssXZGJbvVLszanERuCJpLZd2nuADgpZwLkDDxwNnS"
+B = "9b6fc49Jrwu3nRNBHw4vo4UuJy2QWKpqxKFtnEadqn7J"
+USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+
+
+def test_to_raw_rounds_down_and_validates():
+    assert to_raw("1.5", 6) == 1_500_000
+    assert to_raw("0.1234567", 6) == 123_456
+    for bad in ("0", "-1", "abc"):
+        with pytest.raises(SendError):
+            to_raw(bad, 6)
+    with pytest.raises(SendError):
+        to_raw("0.0000001", 6)  # below the smallest unit
+
+
+def test_sol_transfer_shape():
+    tx, d = build_transfer(A, B, "0.25")
+    assert d == {"kind": "SOL", "raw": 250_000_000, "decimals": 9}
+    msg = tx.message
+    keys = [str(k) for k in msg.account_keys]
+    assert keys[0] == A and B in keys                   # sender pays the fee and signs
+    ix = msg.instructions[0]
+    assert str(keys[ix.program_id_index]) == "11111111111111111111111111111111"
+    assert bytes(ix.data)[:4] == (2).to_bytes(4, "little")      # System Program: Transfer
+    assert int.from_bytes(bytes(ix.data)[4:12], "little") == 250_000_000
+
+
+def test_token_transfer_creates_recipient_account_then_transfer_checked():
+    tx, d = build_transfer(A, B, "12.5", mint=USDC, decimals=6, token_program=str(TOKEN_PROGRAM))
+    assert d["raw"] == 12_500_000 and d["kind"] == "TOKEN"
+    keys = [str(k) for k in tx.message.account_keys]
+    create, xfer = tx.message.instructions
+    assert keys[create.program_id_index] == str(ATA_PROGRAM) and bytes(create.data) == b"\x01"
+    assert keys[xfer.program_id_index] == str(TOKEN_PROGRAM)
+    data = bytes(xfer.data)
+    assert data[0] == 12 and int.from_bytes(data[1:9], "little") == 12_500_000 and data[9] == 6
+    dest = ata(Pubkey.from_string(B), Pubkey.from_string(USDC))
+    assert str(dest) == d["recipient_token_account"] and str(dest) in keys
+
+
+def test_same_wallet_and_bad_address_rejected():
+    with pytest.raises(SendError):
+        build_transfer(A, A, "1")
+    with pytest.raises(SendError):
+        build_transfer(A, "not-an-address", "1")
+
+
+def test_errors_are_explained():
+    assert "Not enough SOL" in explain({"InstructionError": [0, {"Custom": 1}]},
+                                       ["Transfer: insufficient lamports 5, need 100"])
+    assert "Not enough of this token" in explain({"InstructionError": [1, {"Custom": 1}]},
+                                                 ["Program log: Error: insufficient funds"])
+    assert explain(None, []) is None

@@ -1,0 +1,155 @@
+"""Build unsigned transfers and simulate them as the sending wallet. We never hold keys: the wallet signs.
+
+- SOL: a System Program transfer.
+- Tokens (SPL Token or Token-2022): TransferChecked between associated token accounts, creating the
+  recipient's account first if it doesn't exist (idempotent create, paid by the sender).
+- Simulation runs the real transaction on a Solana node with signature checks off, so it works for any
+  wallet without its keys, and reports what would actually happen (errors, fees, balance changes).
+"""
+import base64
+import os
+from decimal import ROUND_DOWN, Decimal
+
+import httpx
+from solders.hash import Hash
+from solders.instruction import AccountMeta, Instruction
+from solders.message import MessageV0
+from solders.pubkey import Pubkey
+from solders.signature import Signature
+from solders.system_program import TransferParams, transfer
+from solders.transaction import VersionedTransaction
+
+RPC_URL = os.environ.get("SOLANA_RPC_URL", "https://api.mainnet-beta.solana.com")
+SYSTEM_PROGRAM = Pubkey.from_string("11111111111111111111111111111111")
+TOKEN_PROGRAM = Pubkey.from_string("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")
+TOKEN_2022_PROGRAM = Pubkey.from_string("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
+ATA_PROGRAM = Pubkey.from_string("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL")
+NATIVE_MINTS = {"SOL", "11111111111111111111111111111111", "So11111111111111111111111111111111111111112"}
+LAMPORTS = 10 ** 9
+
+
+class SendError(ValueError):
+    """A problem with the request that the user can fix (bad amount, unknown token...)."""
+
+
+def to_raw(amount, decimals):
+    """UI amount (string or number) -> integer base units, rounding down. Rejects zero and negatives."""
+    try:
+        d = Decimal(str(amount))
+    except Exception as e:
+        raise SendError("Enter the amount as a number.") from e
+    if d <= 0:
+        raise SendError("The amount has to be more than zero.")
+    raw = int((d * (Decimal(10) ** decimals)).to_integral_value(rounding=ROUND_DOWN))
+    if raw == 0:
+        raise SendError(f"That amount is smaller than this token allows ({decimals} decimals).")
+    return raw
+
+
+def ata(owner, mint, token_program=TOKEN_PROGRAM):
+    return Pubkey.find_program_address([bytes(owner), bytes(token_program), bytes(mint)], ATA_PROGRAM)[0]
+
+
+def create_ata_idempotent(payer, owner, mint, token_program):
+    return Instruction(ATA_PROGRAM, bytes([1]), [
+        AccountMeta(payer, True, True), AccountMeta(ata(owner, mint, token_program), False, True),
+        AccountMeta(owner, False, False), AccountMeta(mint, False, False),
+        AccountMeta(SYSTEM_PROGRAM, False, False), AccountMeta(token_program, False, False),
+    ])
+
+
+def transfer_checked(owner, dest_owner, mint, raw, decimals, token_program):
+    data = bytes([12]) + raw.to_bytes(8, "little") + bytes([decimals])
+    return Instruction(token_program, data, [
+        AccountMeta(ata(owner, mint, token_program), False, True), AccountMeta(mint, False, False),
+        AccountMeta(ata(dest_owner, mint, token_program), False, True), AccountMeta(owner, True, False),
+    ])
+
+
+def build_transfer(sender, recipient, amount, mint=None, decimals=None, token_program=None,
+                   blockhash=None):
+    """Return (unsigned VersionedTransaction, details). For tokens, `decimals` and `token_program` come from
+    the mint (see `mint_info`). `blockhash` defaults to a placeholder: simulation replaces it and the wallet
+    refreshes it before signing."""
+    try:
+        frm, to = Pubkey.from_string(sender), Pubkey.from_string(recipient)
+    except ValueError as e:
+        raise SendError("That doesn't look like a Solana address.") from e
+    if frm == to:
+        raise SendError("That's the same wallet you're sending from.")
+
+    if mint is None or mint in NATIVE_MINTS:
+        raw = to_raw(amount, 9)
+        ixs = [transfer(TransferParams(from_pubkey=frm, to_pubkey=to, lamports=raw))]
+        details = {"kind": "SOL", "raw": raw, "decimals": 9}
+    else:
+        if decimals is None or token_program is None:
+            raise SendError("Token details are missing.")
+        m, prog = Pubkey.from_string(mint), Pubkey.from_string(str(token_program))
+        raw = to_raw(amount, decimals)
+        ixs = [create_ata_idempotent(frm, to, m, prog), transfer_checked(frm, to, m, raw, decimals, prog)]
+        details = {"kind": "TOKEN", "raw": raw, "decimals": decimals, "token_program": str(prog),
+                   "recipient_token_account": str(ata(to, m, prog))}
+
+    bh = Hash.from_string(blockhash) if blockhash else Hash.default()
+    msg = MessageV0.try_compile(frm, ixs, [], bh)
+    tx = VersionedTransaction.populate(msg, [Signature.default()])
+    return tx, details
+
+
+def tx_base64(tx):
+    return base64.b64encode(bytes(tx)).decode()
+
+
+# -- RPC ------------------------------------------------------------------------------------------------------
+
+def rpc(method, params, url=None):
+    r = httpx.post(url or RPC_URL, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, timeout=30)
+    body = r.json()
+    if "error" in body:
+        raise RuntimeError(f"Solana RPC {method}: {body['error'].get('message')}")
+    return body["result"]
+
+
+def mint_info(mint, url=None):
+    """(decimals, token_program) for a mint, read from the chain."""
+    acc = rpc("getAccountInfo", [mint, {"encoding": "jsonParsed"}], url)["value"]
+    if not acc:
+        raise SendError("That token mint doesn't exist on Solana.")
+    if acc["owner"] not in (str(TOKEN_PROGRAM), str(TOKEN_2022_PROGRAM)):
+        raise SendError("That address isn't a token mint.")
+    return acc["data"]["parsed"]["info"]["decimals"], acc["owner"]
+
+
+def simulate(tx, watch=(), url=None):
+    """Simulate as the fee payer, signatures off, with a fresh blockhash. Returns a plain dict."""
+    res = rpc("simulateTransaction", [tx_base64(tx), {
+        "encoding": "base64", "sigVerify": False, "replaceRecentBlockhash": True,
+        "accounts": {"addresses": list(watch), "encoding": "jsonParsed"},
+    }], url)["value"]
+    logs = res.get("logs") or []
+    return {
+        "ok": res.get("err") is None,
+        "error": explain(res.get("err"), logs),
+        "units": res.get("unitsConsumed"),
+        "accounts_after": res.get("accounts"),
+        "logs_tail": logs[-4:],
+    }
+
+
+def explain(err, logs):
+    """A sentence a person can act on, from a Solana error."""
+    if err is None:
+        return None
+    text = " ".join(logs).lower() + " " + str(err).lower()
+    if "insufficient lamports" in text or "insufficientfundsforrent" in text:
+        return "Not enough SOL to cover this amount plus the network fee."
+    if "error: insufficient funds" in text:          # the token program's own message
+        return "Not enough of this token in the wallet."
+    if "insufficientfundsforfee" in text or "insufficient funds" in text:
+        return "Not enough SOL to pay the network fee."
+    if "accountnotfound" in text:
+        return "The sending wallet has no SOL to pay the network fee."
+    if "invalidaccountdata" in text or "owner does not match" in text:
+        return "The wallet doesn't hold this token."
+    return f"The transaction would fail: {err}"
