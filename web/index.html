@@ -479,6 +479,36 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .cl-list{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0 1rem}
 .cl-skip{margin:.4rem 0 1rem;padding-left:1.1rem;font-size:.86rem;color:var(--muted)}
 .cl-src{font-size:.75rem;color:var(--faint);margin:1.2rem 0 0}
+
+/* simplified wallet view (#34) */
+.summary{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1rem 1.1rem;margin-bottom:1rem;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.8rem 1.2rem;align-items:center}
+.summary.bad{border-color:color-mix(in srgb,var(--fake) 40%,var(--line));box-shadow:inset 4px 0 0 var(--fake)}
+.summary.good{box-shadow:inset 4px 0 0 var(--real)}
+.sm-head{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem .7rem}
+.sm-head b{font:600 1.02rem var(--display)} .summary.bad .sm-head b{color:var(--fake)}
+.sm-head span{font-size:.86rem;color:var(--muted)}
+.sm-stats{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem}
+.sm-stat b{display:block;font:700 1.3rem/1.15 var(--display);font-variant-numeric:tabular-nums}
+.sm-stat span{font-size:.76rem;color:var(--muted)}
+.sm-stat.bad b{color:var(--fake)} .sm-stat.good b{color:var(--real)}
+@media (max-width:640px){.summary{grid-template-columns:1fr}.sm-act .btn{width:100%;justify-content:center}}
+.seg{display:inline-flex;gap:2px;padding:3px;margin:-.4rem 0 .9rem;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.seg button{border:0;background:none;padding:.35rem .75rem;border-radius:7px;font-size:.84rem;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--raised);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line-strong)}
+details.alert{display:block;padding:0}
+details.alert>summary{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:.85rem;align-items:center;padding:.75rem .95rem;cursor:pointer;list-style:none}
+details.alert>summary::-webkit-details-marker{display:none}
+details.alert>summary:hover{background:var(--raised)}
+.al-line h3{margin:0;font-size:.92rem} .al-line time{font-size:.76rem;color:var(--faint)}
+.al-more{padding:0 .95rem .9rem calc(36px + 1.8rem)}
+@media (max-width:560px){.al-more{padding-left:.95rem}}
+.schip{font:700 .78rem var(--display);font-variant-numeric:tabular-nums;padding:.2rem .5rem;border-radius:99px;border:1px solid currentColor}
+.schip.twin{color:var(--fake)} .schip.suspicious{color:var(--warn)} .schip.clear,.schip.unknown{color:var(--faint)}
+/* calmer labels in lists: plain, no stamps; strong red is kept for the summary and real blocks */
+#port-list .verdict,.cl-list .verdict{transform:none;box-shadow:none;border:1px solid var(--line-strong);background:transparent;font:600 .62rem var(--body);letter-spacing:.06em}
+#port-list .v-IMPERSONATOR,#port-list .v-BAIT,.cl-list .v-IMPERSONATOR,.cl-list .v-BAIT{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))}
+#p-clean #reclaim{margin-bottom:.8rem}
+@media (max-width:560px){.tabs .tab{padding-left:.5rem;padding-right:.5rem;font-size:.82rem}.tabs .tab .count{margin-left:.25rem}.seg button{padding:.35rem .55rem;font-size:.8rem}}
 @media (prefers-reduced-motion:reduce){ .livedot,.atk.fresh{animation:none!important} }
 @media (prefers-reduced-motion:reduce){ .hero-rosette,.holo-text,.btn,.v-REAL,.status.bad::after{animation:none!important} }
 </style>
@@ -491,7 +521,6 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
       <path d="M14 2.5L23.5 6v7c0 6-4 10.5-9.5 12.5z" fill="#000" opacity=".22"/></svg>
     <span class="wordmark" aria-hidden="true">L<svg class="o" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4.4" fill="url(#lg-holo)"/></svg><svg class="o" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4.4" fill="url(#lg-holo)" opacity=".55"/></svg>kalike</span>
   </a>
-  <a class="navlink nl-cases" href="/cases" id="nav-cases">Cases</a>
   <a class="navlink" href="/attacks" id="nav-live" aria-label="Live attacks"><span class="livedot" aria-hidden="true"></span><span class="nl-text" aria-hidden="true">Live attacks</span></a>
   <span class="pill">Beta</span>
   <button class="theme-btn" type="button" id="theme-btn" aria-label="Switch to light mode"></button>
@@ -522,6 +551,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
   <section id="attacks-view" hidden aria-labelledby="atk-title">
     <div class="atk-head">
       <h1 id="atk-title">Live attacks <span class="livebadge"><span class="livedot" aria-hidden="true"></span>Live</span></h1>
+      <p class="sub"><a href="/cases">Read two real losses, verified on chain →</a></p>
       <p class="sub">Address poisoning, happening now on Solana. Bots plant look-alike addresses in people's histories, hoping one gets copied. Lookalike follows them: every wallet a planted fake sent bait to, and whether anyone fell for it and paid the fake.</p>
     </div>
     <div class="metrics" id="atk-metrics"></div>
@@ -588,25 +618,21 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
       </div>
       <button class="chip" type="button" id="rescan">Refresh</button>
     </div>
-    <div class="status" id="status" role="status"></div>
-    <div class="metrics" id="metrics"></div>
-
-    <div id="reclaim" hidden></div>
+    <div class="summary" id="summary" role="status"></div>
     <div class="tabs" role="tablist" aria-label="Wallet">
-      <button class="tab" role="tab" id="t-port" aria-controls="p-port">Portfolio</button>
+      <button class="tab" role="tab" id="t-port" aria-controls="p-port">Overview</button>
       <button class="tab" role="tab" id="t-alert" aria-controls="p-alert">Alerts<span class="count" id="c-alert">…</span></button>
-      <button class="tab" role="tab" id="t-act" aria-controls="p-act">Activity</button>
-      <button class="tab" role="tab" id="t-chk" aria-controls="p-chk">Check an address</button>
-      <button class="tab" role="tab" id="t-send" aria-controls="p-send">Send</button>
-      <button class="tab" role="tab" id="t-swap" aria-controls="p-swap">Swap</button>
+      <button class="tab" role="tab" id="t-trade" aria-controls="p-send">Send &amp; swap</button>
       <button class="tab" role="tab" id="t-clean" aria-controls="p-clean">Clean up</button>
     </div>
+    <div class="seg" id="seg-alert" role="group" aria-label="What to show" hidden><button type="button" id="s-alert">Alerts</button><button type="button" id="t-act">All activity</button></div>
+    <div class="seg" id="seg-trade" role="group" aria-label="Send or swap" hidden><button type="button" id="t-send">Send</button><button type="button" id="t-swap">Swap</button><button type="button" id="t-chk">Check an address</button></div>
 
     <div id="p-port" role="tabpanel" aria-labelledby="t-port"><div class="list"><div class="toolbar"><span id="port-note">Holdings from CoinGecko, top 50 by value</span><span class="total" id="port-total"></span></div><div id="port-list"></div></div></div>
 
     <div id="p-alert" role="tabpanel" aria-labelledby="t-alert" hidden><div class="list"><div id="alert-list"></div></div></div>
 
-    <div id="p-act" role="tabpanel" aria-labelledby="t-act" hidden>
+    <div id="p-act" role="tabpanel" aria-labelledby="t-alert" hidden>
       <div class="list">
         <div class="toolbar">Show:
           <button class="chip" type="button" data-f="all" aria-pressed="true">All</button>
@@ -617,7 +643,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
       </div>
     </div>
 
-    <div id="p-chk" role="tabpanel" aria-labelledby="t-chk" hidden>
+    <div id="p-chk" role="tabpanel" aria-labelledby="t-trade" hidden>
       <form class="panel" id="check-form" novalidate>
         <p>For an address someone just sent you, or one you copied and aren't sure about. We compare it with this wallet's real contacts.</p>
         <div class="field">
@@ -629,7 +655,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
       </form>
     </div>
 
-    <div id="p-send" role="tabpanel" aria-labelledby="t-send" hidden>
+    <div id="p-send" role="tabpanel" aria-labelledby="t-trade" hidden>
       <form class="panel" id="send-form" novalidate>
         <p id="send-mode"></p>
         <label class="flabel" for="send-to">To</label>
@@ -644,7 +670,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
         <div id="send-result" aria-live="polite"></div>
       </form>
     </div>
-    <div id="p-swap" role="tabpanel" aria-labelledby="t-swap" hidden>
+    <div id="p-swap" role="tabpanel" aria-labelledby="t-trade" hidden>
       <form class="panel" id="swap-form" novalidate>
         <p id="swap-mode"></p>
         <div class="frow">
@@ -660,6 +686,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
       </form>
     </div>
     <div id="p-clean" role="tabpanel" aria-labelledby="t-clean" hidden>
+      <div id="reclaim" hidden></div>
       <div class="panel" id="clean-box" aria-live="polite"></div>
     </div>
   </section>
@@ -667,7 +694,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 
 <footer>
   <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Coingecko API</a>. CoinGecko's GT score is theirs; detection rules and verdicts are Lookalike's.</span>
-  <span>Lookalike beta · Long Tail hackathon</span>
+  <span><a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · Lookalike beta · Long Tail hackathon</span>
 </footer>
 
 <script>
@@ -800,16 +827,32 @@ function alerts(){
 }
 
 /* ---------- render ---------- */
-function renderAll(){ renderStatus(); renderMetrics(); renderPortfolio(); renderAlerts(); renderActivity(); renderSend(); renderSwap(); }
+function renderAll(){ renderSummary(); renderPortfolio(); renderAlerts(); renderActivity(); renderSend(); renderSwap(); }
 
-function renderStatus(){
-  const d=S.scan, nTok=S.tokens?fakeTokenCount():0, bad=d.fakes||nTok||d.victim;
-  const parts=[]; if(d.fakes) parts.push(`${d.fakes} fake address${d.fakes>1?"es":""}`); if(nTok) parts.push(`${nTok} fake token${nTok>1?"s":""}`);
-  $("status").className=`status ${bad?"bad":"good"}`;
-  $("status").textContent = d.victim ? "This wallet has paid a fake address. See Alerts."
-    : bad ? `This wallet is being targeted: ${parts.join(" and ")}. ${d.fakes?"Never copy an address from its history.":"Don't trade these tokens or follow their links."}`
-    : `No fakes found in the recent history${S.tokens?"":" so far"}.`;
+// One card on top: what's wrong, what you can get back, and the single most useful next step.
+function renderSummary(){
+  const d=S.scan; if(!d) return;
+  const nTok=S.tokens?fakeTokenCount():null, al=S.tokens?alerts().length:null;
+  const backKnown=!!(S.reclaim&&S.clean), back=(S.reclaim?.lamports||0)/1e9+(S.clean?.deposits_sol||0);
+  const bad=d.victim||d.fakes||nTok;
+  const pv=S.port?S.port.total_value_usd:null;
+  const stat=(v,l,c)=>`<div class="sm-stat ${c}"><b>${v}</b><span>${l}</span></div>`;
+  let act;
+  if(d.victim) act=`<button class="btn" type="button" data-go="t-alert">See what was paid</button>`;
+  else if(d.fakes) act=`<button class="btn" type="button" data-go="t-alert">See the ${d.fakes} twin${d.fakes>1?"s":""}</button>`;
+  else if(backKnown && back>0.0005) act=`<button class="btn" type="button" data-go="t-clean">Get ${back.toFixed(4)} SOL back</button>`;
+  else if(nTok) act=`<button class="btn" type="button" data-go="t-clean">Clean up ${nTok} fake token${nTok>1?"s":""}</button>`;
+  else act=`<button class="btn ghost" type="button" data-go="t-trade">Send safely</button>`;
+  const head = d.victim ? "This wallet has paid a fake address."
+    : bad ? "This wallet is being targeted." : `No attacks found in the recent history${S.tokens?"":" so far"}.`;
+  const tip = d.fakes ? "Never copy an address from this wallet's history." : nTok ? "Don't trade fake tokens or follow their links." : "";
+  $("summary").className=`summary ${bad?"bad":"good"}`;
+  $("summary").innerHTML=`<div class="sm-head"><b>${head}</b>${tip?`<span>${tip}</span>`:""}</div>
+    <div class="sm-stats">${stat(d.fakes,"twin address"+(d.fakes===1?"":"es"),d.fakes?"bad":"")}${stat(nTok??"…","fake token"+(nTok===1?"":"s"),nTok?"bad":"")}${stat(backKnown?back.toFixed(4):"…","SOL to get back",backKnown&&back>0.0005?"good":"")}${stat(S.port?usdShort(pv):"…","portfolio","")}</div>
+    <div class="sm-act">${act}</div>`;
+  $("c-alert").textContent=al??"…"; $("c-alert").classList.toggle("hot",!!al);
 }
+document.addEventListener("click",e=>{ const b=e.target.closest("#summary [data-go]"); if(b){ select(b.dataset.go); $("t-port").scrollIntoView({block:"nearest",behavior:"smooth"}); } });
 
 // Compact money for headline figures: $29.4M, $307K, $2.76. The exact value goes in the tooltip.
 function usdShort(v){
@@ -818,19 +861,6 @@ function usdShort(v){
   if(v>=1e9) return `$${f(v/1e9,1)}B`; if(v>=1e6) return `$${f(v/1e6,1)}M`; if(v>=1e4) return `$${f(v/1e3,0)}K`;
   return usd(v);
 }
-function renderMetrics(){
-  const nTok=S.tokens?fakeTokenCount():null;
-  const d=S.scan, al=S.tokens?alerts().length:null;
-  const pv=S.port?S.port.total_value_usd:null;
-  $("metrics").innerHTML=[
-    [S.port?usdShort(pv):"…","portfolio value","",S.port?`$${Number(pv).toLocaleString(undefined,{maximumFractionDigits:2})}`:""],
-    [al??"…","alerts",al?"bad":al===0?"good":""],
-    [d.fakes,"fake addresses",d.fakes?"bad":"good"],
-    [nTok??"…","fake tokens",nTok?"bad":nTok===0?"good":""]
-  ].map(([v,l,c,title])=>`<div class="metric ${c}"${title?` title="${esc(title)}"`:""}><b>${v}</b><span>${l}</span></div>`).join("");
-  $("c-alert").textContent=al??"…"; $("c-alert").classList.toggle("hot",!!al);
-}
-
 const LABEL={IMPERSONATOR:"Impersonator",BAIT:"Bait airdrop",UNKNOWN:"Unlisted",REAL:"Verified"};
 function renderPortfolio(){
   if(!S.port) return;
@@ -864,17 +894,17 @@ function renderAlerts(){
   if(!S.tokens){ return; }
   const list=alerts();
   $("alert-list").innerHTML = list.length ? list.map(a=>{
-    if(a.kind==="paid") return `<div class="alert critical"><div class="ai">${ICON.paid}</div><div>
-      <h3>You sent ${esc(a.p[1])} ${esc(a.p[0])} to a fake address</h3><time>${when(a.p[2])}</time>
-      <p>It copies your contact ${safe(a.f.original.address)}. Contact the recipient you meant to pay and report the fake.</p></div></div>`;
-    if(a.kind==="addr") return `<div class="alert"><div class="ai">${ICON.addr}</div><div>
-      <h3>A fake copy of your contact ${safe(a.f.original.address)} was planted</h3><time>${when(a.at)}</time>
-      <p>Planted ${delayText(a.x.delay_s)}. It ${a.x.dust_only?"sent you dust":"sent you bait tokens"} so it shows up in your history looking just like the real one.</p>
-      <div class="pair"><span class="lbl real">Real</span><span class="addr-t real">${ends(a.f.original.address,a.x.address)}</span><span class="lbl fake">Fake</span><span class="addr-t fake">${ends(a.x.address,a.f.original.address)}</span></div>${scoreBox(a.x.twin_score)}</div></div>`;
+    if(a.kind==="paid") return `<details class="alert critical" open><summary><div class="ai">${ICON.paid}</div><div class="al-line">
+      <h3>You sent ${esc(a.p[1])} ${esc(a.p[0])} to a fake address</h3><time>${when(a.p[2])}</time></div></summary>
+      <div class="al-more"><p>It copies your contact ${safe(a.f.original.address)}. Contact the recipient you meant to pay and report the fake.</p></div></details>`;
+    if(a.kind==="addr") return `<details class="alert"><summary><div class="ai">${ICON.addr}</div><div class="al-line">
+      <h3>Copy of ${safe(a.f.original.address)} planted</h3><time>${when(a.at)}</time></div>${a.x.twin_score?`<span class="schip ${a.x.twin_score.level}">${a.x.twin_score.score}</span>`:""}</summary>
+      <div class="al-more"><p>Planted ${delayText(a.x.delay_s)}. It ${a.x.dust_only?"sent you dust":"sent you bait tokens"} so it shows up in your history looking just like the real one.</p>
+      <div class="pair"><span class="lbl real">Real</span><span class="addr-t real">${ends(a.f.original.address,a.x.address)}</span><span class="lbl fake">Fake</span><span class="addr-t fake">${ends(a.x.address,a.f.original.address)}</span></div>${scoreBox(a.x.twin_score)}</div></details>`;
     const t=a.t;
-    return `<div class="alert"><div class="ai">${ICON.tok}</div><div>
-      <h3>${t.verdict==="IMPERSONATOR"?`Fake ${esc(t.symbol)} token received`:`Bait token ${esc(t.symbol)} received`}</h3><time>${when(t.first)}${t.times>1?` · ${t.times} times`:""}</time>
-      <p>${t.verdict==="IMPERSONATOR"?`It uses the name of ${esc(t.imitates.name)}, but the official mint is ${short(t.imitates.mint)}; this one is ${short(t.mint)}.`:`Not listed on CoinGecko, safety score ${t.gt_score==null?"n/a":Math.round(t.gt_score)}/100, sent by a single wallet.`} Don't trade it or visit links in its name.</p></div></div>`;
+    return `<details class="alert"><summary><div class="ai">${ICON.tok}</div><div class="al-line">
+      <h3>${t.verdict==="IMPERSONATOR"?`Fake ${esc(t.symbol)} token received`:`Bait token ${esc(t.symbol)} received`}</h3><time>${when(t.first)}${t.times>1?` · ${t.times} times`:""}</time></div></summary>
+      <div class="al-more"><p>${t.verdict==="IMPERSONATOR"?`It uses the name of ${esc(t.imitates.name)}, but the official mint is ${short(t.imitates.mint)}; this one is ${short(t.mint)}.`:`Not listed on CoinGecko, safety score ${t.gt_score==null?"n/a":Math.round(t.gt_score)}/100, sent by a single wallet.`} Don't trade it or visit links in its name.</p></div></details>`;
   }).join("") : `<div class="empty">No one has targeted this wallet in the recent history. We'll keep watching.</div>`;
 }
 
@@ -895,10 +925,16 @@ function renderActivity(){
       <div class="num sub">${when(t.at)}</div></div>`;}).join("") : `<div class="empty">Nothing to show with this filter.</div>`;
 }
 
+// Four tabs; Alerts and Send & swap have a small switch for their sub-views.
+const PANEL={"t-port":"p-port","t-alert":"p-alert","s-alert":"p-alert","t-act":"p-act","t-trade":"p-send","t-send":"p-send",
+  "t-swap":"p-swap","t-chk":"p-chk","t-clean":"p-clean"};
+const TOP={"p-port":"t-port","p-alert":"t-alert","p-act":"t-alert","p-send":"t-trade","p-swap":"t-trade","p-chk":"t-trade","p-clean":"t-clean"};
 function select(id){
-  for(const t of ["t-port","t-alert","t-act","t-chk","t-send","t-swap","t-clean"]){
-    $(t).setAttribute("aria-selected", t===id); $(t.replace("t-","p-")).hidden = t!==id;
-  }
+  const panel=PANEL[id], top=TOP[panel];
+  for(const t of ["t-port","t-alert","t-trade","t-clean"]) $(t).setAttribute("aria-selected", t===top);
+  for(const p of Object.keys(TOP)) $(p).hidden = p!==panel;
+  $("seg-alert").hidden = top!=="t-alert"; $("seg-trade").hidden = top!=="t-trade";
+  for(const b of ["s-alert","t-act","t-send","t-swap","t-chk"]) $(b).setAttribute("aria-pressed", PANEL[b]===panel);
 }
 
 async function check(address){
@@ -945,7 +981,7 @@ async function loadCleanup(){
   const w=S.wallet, box=$("clean-box");
   box.innerHTML=noteRow("ln-clean");
   loadNote("ln-clean",[[0,"Reading this wallet's token accounts…"],[5000,"Checking which tokens are fake…"]]);
-  try{ const d=await api(`/api/cleanup/${w}`); if(S.wallet!==w) return; S.clean=d; renderCleanup(); }
+  try{ const d=await api(`/api/cleanup/${w}`); if(S.wallet!==w) return; S.clean=d; renderCleanup(); renderSummary(); }
   catch(e){ if(S.wallet===w) box.innerHTML=`<p class="err">${esc(e.message)}</p>`; }
 }
 function renderCleanup(){
@@ -1000,7 +1036,7 @@ async function loadReclaim(){
   const w=S.wallet, box=$("reclaim"); box.hidden=true;
   try{
     const d=await api(`/api/reclaim/${w}`); if(S.wallet!==w) return;
-    S.reclaim=d;
+    S.reclaim=d; renderSummary();
     if(!d.count){ box.innerHTML=`<div class="rc ok"><div class="txt"><b>No SOL stuck.</b> <span>No empty token accounts in this wallet: every deposit is already back.</span></div></div>`; box.hidden=false; return; }
     const sol=(d.lamports/1e9).toFixed(4);
     box.innerHTML=`<div class="rc"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></div>
@@ -1422,7 +1458,7 @@ for(const id of ["send-to","send-amount","send-token"]) $(id).addEventListener("
 $("connect").addEventListener("click",connect);
 document.querySelectorAll("[data-sample]").forEach(b=>b.addEventListener("click",()=>{ $("wallet").value=b.dataset.sample; open(b.dataset.sample); }));
 document.querySelectorAll("[data-f]").forEach(b=>b.addEventListener("click",()=>{ S.actFilter=b.dataset.f; document.querySelectorAll("[data-f]").forEach(x=>x.setAttribute("aria-pressed",x===b)); renderActivity(); }));
-for(const id of ["t-port","t-alert","t-act","t-chk","t-send","t-swap","t-clean"]) $(id).addEventListener("click",()=>select(id));
+for(const id of Object.keys(PANEL)) $(id).addEventListener("click",()=>select(id));
 $("rescan").addEventListener("click",()=>open(S.wallet,S.own));
 $("copy").addEventListener("click",async()=>{ try{ await navigator.clipboard.writeText(S.wallet); $("copy").textContent="Copied"; }catch(e){ $("copy").textContent="Copy failed"; } setTimeout(()=>$("copy").textContent="Copy",1500); });
 $("wallet").addEventListener("input",()=>$("scan-err").textContent="");
@@ -1518,7 +1554,6 @@ function renderCase(c){
 async function showCases(){
   document.title="Case history · Lookalike";
   $("scan-form").hidden=true; $("landing").hidden=true; $("stops").hidden=true; $("results").hidden=true; $("cases-view").hidden=false;
-  $("nav-cases").setAttribute("aria-current","page");
   try{ const d=await getJSON("/static/cases.json"); $("cases-list").innerHTML=d.cases.map(renderCase).join(""); }
   catch(e){ $("cases-list").innerHTML=`<p class="err">Couldn't load the cases.</p>`; }
 }

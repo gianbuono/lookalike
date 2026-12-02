@@ -68,6 +68,27 @@ reasons. Five signals, summed on a log-odds scale ([`lookalike/twinscore.py`](lo
 Blocklists only know addresses someone reported. The score recognises a brand-new twin from its pattern, and the
 attack graph grows with every scan.
 
+## How well it works (measured)
+
+[`tools/eval_twinscore.py`](tools/eval_twinscore.py) scores real wallets against labels the score doesn't use:
+**twins** are addresses the attack graph saw baiting 3 or more different wallets; **real contacts** exchanged real
+value with the wallet and are unknown to the graph. The network signal is switched off, so the graph that made the
+labels can't leak into the score.
+
+Run on 2 Dec 2026: 60 attacked wallets, 4,293 transfers, 310 twins, 1,246 real contacts (102 of them near-matches
+sharing 3+ start and end characters with another contact).
+
+| Threshold | Precision | Recall | False-positive rate | False-negative rate |
+|---|---|---|---|---|
+| Twin (score ≥ 80) | 99.7% | 97.4% | 0.08% (1 of 1,246) | 2.6% (8 of 310) |
+| Suspicious (score ≥ 40) | 99.7% | 97.7% | 0.08% | 2.3% |
+
+**Limits.** The twins in the graph were first found by look-alike rules, so this measures how well the score
+separates twins that copy a contact from real contacts. A twin that copies no contact isn't in the sample. Each
+wallet's latest 100 transfers were read. The sample is attacked wallets found by the tracker, not a random draw
+from Solana. Most misses had all three signals but were penalised for timing, because the twin appeared before the
+real contact in the window read. That's the next fix. The score is a risk score, not a calibrated probability.
+
 ## Evidence
 
 - **Our data:** one ordinary wallet had 24 of its contacts copied; 11 of the twins arrived about 2 minutes after
