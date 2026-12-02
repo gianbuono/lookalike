@@ -287,6 +287,9 @@ body{
 @keyframes turn{to{transform:translateY(-50%) rotate(360deg)}}
 .compact .hero-rosette{display:none}
 .rc.ok{padding:.6rem .9rem}.rc.ok b{color:var(--real)}.rc.ok span{color:var(--muted);font-size:.86rem}
+.demo{display:block;padding:.7rem .9rem;border-radius:12px;border:1px dashed color-mix(in srgb,#9945ff 55%,transparent);background:color-mix(in srgb,#9945ff 9%,transparent);color:var(--ink)}
+.demo b{background:var(--holo);-webkit-background-clip:text;background-clip:text;color:transparent}
+.linkbtn{all:unset;cursor:pointer;color:var(--real);text-decoration:underline;text-underline-offset:2px}
 .freecheck{position:relative;margin-top:.7rem;font-size:.86rem;color:var(--muted)}
 .freecheck b{color:var(--real)}
 .compact .freecheck{display:none}
@@ -837,11 +840,27 @@ function removeContact(address){
   try{ localStorage.setItem(CKEY(S.wallet), JSON.stringify(list)); }catch(e){}
   renderSendContacts();
 }
+// Read-only views keep Send and Swap as a dry run on someone else's wallet: every check and the simulation run,
+// nothing can be signed. Label it as a demo so it never looks like a form for another person's money.
+const sendLabel=()=>S.own?"Check before sending":"Run the checks (nothing is sent)";
+const swapLabel=()=>S.own?"Check before swapping":"Run the checks (nothing is swapped)";
+function demoBanner(kind){
+  return `<span class="demo"><b>Demo on someone else's wallet.</b> Try a ${kind} and see exactly what Lookalike would stop, `+
+    `with this wallet's real contacts and balance. Nothing can be ${kind==="send"?"sent":"swapped"} from here: `+
+    `<button class="linkbtn" type="button" data-connect>connect your own wallet</button> to ${kind} for real.</span>`;
+}
+function relabelForMode(){
+  $("t-send").textContent=S.own?"Send":"Try a send";
+  $("t-swap").textContent=S.own?"Swap":"Try a swap";
+  $("send-btn").textContent=sendLabel(); $("swap-btn").textContent=swapLabel();
+}
+document.addEventListener("click",e=>{ if(e.target.closest("[data-connect]")){ window.scrollTo({top:0,behavior:"smooth"}); connect(); } });
 function renderSend(){
   if(!S.scan) return;
+  relabelForMode();
   $("send-mode").innerHTML = S.own
     ? "Every send is checked first: the recipient, the token, and a simulation of the exact transfer from your wallet. You sign only if it's safe."
-    : `<b>Read-only view.</b> You can run the checks as this wallet to see what would happen; to actually send, connect it with Connect wallet.`;
+    : demoBanner("send");
   renderSendContacts();
   const sel=$("send-token"), cur=sel.value;
   const hold=(S.port?.holdings||[]).filter(h=>h.balance>0);
@@ -867,7 +886,7 @@ async function prepareSend(ack=false){
       body:JSON.stringify({sender:S.wallet,to,amount,mint:$("send-token").value,saved_contacts:savedContacts(),acknowledge:ack})});
     stop(); lastPrep=d; renderSendResult(d); stagger($("send-result"));
   }catch(e){ stop(); $("send-result").innerHTML=""; $("send-err").textContent=e.message; }
-  finally{ btn.disabled=false; btn.textContent="Check before sending"; }
+  finally{ btn.disabled=false; btn.textContent=sendLabel(); }
 }
 
 function renderSendResult(d){
@@ -975,9 +994,10 @@ const POPULAR=[["USDC","EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"],["USDT","
   ["JUP","JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"],["BONK","DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"],["SOL","SOL"]];
 function renderSwap(){
   if(!S.scan) return;
+  relabelForMode();
   $("swap-mode").innerHTML = S.own
     ? "Before you sign, we check the token you're buying, what its creator can do, whether you could sell it back, the rate at CoinGecko prices, and what the swap really delivers when run as your wallet."
-    : `<b>Read-only view.</b> You can run every check as this wallet; to actually swap, connect it with Connect wallet.`;
+    : demoBanner("swap");
   const sel=$("swap-in"), cur=sel.value;
   const hold=(S.port?.holdings||[]).filter(h=>h.balance>0 && (h.native||h.verdict==="REAL"));
   const opts=[{v:"SOL",l:"SOL"}].concat(hold.filter(h=>!h.native).map(h=>({v:h.mint,l:`${h.symbol} · ${amt(h.balance)}`})));
@@ -1005,7 +1025,7 @@ async function prepareSwap(ack=false){
       body:JSON.stringify({sender:S.wallet,input_mint:$("swap-in").value,output_mint:out,amount,acknowledge:ack})});
     stop(); renderSwapResult(d); stagger($("swap-result"));
   }catch(e){ stop(); $("swap-result").innerHTML=""; $("swap-err").textContent=e.message; }
-  finally{ btn.disabled=false; btn.textContent="Check before swapping"; }
+  finally{ btn.disabled=false; btn.textContent=swapLabel(); }
 }
 
 function renderSwapResult(d){
