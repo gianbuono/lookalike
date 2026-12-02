@@ -142,6 +142,30 @@ main{max-width:1080px;margin:0 auto;padding:1.5rem max(16px,env(safe-area-inset-
 #pick-phone span,#pick-ext span{font-size:.78rem;color:var(--muted)}
 .pick:hover{background:var(--bg)}
 .pick img{border-radius:5px}
+/* send */
+.flabel{display:block;font-weight:600;font-size:.84rem;margin:.9rem 0 .35rem}
+.finput{width:100%;font:400 .9rem var(--body);padding:.65rem .8rem;border:1px solid var(--line-strong);border-radius:10px;background:var(--raised);color:var(--ink)}
+.finput.mono{font-family:var(--mono);font-size:.85rem}
+.frow{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:.2rem}
+#send-form .btn{margin-top:.6rem}
+.contacts{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.5rem}
+.contact{display:flex;align-items:center;gap:.4rem;font-size:.8rem;padding:.3rem .65rem;border-radius:99px;border:1px solid var(--line-strong);background:transparent}
+.contact .mono{font-size:.76rem;color:var(--muted)}
+.contact.saved{border-color:var(--real);}
+.contact.saved b{color:var(--real)}
+.result{margin-top:1.1rem;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.result .head{padding:.8rem 1rem;font-weight:600}
+.result.ok .head{background:var(--real-soft);color:var(--real)} .result.warn .head{background:var(--warn-soft);color:var(--warn)} .result.blocked .head{background:var(--fake-soft);color:var(--fake)}
+.chk{display:grid;grid-template-columns:22px minmax(0,1fr);gap:.1rem .6rem;padding:.7rem 1rem;border-top:1px solid var(--line)}
+.chk .dot{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:.72rem;font-weight:700;color:#fff;margin-top:.1rem}
+.chk.ok .dot{background:var(--real)} .chk.warn .dot{background:var(--warn)} .chk.block .dot{background:var(--fake)}
+.chk b{font-size:.9rem} .chk p{grid-column:2;margin:0;font-size:.84rem;color:var(--muted)}
+.actions{display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-start;padding:.9rem 1rem;border-top:1px solid var(--line);background:var(--raised)}
+.qr{background:#fff;border-radius:8px;padding:6px;width:156px;height:156px}
+.qr svg{width:100%;height:100%}
+.actions .how{flex:1 1 220px;font-size:.84rem;color:var(--muted)}
+.actions .how b{color:var(--ink)}
+.ack{display:flex;gap:.5rem;align-items:flex-start;font-size:.84rem;color:var(--muted);margin-top:.5rem}
 footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-inset-right)) 2rem;font-size:.78rem;color:var(--faint);display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
 @media (prefers-reduced-motion:reduce){.spin,.skel{animation:none}}
 </style>
@@ -202,7 +226,7 @@ footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-ins
       <button class="tab" role="tab" id="t-alert" aria-controls="p-alert">Alerts<span class="count" id="c-alert">…</span></button>
       <button class="tab" role="tab" id="t-act" aria-controls="p-act">Activity</button>
       <button class="tab" role="tab" id="t-chk" aria-controls="p-chk">Check an address</button>
-      <button class="tab" role="tab" id="t-send" aria-controls="p-send">Send<span class="soon">next</span></button>
+      <button class="tab" role="tab" id="t-send" aria-controls="p-send">Send</button>
       <button class="tab" role="tab" id="t-swap" aria-controls="p-swap">Swap<span class="soon">next</span></button>
     </div>
 
@@ -234,9 +258,19 @@ footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-ins
     </div>
 
     <div id="p-send" role="tabpanel" aria-labelledby="t-send" hidden>
-      <div class="panel"><h3 style="margin:0">Send, with the check built in</h3>
-        <p>Being built now. When you send from Lookalike:</p>
-        <ol class="steps"><li>Pick a saved contact, or paste an address.</li><li>We check the recipient against your real contacts and the fakes planted in your history, before anything is signed.</li><li>You confirm in your own wallet. We never hold your funds or keys.</li></ol></div>
+      <form class="panel" id="send-form" novalidate>
+        <p id="send-mode"></p>
+        <label class="flabel" for="send-to">To</label>
+        <div class="contacts" id="send-contacts"></div>
+        <input class="finput mono" id="send-to" autocomplete="off" spellcheck="false" placeholder="Pick a contact above, or paste an address">
+        <div class="frow">
+          <div style="flex:2 1 200px;min-width:0"><label class="flabel" for="send-token">Token</label><select class="finput" id="send-token"></select></div>
+          <div style="flex:1 1 140px;min-width:0"><label class="flabel" for="send-amount">Amount</label><input class="finput" id="send-amount" inputmode="decimal" autocomplete="off" placeholder="0.00"></div>
+        </div>
+        <div class="err" id="send-err" role="alert"></div>
+        <button class="btn" type="submit" id="send-btn">Check before sending</button>
+        <div id="send-result" aria-live="polite"></div>
+      </form>
     </div>
     <div id="p-swap" role="tabpanel" aria-labelledby="t-swap" hidden>
       <div class="panel"><h3 style="margin:0">Swap, with the check built in</h3>
@@ -312,6 +346,7 @@ async function open(wallet, own=false){
   $("w-meta").textContent=`${S.scan.transfers_read} recent transfers · ${when(S.scan.from)} – ${when(S.scan.to)}`;
   $("port-list").innerHTML=skel(5); $("alert-list").innerHTML=skel(3); $("act-list").innerHTML=skel(6);
   $("answer").innerHTML=""; $("addr").value="";
+  $("send-result").innerHTML=""; $("send-to").value=""; $("send-amount").value=""; $("send-err").textContent="";
   renderAll(); select("t-port");
   const w=wallet;
   getJSON(`/api/portfolio/${w}`).then(d=>{ if(S.wallet===w){ S.port=d; renderAll(); } }).catch(e=>{ $("port-list").innerHTML=`<div class="empty">${esc(e.message)}</div>`; });
@@ -335,7 +370,7 @@ function alerts(){
 }
 
 /* ---------- render ---------- */
-function renderAll(){ renderStatus(); renderMetrics(); renderPortfolio(); renderAlerts(); renderActivity(); }
+function renderAll(){ renderStatus(); renderMetrics(); renderPortfolio(); renderAlerts(); renderActivity(); renderSend(); }
 
 function renderStatus(){
   const d=S.scan, nTok=S.tokens?fakeTokenSet().size:0, bad=d.fakes||nTok||d.victim;
@@ -429,6 +464,122 @@ async function check(address){
     : `<div class="answer unknown"><h3>Unknown address.</h3><p>It isn't in this wallet's history and doesn't imitate any contact. Confirm it with the person directly before sending.</p></div>`;
 }
 
+/* ---------- send ---------- */
+const CKEY=w=>`lookalike-contacts-${w}`;
+function savedContacts(){ try{ return JSON.parse(localStorage.getItem(CKEY(S.wallet))||"[]"); }catch(e){ return []; } }
+function saveContact(address){
+  const list=savedContacts(); if(list.includes(address)) return;
+  list.unshift(address); try{ localStorage.setItem(CKEY(S.wallet), JSON.stringify(list.slice(0,30))); }catch(e){}
+  renderSendContacts();
+}
+function suggestedContacts(){
+  // Real counterparties only: people this wallet paid, then originals the bots copied. Fakes never appear here.
+  const fakes=new Set(S.scan.findings.flatMap(f=>f.fakes.map(x=>x.address)));
+  const out=[];
+  for(const t of (S.hist?.transfers||[])) if(t.direction==="out" && !fakes.has(t.counterparty) && !out.includes(t.counterparty)) out.push(t.counterparty);
+  for(const f of S.scan.findings) if(f.original && !out.includes(f.original.address)) out.push(f.original.address);
+  return out;
+}
+function renderSendContacts(){
+  const saved=savedContacts(), sugg=suggestedContacts().filter(a=>!saved.includes(a)).slice(0,6);
+  $("send-contacts").innerHTML = (saved.map(a=>`<button type="button" class="contact saved" data-to="${a}"><b>Saved</b><span class="mono">${short(a)}</span></button>`).join("")
+    + sugg.map(a=>`<button type="button" class="contact" data-to="${a}"><span class="mono">${short(a)}</span></button>`).join(""))
+    || `<span class="note">No contacts yet. After a checked send, you can save the recipient.</span>`;
+  $("send-contacts").querySelectorAll("[data-to]").forEach(b=>b.addEventListener("click",()=>{ $("send-to").value=b.dataset.to; $("send-result").innerHTML=""; }));
+}
+function renderSend(){
+  if(!S.scan) return;
+  $("send-mode").innerHTML = S.own
+    ? "Every send is checked first: the recipient, the token, and a simulation of the exact transfer from your wallet. You sign only if it's safe."
+    : `<b>Read-only view.</b> You can run the checks as this wallet to see what would happen; to actually send, connect it with Connect wallet.`;
+  renderSendContacts();
+  const sel=$("send-token"), cur=sel.value;
+  const hold=(S.port?.holdings||[]).filter(h=>h.balance>0);
+  const opts=[{v:"SOL",l:"SOL"}].concat(hold.filter(h=>!h.native).map(h=>({v:h.mint,l:`${h.symbol} · ${amt(h.balance)}${h.verdict!=="REAL"?" · unverified":""}`})));
+  const sol=hold.find(h=>h.native); if(sol) opts[0].l=`SOL · ${amt(sol.balance)}`;
+  sel.innerHTML=opts.map(o=>`<option value="${o.v}">${esc(o.l)}</option>`).join(""); if(cur && opts.some(o=>o.v===cur)) sel.value=cur;
+}
+
+let lastPrep=null;
+async function prepareSend(ack=false){
+  $("send-err").textContent="";
+  const to=$("send-to").value.trim(), amount=$("send-amount").value.trim().replace(",",".");
+  if(!to){ $("send-err").textContent="Pick a contact or paste the address you're sending to."; return; }
+  if(!B58.test(to)){ $("send-err").textContent="That doesn't look like a Solana address."; return; }
+  if(!amount || !(Number(amount)>0)){ $("send-err").textContent="Enter an amount above zero."; return; }
+  const btn=$("send-btn"); btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Checking…';
+  try{
+    const r=await fetch("/api/send/prepare",{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({sender:S.wallet,to,amount,mint:$("send-token").value,saved_contacts:savedContacts(),acknowledge:ack})});
+    const d=await r.json(); if(!r.ok) throw new Error(d.detail||"The check failed.");
+    lastPrep=d; renderSendResult(d);
+  }catch(e){ $("send-err").textContent=e.message; }
+  finally{ btn.disabled=false; btn.textContent="Check before sending"; }
+}
+
+function renderSendResult(d){
+  const head={ok:"All checks passed",warn:"Check the warnings before sending",blocked:"Blocked: don't send this"}[d.status];
+  const sym={ok:"✓",warn:"!",block:"✕"};
+  const fake=d.checks.find(c=>c.name==="recipient"&&c.level==="block");
+  const simFail=d.checks.some(c=>c.name==="simulation"&&c.level==="block");
+  let h=`<div class="result ${d.status}"><div class="head">${head}: ${esc(d.amount)} ${esc(d.symbol)} to ${short(d.to)}</div>`;
+  h+=d.checks.map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p></div>`).join("");
+  if(d.transaction){
+    h+=`<div class="actions">
+      ${S.own?`<div><button class="btn" type="button" id="sign-btn">Sign and send in your wallet</button><div class="note" id="sign-note"></div></div>`:""}
+      <div class="qr" id="pay-qr" aria-label="Solana Pay QR code"></div>
+      <div class="how"><b>Pay from your phone.</b> Scan this Solana Pay code with your wallet app's scanner. It carries the checked address and amount, so there's nothing to copy.
+        <div style="margin-top:.5rem"><button class="mini" type="button" id="save-contact">Save ${short(d.to)} as a contact</button></div></div>
+    </div>`;
+  }else if(fake && !simFail){
+    h+=`<div class="actions"><div class="how"><button class="btn" type="button" id="use-real">Send to the real contact ${short(fake.imitates)}</button>
+      <label class="ack"><input type="checkbox" id="ack-box"> I know this isn't my contact and I still want to send to it</label>
+      <button class="mini" type="button" id="ack-btn" style="margin-top:.4rem">Prepare it anyway</button></div></div>`;
+  }
+  h+=`</div>`;
+  $("send-result").innerHTML=h;
+  if(d.transaction){ drawQR(d.solana_pay); $("save-contact").addEventListener("click",e=>{ saveContact(d.to); e.target.textContent="Saved"; e.target.disabled=true; }); if(S.own) $("sign-btn").addEventListener("click",()=>signAndSend(d)); }
+  if(fake && !simFail){
+    $("use-real").addEventListener("click",()=>{ $("send-to").value=fake.imitates; prepareSend(); });
+    $("ack-btn").addEventListener("click",()=>{ if(!$("ack-box").checked){ $("send-err").textContent="Tick the box first, if you're sure."; return; } prepareSend(true); });
+  }
+}
+
+async function drawQR(text){
+  try{
+    const {default:qrcode}=await import("https://esm.sh/qrcode-generator@2.0.4");
+    const q=qrcode(0,"M"); q.addData(text); q.make();
+    $("pay-qr").innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});
+  }catch(e){ $("pay-qr").innerHTML=`<span class="note">QR unavailable</span>`; }
+}
+
+const B58C="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function b58(bytes){ let n=0n; for(const b of bytes) n=n*256n+BigInt(b); let s=""; while(n>0n){ s=B58C[Number(n%58n)]+s; n/=58n; } for(const b of bytes){ if(b===0) s="1"+s; else break; } return s; }
+
+async function signAndSend(d){
+  const note=$("sign-note"), btn=$("sign-btn");
+  btn.disabled=true; note.textContent="Approve it in your wallet…";
+  const bytes=Uint8Array.from(atob(d.transaction),c=>c.charCodeAt(0));
+  try{
+    let sig;
+    const feat=S.walletObj?.features?.["solana:signAndSendTransaction"];
+    if(feat){
+      const acct=S.walletObj.accounts.find(a=>a.address===S.wallet)||S.walletObj.accounts[0];
+      const [res]=await feat.signAndSendTransaction({account:acct, transaction:bytes, chain:"solana:mainnet"});
+      sig=b58(res.signature);
+    }else if(appKit){
+      const {VersionedTransaction}=await import("https://esm.sh/@solana/web3.js@1.99.0");
+      const provider=appKit.getProvider("solana");
+      sig=await provider.signAndSendTransaction(VersionedTransaction.deserialize(bytes));
+    }else{ throw new Error("Connect this wallet first, with Connect wallet."); }
+    note.innerHTML=`Sent. <a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener">View on Solscan</a>`;
+    saveContact(d.to);
+  }catch(e){
+    note.textContent=/expired|blockhash/i.test(String(e))?"The transaction expired. Run the check again and sign within a minute.":`Not sent: ${e.message||e}`;
+    btn.disabled=false;
+  }
+}
+
 /* ---------- wallet connect (Wallet Standard: MetaMask, Phantom, Solflare, Backpack...) ---------- */
 const WALLETS=[];
 function registerWallets(...ws){
@@ -519,6 +670,8 @@ document.addEventListener("click",e=>{ if(!e.target.closest("#wallet-pick,#conne
 /* ---------- events ---------- */
 $("scan-form").addEventListener("submit",e=>{e.preventDefault(); open($("wallet").value.trim());});
 $("check-form").addEventListener("submit",e=>{e.preventDefault(); check($("addr").value.trim());});
+$("send-form").addEventListener("submit",e=>{e.preventDefault(); prepareSend();});
+for(const id of ["send-to","send-amount","send-token"]) $(id).addEventListener("input",()=>{ $("send-err").textContent=""; });
 $("connect").addEventListener("click",connect);
 document.querySelectorAll("[data-sample]").forEach(b=>b.addEventListener("click",()=>{ $("wallet").value=b.dataset.sample; open(b.dataset.sample); }));
 document.querySelectorAll("[data-f]").forEach(b=>b.addEventListener("click",()=>{ S.actFilter=b.dataset.f; document.querySelectorAll("[data-f]").forEach(x=>x.setAttribute("aria-pressed",x===b)); renderActivity(); }));

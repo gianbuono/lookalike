@@ -180,7 +180,9 @@ def send_prepare(req: SendRequest):
             sender, to, req.amount, mint, history=transfers_from_coingecko(sender, rows), saved=saved,
             token_verdict=verdict, symbol=symbol, mint_info=solana_tx.mint_info, simulate=solana_tx.simulate,
             recipient_account_exists=lambda a: solana_tx.rpc("getAccountInfo", [a, {"encoding": "base64"}])["value"] is not None,
-            acknowledge=req.acknowledge)
+            acknowledge=req.acknowledge,
+            # The wallet signs exactly what it gets, so the transaction carries a fresh blockhash (valid ~1 min).
+            blockhash=solana_tx.rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"])
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:

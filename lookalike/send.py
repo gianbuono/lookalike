@@ -67,14 +67,14 @@ def solana_pay_url(to, amount, mint, label="Lookalike", message=None):
 
 
 def prepare(sender, to, amount, mint, *, history, saved=(), token_verdict=None, symbol="SOL",
-            mint_info=None, simulate=None, recipient_account_exists=None, acknowledge=False):
+            mint_info=None, simulate=None, recipient_account_exists=None, acknowledge=False, blockhash=None):
     checks = [recipient_check(history, to, saved), token_check(mint, symbol, token_verdict)]
 
     kw = {}
     if mint and mint not in NATIVE_MINTS:
         dec, prog = mint_info(mint)
         kw = {"mint": mint, "decimals": dec, "token_program": prog}
-    tx, details = build_transfer(sender, to, amount, **kw)
+    tx, details = build_transfer(sender, to, amount, blockhash=blockhash, **kw)
 
     sim = simulate(tx, watch=[sender]) if simulate else None
     if sim is not None:
