@@ -16,15 +16,25 @@ def _f(x):
         return None
 
 
-def build(balances, received_by_mint, info_by_mint, listed_by_symbol):
-    """Pure: merge CoinGecko balances with token verdicts. Returns {"holdings": [...], totals...}."""
+def build(balances, received_by_mint, info_by_mint, listed_by_symbol, onchain=None):
+    """Pure: merge CoinGecko balances with token verdicts. Returns {"holdings": [...], totals...}.
+
+    `onchain` ({mint: balance}, SOL under "SOL") overrides CoinGecko's balances, which can lag the chain;
+    values are then that balance times CoinGecko's price. Holdings that are empty on chain are dropped."""
     holdings = []
     for b in (balances or {}).get("balances") or []:
         mint, symbol = b["address"], b.get("symbol") or "?"
-        value = _f(b.get("value_usd"))
+        balance, price, value = _f(b.get("balance")), _f(b.get("price_usd")), _f(b.get("value_usd"))
+        if onchain is not None:
+            # The chain is authoritative: a token CoinGecko still lists but the wallet no longer holds is gone.
+            live = onchain.get("SOL" if mint in NATIVE_SOL else mint, 0.0)
+            balance = live
+            value = round(live * price, 6) if price is not None else None
+            if not balance:
+                continue
         base = {
             "mint": mint, "symbol": symbol, "name": b.get("name") or "", "native": mint in NATIVE_SOL,
-            "balance": _f(b.get("balance")), "price_usd": _f(b.get("price_usd")), "value_usd": value,
+            "balance": balance, "price_usd": price, "value_usd": value,
             "change_24h": _f(b.get("h24_price_change_percentage")), "liquidity_usd": _f(b.get("total_reserve_in_usd")),
             "coin_id": b.get("coingecko_coin_id"),
         }
@@ -66,4 +76,19 @@ def gather(cg, wallet, transfer_rows):
         rec = received.get(b["address"])
         if sym and sym not in listed and worth_searching(rec, info[b["address"]]):
             listed[sym] = listed_for_symbol(cg, sym)
-    return build(balances, received, info, listed)
+    try:
+        live = onchain_balances(wallet)
+    except Exception:
+        live = None          # fall back to CoinGecko's balances if the node is unreachable
+    p = build(balances, received, info, listed, onchain=live)
+    p["balances_source"] = "on-chain" if live is not None else "CoinGecko"
+    return p
+
+
+def onchain_balances(wallet):
+    """{mint: ui balance} read from the chain, with SOL under "SOL"."""
+    from .solana_tx import rpc, token_accounts
+    out = {"SOL": rpc("getBalance", [wallet])["value"] / 1e9}
+    for a in token_accounts(wallet):
+        out[a["mint"]] = out.get(a["mint"], 0.0) + float(a["ui_amount"] or 0)
+    return out

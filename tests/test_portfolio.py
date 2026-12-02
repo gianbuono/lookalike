@@ -31,6 +31,15 @@ def test_impersonator_holding_flagged_first():
     assert p["flagged"] == 1 and p["flagged_value_usd"] == 0.1
 
 
+def test_onchain_balances_override_lagging_coingecko():
+    # CoinGecko says 2.5 SOL; the chain says 0.0349 and the fake CLAUDIA is gone.
+    p = build(BALANCES, {}, {}, {}, onchain={"SOL": 0.0349, "Unpriced111": 5.0})
+    sol = next(h for h in p["holdings"] if h["symbol"] == "SOL")
+    assert sol["balance"] == 0.0349 and abs(sol["value_usd"] - 0.0349 * 72.2) < 1e-6
+    assert not any(h["mint"] == FAKE_CLAUDIA for h in p["holdings"])
+    assert abs(p["total_value_usd"] - round(0.0349 * 72.2, 2)) < 0.01
+
+
 def test_totals_and_unvalued():
     p = build(BALANCES, {}, {}, {})
     assert p["total_value_usd"] == 180.6 and p["unvalued"] == 1 and p["total_holdings"] == 3
