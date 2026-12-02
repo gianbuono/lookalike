@@ -23,7 +23,9 @@ def swap_transaction(quote_response, user):
     """Unsigned swap transaction (base64) built by Jupiter for `user`, with a recent blockhash."""
     r = httpx.post(f"{BASE}/swap", timeout=30, json={
         "quoteResponse": quote_response, "userPublicKey": user, "wrapAndUnwrapSol": True,
-        "dynamicComputeUnitLimit": True})
+        "dynamicComputeUnitLimit": True,
+        # A priority fee sized by Jupiter from current conditions, capped, so the swap isn't dropped.
+        "prioritizationFeeLamports": {"priorityLevelWithMaxLamports": {"maxLamports": 200_000, "priorityLevel": "high"}}})
     body = r.json()
     if r.status_code != 200 or "swapTransaction" not in body:
         raise NoRoute(body.get("error") or f"HTTP {r.status_code}")

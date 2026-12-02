@@ -200,8 +200,10 @@ def send_prepare(req: SendRequest):
             token_verdict=verdict, symbol=symbol, mint_info=solana_tx.mint_info, simulate=solana_tx.simulate,
             recipient_account_exists=lambda a: solana_tx.rpc("getAccountInfo", [a, {"encoding": "base64"}])["value"] is not None,
             acknowledge=req.acknowledge,
-            # The wallet signs exactly what it gets, so the transaction carries a fresh blockhash (valid ~1 min).
-            blockhash=solana_tx.rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"])
+            # The wallet signs exactly what it gets, so the transaction carries a fresh blockhash (valid ~1 min)
+            # and a priority fee, without which busy-network transfers get dropped.
+            blockhash=solana_tx.rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"],
+            cu_price=solana_tx.priority_price([sender, to]))
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
@@ -257,6 +259,25 @@ def swap_prepare(req: SwapRequest):
         raise HTTPException(400, str(e))
     except RuntimeError as e:
         raise HTTPException(502, f"Couldn't reach the Solana network to check this. Try again in a moment. ({e})")
+
+
+SIG = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{64,90}$")
+
+
+@app.get("/api/tx/{signature}")
+def tx_status(signature: str):
+    """Where a submitted transaction stands: pending (not seen yet), confirmed, finalized, or failed."""
+    if not SIG.match(signature):
+        raise HTTPException(400, "That doesn't look like a transaction signature.")
+    try:
+        st = solana_tx.rpc("getSignatureStatuses", [[signature], {"searchTransactionHistory": True}])["value"][0]
+    except RuntimeError:
+        return {"status": "unknown"}
+    if st is None:
+        return {"status": "pending"}
+    if st.get("err"):
+        return {"status": "failed", "error": solana_tx.explain(st["err"], [])}
+    return {"status": st.get("confirmationStatus") or "processed"}
 
 
 @app.get("/api/config")

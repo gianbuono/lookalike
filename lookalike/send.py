@@ -67,26 +67,27 @@ def solana_pay_url(to, amount, mint, label="Lookalike", message=None):
 
 
 def prepare(sender, to, amount, mint, *, history, saved=(), token_verdict=None, symbol="SOL",
-            mint_info=None, simulate=None, recipient_account_exists=None, acknowledge=False, blockhash=None):
+            mint_info=None, simulate=None, recipient_account_exists=None, acknowledge=False, blockhash=None,
+            cu_price=None):
     checks = [recipient_check(history, to, saved), token_check(mint, symbol, token_verdict)]
 
     kw = {}
     if mint and mint not in NATIVE_MINTS:
         dec, prog = mint_info(mint)
         kw = {"mint": mint, "decimals": dec, "token_program": prog}
-    tx, details = build_transfer(sender, to, amount, blockhash=blockhash, **kw)
+    tx, details = build_transfer(sender, to, amount, blockhash=blockhash, cu_price=cu_price, **kw)
 
     sim = simulate(tx, watch=[sender]) if simulate else None
     if sim is not None:
         if sim["ok"]:
-            fee = BASE_FEE_SOL
+            fee = BASE_FEE_SOL + Decimal(details.get("priority_fee_lamports", 0)) / Decimal(10 ** 9)
             extra = ""
             if details["kind"] == "TOKEN" and recipient_account_exists is not None and not recipient_account_exists(details["recipient_token_account"]):
                 fee += ATA_RENT_SOL
                 extra = f" It includes {ATA_RENT_SOL} SOL to open the recipient's {symbol} account, which they don't have yet."
             checks.append({"name": "simulation", "level": "ok", "title": "Simulated: it goes through",
                            "detail": f"We ran this exact transfer as your wallet. Cost about {format(fee.normalize(), 'f')} SOL "
-                                     f"plus any priority fee your wallet adds.{extra}"})
+                                     f"including a small priority fee so the network doesn't drop it.{extra}"})
         else:
             checks.append({"name": "simulation", "level": "block", "title": "Simulated: it would fail",
                            "detail": sim["error"]})

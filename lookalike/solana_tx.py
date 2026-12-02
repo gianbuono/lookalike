@@ -11,6 +11,7 @@ import os
 from decimal import ROUND_DOWN, Decimal
 
 import httpx
+from solders.compute_budget import set_compute_unit_limit, set_compute_unit_price
 from solders.hash import Hash
 from solders.instruction import AccountMeta, Instruction
 from solders.message import MessageV0
@@ -67,8 +68,25 @@ def transfer_checked(owner, dest_owner, mint, raw, decimals, token_program):
     ])
 
 
+CU_LIMIT_SOL = 2_000          # a SOL transfer uses ~450 compute units with the budget instructions
+CU_LIMIT_TOKEN = 40_000       # creating the recipient's token account (~25k) + TransferChecked (~6k)
+PRIORITY_FLOOR = 100_000      # micro-lamports per compute unit: enough to not be dropped on a quiet network
+PRIORITY_CAP = 2_000_000
+
+
+def priority_price(accounts, url=None):
+    """Priority fee (micro-lamports per compute unit): the network's recent 75th percentile for these
+    accounts, within [PRIORITY_FLOOR, PRIORITY_CAP]. Without one, transfers get dropped when it's busy."""
+    try:
+        fees = sorted(f["prioritizationFee"] for f in rpc("getRecentPrioritizationFees", [list(accounts)], url))
+    except RuntimeError:
+        fees = []
+    p75 = fees[int(len(fees) * 0.75)] if fees else 0
+    return max(PRIORITY_FLOOR, min(PRIORITY_CAP, p75))
+
+
 def build_transfer(sender, recipient, amount, mint=None, decimals=None, token_program=None,
-                   blockhash=None):
+                   blockhash=None, cu_price=None):
     """Return (unsigned VersionedTransaction, details). For tokens, `decimals` and `token_program` come from
     the mint (see `mint_info`). `blockhash` defaults to a placeholder: simulation replaces it and the wallet
     refreshes it before signing."""
@@ -92,6 +110,10 @@ def build_transfer(sender, recipient, amount, mint=None, decimals=None, token_pr
         details = {"kind": "TOKEN", "raw": raw, "decimals": decimals, "token_program": str(prog),
                    "recipient_token_account": str(ata(to, m, prog))}
 
+    if cu_price:
+        limit = CU_LIMIT_SOL if details["kind"] == "SOL" else CU_LIMIT_TOKEN
+        ixs = [set_compute_unit_limit(limit), set_compute_unit_price(int(cu_price))] + ixs
+        details["priority_fee_lamports"] = limit * int(cu_price) // 1_000_000
     bh = Hash.from_string(blockhash) if blockhash else Hash.default()
     msg = MessageV0.try_compile(frm, ixs, [], bh)
     tx = VersionedTransaction.populate(msg, [Signature.default()])

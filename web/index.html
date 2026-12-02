@@ -582,6 +582,17 @@ function b58(bytes){ let n=0n; for(const b of bytes) n=n*256n+BigInt(b); let s="
 
 async function signAndSend(d){ return signB64(d.transaction, $("sign-note"), $("sign-btn"), ()=>saveContact(d.to)); }
 
+// A signature from the wallet only means "submitted". Poll until the network confirms it, or the
+// transaction's blockhash has surely expired (~90 s), in which case it was dropped and nothing moved.
+async function confirmTx(sig, maxMs=90000){
+  const t0=Date.now();
+  while(Date.now()-t0<maxMs){
+    try{ const r=await api(`/api/tx/${encodeURIComponent(sig)}`); if(r.status!=="pending"&&r.status!=="unknown"&&r.status!=="processed") return r; }catch(e){}
+    await new Promise(r=>setTimeout(r,2500));
+  }
+  return {status:"dropped"};
+}
+
 async function signB64(b64, note, btn, after){
   btn.disabled=true; note.textContent="Approve it in your wallet…";
   const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
@@ -597,8 +608,17 @@ async function signB64(b64, note, btn, after){
       const provider=appKit.getProvider("solana");
       sig=await provider.signAndSendTransaction(VersionedTransaction.deserialize(bytes));
     }else{ throw new Error("Connect this wallet first, with Connect wallet."); }
-    note.innerHTML=`Sent. <a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener">View on Solscan</a>`;
-    if(after) after();
+    const link=`<a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener">View on Solscan</a>`;
+    note.innerHTML=`<span class="spin" aria-hidden="true" style="display:inline-block;vertical-align:-2px"></span> Submitted. Confirming on Solana…`;
+    const res=await confirmTx(sig);
+    if(res.status==="confirmed"||res.status==="finalized"){
+      note.innerHTML=`<b style="color:var(--real)">Confirmed ✓</b> ${link}`;
+      if(after) after();
+    }else if(res.status==="failed"){
+      note.innerHTML=`<b style="color:var(--fake)">Failed on-chain:</b> ${esc(res.error||"")} ${link}`; btn.disabled=false;
+    }else{
+      note.innerHTML=`<b style="color:var(--warn)">The network didn't confirm it.</b> Nothing left your wallet. Run the check again: it builds a fresh transaction.`;
+    }
   }catch(e){
     note.textContent=/expired|blockhash/i.test(String(e))?"The transaction expired. Run the check again and sign within a minute.":`Not sent: ${e.message||e}`;
     btn.disabled=false;

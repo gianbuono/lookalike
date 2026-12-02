@@ -43,6 +43,17 @@ def test_token_transfer_creates_recipient_account_then_transfer_checked():
     assert str(dest) == d["recipient_token_account"] and str(dest) in keys
 
 
+def test_priority_fee_adds_compute_budget_first():
+    tx, d = build_transfer(A, B, "0.25", cu_price=100_000)
+    keys = [str(k) for k in tx.message.account_keys]
+    progs = [keys[ix.program_id_index] for ix in tx.message.instructions]
+    assert progs[:2] == ["ComputeBudget111111111111111111111111111111"] * 2
+    assert progs[2] == "11111111111111111111111111111111"
+    assert d["priority_fee_lamports"] == 2_000 * 100_000 // 1_000_000   # 200 lamports
+    tx, d = build_transfer(A, B, "1", mint=USDC, decimals=6, token_program=str(TOKEN_PROGRAM), cu_price=100_000)
+    assert d["priority_fee_lamports"] == 4_000 and len(tx.message.instructions) == 4
+
+
 def test_same_wallet_and_bad_address_rejected():
     with pytest.raises(SendError):
         build_transfer(A, A, "1")
