@@ -166,6 +166,9 @@ main{max-width:1080px;margin:0 auto;padding:1.5rem max(16px,env(safe-area-inset-
 .actions .how{flex:1 1 220px;font-size:.84rem;color:var(--muted)}
 .actions .how b{color:var(--ink)}
 .ack{display:flex;gap:.5rem;align-items:flex-start;font-size:.84rem;color:var(--muted);margin-top:.5rem}
+#swap-form .btn{margin-top:.6rem}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.5rem 1rem;padding:.8rem 1rem;border-top:1px solid var(--line);font-size:.82rem;color:var(--muted)}
+.figs b{display:block;color:var(--ink);font-size:.95rem;font-variant-numeric:tabular-nums}
 footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-inset-right)) 2rem;font-size:.78rem;color:var(--faint);display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
 @media (prefers-reduced-motion:reduce){.spin,.skel{animation:none}}
 </style>
@@ -227,7 +230,7 @@ footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-ins
       <button class="tab" role="tab" id="t-act" aria-controls="p-act">Activity</button>
       <button class="tab" role="tab" id="t-chk" aria-controls="p-chk">Check an address</button>
       <button class="tab" role="tab" id="t-send" aria-controls="p-send">Send</button>
-      <button class="tab" role="tab" id="t-swap" aria-controls="p-swap">Swap<span class="soon">next</span></button>
+      <button class="tab" role="tab" id="t-swap" aria-controls="p-swap">Swap</button>
     </div>
 
     <div id="p-port" role="tabpanel" aria-labelledby="t-port"><div class="list"><div class="toolbar"><span id="port-note">Holdings from CoinGecko, top 50 by value</span><span class="total" id="port-total"></span></div><div id="port-list"></div></div></div>
@@ -273,9 +276,19 @@ footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-ins
       </form>
     </div>
     <div id="p-swap" role="tabpanel" aria-labelledby="t-swap" hidden>
-      <div class="panel"><h3 style="margin:0">Swap, with the check built in</h3>
-        <p>Being built now. When you swap from Lookalike:</p>
-        <ol class="steps"><li>The token you're buying is checked with CoinGecko: real, impersonator or bait.</li><li>The trade is simulated as your own wallet, so you see what you'd really get, not just a quote.</li><li>You confirm in your own wallet.</li></ol></div>
+      <form class="panel" id="swap-form" novalidate>
+        <p id="swap-mode"></p>
+        <div class="frow">
+          <div style="flex:2 1 200px;min-width:0"><label class="flabel" for="swap-in">You pay</label><select class="finput" id="swap-in"></select></div>
+          <div style="flex:1 1 140px;min-width:0"><label class="flabel" for="swap-amount">Amount</label><input class="finput" id="swap-amount" inputmode="decimal" autocomplete="off" placeholder="0.00"></div>
+        </div>
+        <label class="flabel" for="swap-out">You get</label>
+        <div class="contacts" id="swap-picks"></div>
+        <input class="finput mono" id="swap-out" autocomplete="off" spellcheck="false" placeholder="Pick a token above, or paste a token address">
+        <div class="err" id="swap-err" role="alert"></div>
+        <button class="btn" type="submit" id="swap-btn">Check before swapping</button>
+        <div id="swap-result" aria-live="polite"></div>
+      </form>
     </div>
   </section>
 </main>
@@ -347,6 +360,7 @@ async function open(wallet, own=false){
   $("port-list").innerHTML=skel(5); $("alert-list").innerHTML=skel(3); $("act-list").innerHTML=skel(6);
   $("answer").innerHTML=""; $("addr").value="";
   $("send-result").innerHTML=""; $("send-to").value=""; $("send-amount").value=""; $("send-err").textContent="";
+  $("swap-result").innerHTML=""; $("swap-out").value=""; $("swap-amount").value=""; $("swap-err").textContent="";
   renderAll(); select("t-port");
   const w=wallet;
   getJSON(`/api/portfolio/${w}`).then(d=>{ if(S.wallet===w){ S.port=d; renderAll(); } }).catch(e=>{ $("port-list").innerHTML=`<div class="empty">${esc(e.message)}</div>`; });
@@ -370,7 +384,7 @@ function alerts(){
 }
 
 /* ---------- render ---------- */
-function renderAll(){ renderStatus(); renderMetrics(); renderPortfolio(); renderAlerts(); renderActivity(); renderSend(); }
+function renderAll(){ renderStatus(); renderMetrics(); renderPortfolio(); renderAlerts(); renderActivity(); renderSend(); renderSwap(); }
 
 function renderStatus(){
   const d=S.scan, nTok=S.tokens?fakeTokenSet().size:0, bad=d.fakes||nTok||d.victim;
@@ -556,10 +570,11 @@ async function drawQR(text){
 const B58C="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 function b58(bytes){ let n=0n; for(const b of bytes) n=n*256n+BigInt(b); let s=""; while(n>0n){ s=B58C[Number(n%58n)]+s; n/=58n; } for(const b of bytes){ if(b===0) s="1"+s; else break; } return s; }
 
-async function signAndSend(d){
-  const note=$("sign-note"), btn=$("sign-btn");
+async function signAndSend(d){ return signB64(d.transaction, $("sign-note"), $("sign-btn"), ()=>saveContact(d.to)); }
+
+async function signB64(b64, note, btn, after){
   btn.disabled=true; note.textContent="Approve it in your wallet…";
-  const bytes=Uint8Array.from(atob(d.transaction),c=>c.charCodeAt(0));
+  const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
   try{
     let sig;
     const feat=S.walletObj?.features?.["solana:signAndSendTransaction"];
@@ -573,11 +588,64 @@ async function signAndSend(d){
       sig=await provider.signAndSendTransaction(VersionedTransaction.deserialize(bytes));
     }else{ throw new Error("Connect this wallet first, with Connect wallet."); }
     note.innerHTML=`Sent. <a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener">View on Solscan</a>`;
-    saveContact(d.to);
+    if(after) after();
   }catch(e){
     note.textContent=/expired|blockhash/i.test(String(e))?"The transaction expired. Run the check again and sign within a minute.":`Not sent: ${e.message||e}`;
     btn.disabled=false;
   }
+}
+
+/* ---------- swap ---------- */
+const POPULAR=[["USDC","EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"],["USDT","Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"],
+  ["JUP","JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"],["BONK","DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"],["SOL","SOL"]];
+function renderSwap(){
+  if(!S.scan) return;
+  $("swap-mode").innerHTML = S.own
+    ? "Before you sign, we check the token you're buying, what its creator can do, whether you could sell it back, the rate at CoinGecko prices, and what the swap really delivers when run as your wallet."
+    : `<b>Read-only view.</b> You can run every check as this wallet; to actually swap, connect it with Connect wallet.`;
+  const sel=$("swap-in"), cur=sel.value;
+  const hold=(S.port?.holdings||[]).filter(h=>h.balance>0 && (h.native||h.verdict==="REAL"));
+  const opts=[{v:"SOL",l:"SOL"}].concat(hold.filter(h=>!h.native).map(h=>({v:h.mint,l:`${h.symbol} · ${amt(h.balance)}`})));
+  const sol=hold.find(h=>h.native); if(sol) opts[0].l=`SOL · ${amt(sol.balance)}`;
+  sel.innerHTML=opts.map(o=>`<option value="${o.v}">${esc(o.l)}</option>`).join(""); if(cur && opts.some(o=>o.v===cur)) sel.value=cur;
+  $("swap-picks").innerHTML=POPULAR.map(([s,m])=>`<button type="button" class="contact" data-mint="${m}"><b>${s}</b></button>`).join("");
+  $("swap-picks").querySelectorAll("[data-mint]").forEach(b=>b.addEventListener("click",()=>{ $("swap-out").value=b.dataset.mint; $("swap-result").innerHTML=""; }));
+}
+
+async function prepareSwap(ack=false){
+  $("swap-err").textContent="";
+  const out=$("swap-out").value.trim(), amount=$("swap-amount").value.trim().replace(",",".");
+  if(!out){ $("swap-err").textContent="Pick the token you want, or paste its address."; return; }
+  if(out!=="SOL" && !B58.test(out)){ $("swap-err").textContent="That doesn't look like a token address."; return; }
+  if(!amount || !(Number(amount)>0)){ $("swap-err").textContent="Enter an amount above zero."; return; }
+  const btn=$("swap-btn"); btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Checking…';
+  try{
+    const r=await fetch("/api/swap/prepare",{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({sender:S.wallet,input_mint:$("swap-in").value,output_mint:out,amount,acknowledge:ack})});
+    const d=await r.json(); if(!r.ok) throw new Error(d.detail||"The check failed.");
+    renderSwapResult(d);
+  }catch(e){ $("swap-err").textContent=e.message; }
+  finally{ btn.disabled=false; btn.textContent="Check before swapping"; }
+}
+
+function renderSwapResult(d){
+  const head={ok:"All checks passed",warn:"Check the warnings before swapping",blocked:"Blocked: don't buy this"}[d.status];
+  const sym={ok:"✓",warn:"!",block:"✕"};
+  const simFail=d.checks.some(c=>c.name==="simulation"&&c.level==="block"), noMarket=!d.get.quoted;
+  let h=`<div class="result ${d.status}"><div class="head">${head}: ${esc(d.pay.amount)} ${esc(d.pay.symbol)} → ${d.get.quoted?amt(d.get.quoted)+" ":""}${esc(d.get.symbol)}</div>`;
+  h+=d.checks.map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p></div>`).join("");
+  if(d.get.quoted) h+=`<div class="figs"><div>Quoted<b>${amt(d.get.quoted)} ${esc(d.get.symbol)}</b></div><div>Minimum with 1% slippage<b>${amt(d.get.minimum)}</b></div>
+    <div>Price impact<b>${d.price_impact_pct.toFixed(2)}%</b></div><div>Route<b>${esc(d.route.join(" → ")||"n/a")}</b></div></div>`;
+  if(d.transaction){
+    h+=`<div class="actions">${S.own?`<div><button class="btn" type="button" id="swap-sign">Sign and swap in your wallet</button><div class="note" id="swap-note"></div></div>`
+      :`<div class="how">This is what the swap would do for this wallet. To swap, connect it with Connect wallet.</div>`}</div>`;
+  }else if(d.status==="blocked" && !simFail && !noMarket){
+    h+=`<div class="actions"><div class="how"><label class="ack"><input type="checkbox" id="swap-ack"> I understand the risk and still want to buy it</label>
+      <button class="mini" type="button" id="swap-ack-btn" style="margin-top:.4rem">Prepare it anyway</button></div></div>`;
+  }
+  $("swap-result").innerHTML=h+`</div>`;
+  if(d.transaction && S.own) $("swap-sign").addEventListener("click",()=>signB64(d.transaction,$("swap-note"),$("swap-sign")));
+  if($("swap-ack-btn")) $("swap-ack-btn").addEventListener("click",()=>{ if(!$("swap-ack").checked){ $("swap-err").textContent="Tick the box first, if you're sure."; return; } prepareSwap(true); });
 }
 
 /* ---------- wallet connect (Wallet Standard: MetaMask, Phantom, Solflare, Backpack...) ---------- */
@@ -671,6 +739,8 @@ document.addEventListener("click",e=>{ if(!e.target.closest("#wallet-pick,#conne
 $("scan-form").addEventListener("submit",e=>{e.preventDefault(); open($("wallet").value.trim());});
 $("check-form").addEventListener("submit",e=>{e.preventDefault(); check($("addr").value.trim());});
 $("send-form").addEventListener("submit",e=>{e.preventDefault(); prepareSend();});
+$("swap-form").addEventListener("submit",e=>{e.preventDefault(); prepareSwap();});
+for(const id of ["swap-out","swap-amount","swap-in"]) $(id).addEventListener("input",()=>{ $("swap-err").textContent=""; });
 for(const id of ["send-to","send-amount","send-token"]) $(id).addEventListener("input",()=>{ $("send-err").textContent=""; });
 $("connect").addEventListener("click",connect);
 document.querySelectorAll("[data-sample]").forEach(b=>b.addEventListener("click",()=>{ $("wallet").value=b.dataset.sample; open(b.dataset.sample); }));
