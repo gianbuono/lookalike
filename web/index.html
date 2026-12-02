@@ -461,7 +461,12 @@ async function connect(){
     $("wallet-pick").hidden=false; return;
   }
   const p=legacyProvider();
-  if(!p){ $("scan-err").textContent="No Solana wallet found in this browser. MetaMask, Phantom, Solflare and Backpack all work. You can also view any wallet read-only below."; return; }
+  if(!p){
+    $("scan-err").textContent = window.ethereum
+      ? "Your wallet is installed, but no Solana account is available. In MetaMask, add a Solana account from the account menu, then try again. You can also view any wallet read-only below."
+      : "This browser has no wallet extension. If you opened Lookalike inside another app, open it in the browser where MetaMask or Phantom is installed. You can also view any wallet read-only below.";
+    return;
+  }
   try{
     const r=await p.connect(); const pk=(r?.publicKey||p.publicKey).toString();
     $("connect").textContent=short(pk); $("connect").classList.add("ghost");
