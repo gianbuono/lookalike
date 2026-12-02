@@ -77,3 +77,60 @@ def test_runner_respects_budget_and_saves(tmp_path):
     assert len(again.t.fakes) == 24
     low = Runner(FakeCG(), budget_left=lambda calls: 5_000, path=tmp_path / "b.json")
     assert low.step() == "resting"                  # the app's budget is close: visitors come first
+
+
+# 28 Nov 2026: the tracker's first "victim" was the attacker funding its own twin. The fake co-signed the
+# transaction (0.017 SOL in, then 0.001173 USDC of bait out to a target). Real data from the Solana node.
+FUNDING_TX = "5p1UrNVRMUZv4adRszQfCLgitXeauF246whVYN339vF5Lzfw8Xumprqk2cBu7CGCWnmG7yWVCWr8SoiLc5bzsbEi"
+FUNDER = "7TgUg5Uv3nbJtMazuiZR8mmWbbnx7J4p9oaxvRQ8VLoY"
+TWIN = "2NW78CbDRFdNGBvqzFMfcogEwgqn95kWHcQv2wVdP8rn"
+REAL = "2NW7G6ykHGzExi9t9gsWuiZKLaYitbAofagq4wV2P8rn"
+SIGNERS = {FUNDING_TX: [FUNDER, TWIN, "25tTwiqunmzQvLXTB4zydzL1G8xsjJosc7H2pEyyucmh"],
+           "victim-tx": ["VictimWallet"]}
+
+
+def funding_candidate():
+    return {"at": "2026-11-28T05:56:59Z", "victim": FUNDER, "fake": TWIN, "imitates": REAL,
+            "token": SOL, "symbol": "SOL", "amount": "0.01697156", "tx": FUNDING_TX, "seen": "x"}
+
+
+class PriceCG(FakeCG):
+    def get(self, path, ttl=0, **params):
+        self.calls += 1
+        mint = path.rsplit("/", 1)[-1]
+        return {"data": {"attributes": {"token_prices": {mint: "72.5"}}}}
+
+
+def test_a_payment_the_fake_cosigned_is_the_attacker_not_a_victim(tmp_path):
+    r = Runner(PriceCG(), lambda c: 10_000, tmp_path / "s.json", signers=SIGNERS.get)
+    r.t._know_fake(TWIN, REAL)
+    assert r._value(funding_candidate()) is None
+    s = r.snapshot()
+    assert s["stats"]["victims"] == 0 and s["stats"]["funders"] == 1 and FUNDER in r.t.funders
+    # the funder is no longer counted as a target, and its later payments to the twin aren't candidates
+    r.t._attempt(row(TWIN, FUNDER), TWIN, REAL, FUNDER, None)
+    assert all(a["target"] != FUNDER for a in r.snapshot()["stream"])
+    assert r.t.ingest_fake(TWIN, [row(TWIN, FUNDER), row(FUNDER, TWIN, amount="0.5")]) == []
+
+
+def test_a_payment_signed_only_by_the_victim_counts(tmp_path):
+    r = Runner(PriceCG(), lambda c: 10_000, tmp_path / "s.json", signers=SIGNERS.get)
+    r.t._know_fake(TWIN, REAL)
+    p = r._value(dict(funding_candidate(), victim="VictimWallet", tx="victim-tx", amount="2"))
+    assert p and p["verified"] and p["usd"] == 145.0 and r.snapshot()["stats"]["victims"] == 1
+
+
+def test_saved_false_payment_is_cleared_on_reverify(tmp_path):
+    r = Runner(PriceCG(), lambda c: 10_000, tmp_path / "s.json", signers=SIGNERS.get)
+    r.t._know_fake(TWIN, REAL)
+    r.t.payments[FUNDING_TX] = dict(funding_candidate(), usd=1.23)     # recorded before the check existed
+    r.reverify()
+    assert r.t.payments == {} and not r.t.fakes[TWIN]["paid"] and FUNDER in r.t.funders
+
+
+def test_node_unavailable_keeps_the_candidate_for_later(tmp_path):
+    def down(sig):
+        raise RuntimeError("node down")
+    r = Runner(PriceCG(), lambda c: 10_000, tmp_path / "s.json", signers=down)
+    r.t._know_fake(TWIN, REAL)
+    assert r._value(funding_candidate()) is None and len(r.t.pending) == 1 and r.t.payments == {}

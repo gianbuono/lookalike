@@ -56,6 +56,8 @@ class Tracker:
         self.fakes = {}          # fake -> {imitates, targets: [..], read_at, newest, paid}
         self.targets_done = set()
         self.payments = {}       # tx -> payment
+        self.funders = {}        # wallet -> {fake, tx, at}: paid a fake in a transaction the fake itself signed
+        self.pending = []        # payment candidates waiting for their on-chain check
         self.fakes_todo = deque()
         self.targets_todo = deque()
         self.started = _now()
@@ -102,7 +104,8 @@ class Tracker:
                 self._attempt(r, fake, info["imitates"], r["to_address"], None)
         candidates = []
         for r in rows:
-            if r["to_address"] == fake and r["from_address"] in dusted and not _dust(r):
+            if r["to_address"] == fake and r["from_address"] in dusted and not _dust(r) \
+                    and r["from_address"] not in self.funders:
                 candidates.append(self._candidate(r, fake, info["imitates"], r["from_address"]))
         new = [t for t in dusted if t not in info["targets"]]
         info["targets"].extend(new)
@@ -118,10 +121,18 @@ class Tracker:
             return None
         if usd is None and not _is_native(cand["token"]):
             return None              # an unpriced token sent back is not a loss we can stand behind
-        cand = dict(cand, usd=usd)
+        cand = dict(cand, usd=usd, verified=True)
         self.payments[cand["tx"]] = cand
         self.fakes[cand["fake"]]["paid"] = True
         return cand
+
+    def record_funder(self, cand):
+        """The fake co-signed this "payment": whoever paid it holds a key of the same operation. That is the
+        attacker funding its twin, not a victim. Keep it as a funder (the attack graph) and drop any payment."""
+        self.funders[cand["victim"]] = {"fake": cand["fake"], "tx": cand["tx"], "at": cand["at"]}
+        self.payments.pop(cand["tx"], None)
+        if cand["fake"] in self.fakes:
+            self.fakes[cand["fake"]]["paid"] = any(p["fake"] == cand["fake"] for p in self.payments.values())
 
     # -- internals ----------------------------------------------------------------------------------------
     def _know_fake(self, fake, real):
@@ -156,7 +167,9 @@ class Tracker:
 
     # -- reading -----------------------------------------------------------------------------------------
     def snapshot(self, limit=120):
-        att = sorted(self.attempts.values(), key=lambda a: a["at"], reverse=True)
+        # A funder the fake "dusted" is the attacker's own wallet, not a target.
+        att = sorted((a for a in self.attempts.values() if a["target"] not in self.funders),
+                     key=lambda a: a["at"], reverse=True)
         paid_fakes = {p["fake"] for p in self.payments.values()}
         targets = {a["target"] for a in att}
         delays = sorted(a["delay_s"] for a in att if a["delay_s"] is not None and a["delay_s"] >= 0)
@@ -177,6 +190,7 @@ class Tracker:
                 "median_delay_s": delays[len(delays) // 2] if delays else None,
                 "wallets_read": len(self.targets_done),
                 "fakes_read": sum(1 for f in self.fakes.values() if f["read_at"]),
+                "funders": len(self.funders),
             },
             "stream": stream,
             "payments": pays[:50],
@@ -188,13 +202,15 @@ class Tracker:
     # -- persistence -------------------------------------------------------------------------------------
     def to_json(self):
         return {"attempts": self.attempts, "fakes": self.fakes, "targets_done": sorted(self.targets_done),
-                "payments": self.payments, "fakes_todo": list(self.fakes_todo),
+                "payments": self.payments, "funders": self.funders, "pending": self.pending,
+                "fakes_todo": list(self.fakes_todo),
                 "targets_todo": list(self.targets_todo), "started": self.started, "calls": self.calls}
 
     @classmethod
     def from_json(cls, d):
         t = cls()
         t.attempts, t.fakes, t.payments = d.get("attempts", {}), d.get("fakes", {}), d.get("payments", {})
+        t.funders, t.pending = d.get("funders", {}), d.get("pending", [])
         t.targets_done = set(d.get("targets_done", []))
         t.fakes_todo, t.targets_todo = deque(d.get("fakes_todo", [])), deque(d.get("targets_todo", []))
         t.started, t.calls = d.get("started", t.started), d.get("calls", 0)
@@ -212,8 +228,9 @@ class Runner:
     """Fetches, paces and saves. One CoinGecko call per tick, at most `daily_calls` a day, and never while
     the app's own budget has less than `reserve` calls left."""
 
-    def __init__(self, cg, budget_left, path, tick_s=20, daily_calls=4500, reserve=6000):
+    def __init__(self, cg, budget_left, path, tick_s=20, daily_calls=4500, reserve=6000, signers=None):
         self.cg, self.budget_left, self.path = cg, budget_left, pathlib.Path(path)
+        self.signers = signers or tx_signers     # tx -> list of signer addresses (Solana node, no CoinGecko)
         self.tick_s, self.daily_calls, self.reserve = tick_s, daily_calls, reserve
         self.lock = threading.Lock()
         self.t = self._load()
@@ -313,8 +330,45 @@ class Runner:
                 if w and w not in self.t.targets_done and w not in self.t.targets_todo:
                     self.t.targets_todo.append(w)
 
+    def verify(self, cand):
+        """Check a payment candidate on chain. True: a real payment by someone else. False: the fake co-signed it,
+        so it's the attacker funding its twin (recorded as a funder). None: the node couldn't say; retry later."""
+        try:
+            signers = self.signers(cand["tx"])
+        except Exception:
+            signers = None
+        if signers is None:
+            return None
+        if cand["fake"] in signers:
+            with self.lock:
+                self.t.record_funder(cand)
+            log.info("not a victim: fake %s co-signed %s (funder %s)", cand["fake"], cand["tx"], cand["victim"])
+            return False
+        return True
+
+    def reverify(self):
+        """Re-check saved payments and pending candidates (payments recorded before the signer check existed)."""
+        with self.lock:
+            saved = [p for p in self.t.payments.values() if not p.get("verified")]
+            pending, self.t.pending = list(self.t.pending), []
+        for p in saved:
+            ok = self.verify(p)
+            if ok:
+                with self.lock:
+                    p["verified"] = True
+        for c in pending:
+            self._value(c)
+        self.save()
+
     def _value(self, cand):
         """Value a payment candidate at today's CoinGecko price and record it if it carried real value."""
+        ok = self.verify(cand)
+        if ok is None:
+            with self.lock:
+                self.t.pending.append(cand)
+            return None
+        if not ok:
+            return None
         usd = None
         try:
             mint = WSOL if _is_native(cand["token"]) else cand["token"]
@@ -339,11 +393,29 @@ class Runner:
 
     def _loop(self):
         time.sleep(5)
+        try:
+            self.reverify()
+        except Exception as e:
+            log.warning("reverify failed: %s", e)
         while True:
+            if self.t.pending and self._n % 15 == 0:
+                try:
+                    self.reverify()
+                except Exception:
+                    pass
             t0 = time.monotonic()
             did = self.step()
             log.info("attack tracker: %s", did)
             time.sleep(max(1.0, self.tick_s - (time.monotonic() - t0)))
+
+
+def tx_signers(sig):
+    """The addresses that signed a transaction, from the Solana node. None if the node doesn't have it."""
+    from .solana_tx import rpc
+    t = rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0}])
+    if not t:
+        return None
+    return [k["pubkey"] for k in t["transaction"]["message"]["accountKeys"] if k.get("signer")]
 
 
 def from_env(cg, budget_left):
