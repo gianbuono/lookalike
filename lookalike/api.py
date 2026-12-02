@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import attacks
+from . import cleanup as cleanup_mod
 from . import db as dbmod
 from . import jupiter
 from . import portfolio as portfolio_mod
@@ -384,6 +385,107 @@ def reclaim_prepare(req: ReclaimRequest):
                         "detail": f"We ran this exact transaction as your wallet: closing {closing} empty account"
                                   f"{'s' if closing != 1 else ''} returns {net:.6f} SOL to you after the network fee. "
                                   "Only empty accounts are closed; nothing you hold is touched."}]}
+
+
+# -- clean-up and permissions (#14, #15) ---------------------------------------------------------------------
+def _fake_verdicts(owner):
+    """{mint: {"verdict", "symbol"}} for tokens Lookalike rates as fake, from the portfolio (held) and the
+    received-token check (history). Only these can be burned."""
+    out = {}
+    for t in tokens(owner, pages=5)["tokens"]:
+        out[t["mint"]] = {"verdict": t["verdict"], "symbol": t.get("symbol")}
+    for h in portfolio(owner).get("holdings", []):
+        if h["verdict"] in cleanup_mod.FAKE_VERDICTS or h["mint"] not in out:
+            out[h["mint"]] = {"verdict": h["verdict"], "symbol": h.get("symbol")}
+    return out
+
+
+def _sym(verdicts, mint):
+    return (verdicts.get(mint) or {}).get("symbol") or KNOWN_SYMBOLS.get(mint) or "token"
+
+
+def _fresh_blockhash():
+    return solana_tx.rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"]
+
+
+@app.get("/api/cleanup/{wallet}")
+def cleanup_list(wallet: str):
+    """Fake tokens this wallet could burn (getting their deposit back), and who can move its tokens."""
+    owner = _valid(wallet)
+    try:
+        verdicts = _fake_verdicts(owner)
+        accts = solana_tx.token_accounts(owner)
+        clean, skipped = cleanup_mod.plan_cleanup(accts, verdicts, owner)
+        perm = cleanup_mod.permanent_delegates(accts)
+    except RuntimeError as e:
+        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+    pick = lambda a: {k: a.get(k) for k in ("address", "mint", "symbol", "verdict", "ui_amount", "lamports", "reason")}
+    return {
+        "wallet": owner,
+        "fake": [pick(a) for a in clean], "skipped": [pick(a) for a in skipped],
+        "deposits_sol": sum(a["lamports"] for a in clean) / 1e9,
+        "delegates": [{"address": a["address"], "mint": a["mint"], "symbol": _sym(verdicts, a["mint"]),
+                       "delegate": a["delegate"], "delegated_amount": a["delegated_amount"]}
+                      for a in cleanup_mod.delegated(accts)],
+        "permanent": [{"mint": m, "symbol": _sym(verdicts, m), "delegate": d,
+                       "fake": (verdicts.get(m) or {}).get("verdict") in cleanup_mod.FAKE_VERDICTS}
+                      for m, d in perm.items()],
+        "source": "Data by Coingecko API (listings, token info). Fake-token verdicts are Lookalike's.",
+    }
+
+
+class OwnerRequest(BaseModel):
+    owner: str
+
+
+def _simulated(owner, tx, ok_detail):
+    pre = solana_tx.rpc("getBalance", [owner])["value"]
+    sim = solana_tx.simulate(tx, watch=[owner])
+    if not sim["ok"]:
+        return None, [{"name": "simulation", "level": "block", "title": "Simulated: it would fail", "detail": sim["error"]}]
+    post = (sim.get("accounts_after") or [{}])[0].get("lamports", pre)
+    net = (post - pre) / 1e9
+    return net, [{"name": "simulation", "level": "ok", "title": "Simulated: it goes through", "detail": ok_detail(net)}]
+
+
+@app.post("/api/cleanup/prepare")
+def cleanup_prepare(req: OwnerRequest):
+    """Build and simulate burning the fake tokens and closing their accounts (up to 8 per transaction)."""
+    owner = _valid(req.owner)
+    try:
+        clean, _ = cleanup_mod.plan_cleanup(solana_tx.token_accounts(owner), _fake_verdicts(owner), owner)
+        tx, _, n = cleanup_mod.build_cleanup(owner, clean, cu_price=solana_tx.priority_price([owner]),
+                                              blockhash=_fresh_blockhash())
+        net, checks = _simulated(owner, tx, lambda net: (
+            f"We ran this exact transaction as your wallet: it burns {n} fake token{'s' if n != 1 else ''}, closes "
+            f"their account{'s' if n != 1 else ''} and returns {net:.6f} SOL to you after the network fee. "
+            "Only tokens Lookalike rates as fake are touched."))
+    except solana_tx.SendError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+    return {"status": "ok" if net is not None else "blocked", "cleaning": n, "remaining": len(clean) - n,
+            "symbols": [a["symbol"] for a in clean[:n]], "reclaimed_sol": round(net or 0, 9),
+            "transaction": solana_tx.tx_base64(tx) if net is not None else None, "checks": checks}
+
+
+@app.post("/api/permissions/revoke")
+def permissions_revoke(req: OwnerRequest):
+    """Build and simulate revoking every delegate on this wallet's token accounts (up to 20 per transaction)."""
+    owner = _valid(req.owner)
+    try:
+        accts = solana_tx.token_accounts(owner)
+        tx, n = cleanup_mod.build_revoke(owner, accts, cu_price=solana_tx.priority_price([owner]),
+                                         blockhash=_fresh_blockhash())
+        net, checks = _simulated(owner, tx, lambda net: (
+            f"We ran this exact transaction as your wallet: it removes {n} permission{'s' if n != 1 else ''} to move "
+            f"your tokens. Nothing is moved; the network fee is {abs(net):.6f} SOL."))
+    except solana_tx.SendError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+    return {"status": "ok" if net is not None else "blocked", "revoking": n,
+            "transaction": solana_tx.tx_base64(tx) if net is not None else None, "checks": checks}
 
 
 @app.get("/api/balance/{wallet}")

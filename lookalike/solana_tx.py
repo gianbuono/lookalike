@@ -135,6 +135,8 @@ def token_accounts(owner, url=None):
                         "amount": info["tokenAmount"]["amount"], "ui_amount": info["tokenAmount"]["uiAmountString"],
                         "decimals": info["tokenAmount"]["decimals"], "lamports": a["account"]["lamports"],
                         "state": info.get("state"), "close_authority": info.get("closeAuthority"),
+                        "delegate": info.get("delegate"),
+                        "delegated_amount": (info.get("delegatedAmount") or {}).get("uiAmountString"),
                         "extensions": [e.get("extension") for e in info.get("extensions") or []],
                         "withheld": next((int(e["state"].get("withheldAmount", 0)) for e in info.get("extensions") or []
                                           if e.get("extension") == "transferFeeAmount"), 0)})
@@ -305,6 +307,9 @@ def explain(err, logs):
     text = " ".join(logs).lower() + " " + str(err).lower()
     if "0x1771" in text or "'custom': 6001" in text:     # Jupiter: SlippageToleranceExceeded
         return SLIPPAGE_MSG
+    if "insufficientfundsforrent" in text and "'account_index': 0" in text:
+        return ("This wallet needs a little more SOL first: Solana keeps about 0.0009 SOL in every wallet, and "
+                "paying the network fee would take it below that. Add about 0.001 SOL and try again.")
     if "insufficient lamports" in text or "insufficientfundsforrent" in text:
         return "Not enough SOL to cover this amount plus the network fee."
     if "error: insufficient funds" in text:          # the token program's own message

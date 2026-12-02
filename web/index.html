@@ -462,6 +462,12 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .tscore.twin{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))} .tscore.suspicious{color:var(--warn)} .tscore.clear{color:var(--real)}
 .tscore ul{grid-column:2;grid-row:1/3;margin:0;padding-left:1.05rem;font-size:.82rem;color:var(--muted);display:grid;gap:.15rem}
 .tscore ul li::marker{color:currentColor}
+
+/* clean-up and permissions (#14, #15) */
+#clean-box .ch-title{font:600 1rem var(--display);margin:1.4rem 0 .45rem} #clean-box .ch-title:first-child{margin-top:0}
+.cl-list{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0 1rem}
+.cl-skip{margin:.4rem 0 1rem;padding-left:1.1rem;font-size:.86rem;color:var(--muted)}
+.cl-src{font-size:.75rem;color:var(--faint);margin:1.2rem 0 0}
 @media (prefers-reduced-motion:reduce){ .livedot,.atk.fresh{animation:none!important} }
 @media (prefers-reduced-motion:reduce){ .hero-rosette,.holo-text,.btn,.v-REAL,.status.bad::after{animation:none!important} }
 </style>
@@ -582,6 +588,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
       <button class="tab" role="tab" id="t-chk" aria-controls="p-chk">Check an address</button>
       <button class="tab" role="tab" id="t-send" aria-controls="p-send">Send</button>
       <button class="tab" role="tab" id="t-swap" aria-controls="p-swap">Swap</button>
+      <button class="tab" role="tab" id="t-clean" aria-controls="p-clean">Clean up</button>
     </div>
 
     <div id="p-port" role="tabpanel" aria-labelledby="t-port"><div class="list"><div class="toolbar"><span id="port-note">Holdings from CoinGecko, top 50 by value</span><span class="total" id="port-total"></span></div><div id="port-list"></div></div></div>
@@ -640,6 +647,9 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
         <button class="btn" type="submit" id="swap-btn">Check before swapping</button>
         <div id="swap-result" aria-live="polite"></div>
       </form>
+    </div>
+    <div id="p-clean" role="tabpanel" aria-labelledby="t-clean" hidden>
+      <div class="panel" id="clean-box" aria-live="polite"></div>
     </div>
   </section>
 </main>
@@ -754,6 +764,7 @@ async function open(wallet, own=false){
   getJSON(`/api/tokens/${w}`).then(d=>{ if(S.wallet===w){ S.tokens=d; renderAll(); } }).catch(()=>{ if(S.wallet===w){ S.tokens={tokens:[],counts:{IMPERSONATOR:0,BAIT:0}}; renderAll(); } });
   getJSON(`/api/history/${w}?limit=300`).then(d=>{ if(S.wallet===w){ S.hist=d; renderAll(); } }).catch(e=>{ $("act-list").innerHTML=`<div class="empty">${esc(e.message)}</div>`; });
   loadReclaim();
+  loadCleanup();
 }
 
 /* ---------- derived ---------- */
@@ -872,7 +883,7 @@ function renderActivity(){
 }
 
 function select(id){
-  for(const t of ["t-port","t-alert","t-act","t-chk","t-send","t-swap"]){
+  for(const t of ["t-port","t-alert","t-act","t-chk","t-send","t-swap","t-clean"]){
     $(t).setAttribute("aria-selected", t===id); $(t.replace("t-","p-")).hidden = t!==id;
   }
 }
@@ -914,6 +925,62 @@ function loadNote(id, msgs){
   show(); const timer=setInterval(()=>{ if(!show()) clearInterval(timer); }, 500);
 }
 const noteRow=id=>`<div class="loadnote" id="${id}"><span class="spin" aria-hidden="true"></span><span></span></div>`;
+
+
+/* ---------- clean-up and permissions (#14, #15) ---------- */
+async function loadCleanup(){
+  const w=S.wallet, box=$("clean-box");
+  box.innerHTML=noteRow("ln-clean");
+  loadNote("ln-clean",[[0,"Reading this wallet's token accounts…"],[5000,"Checking which tokens are fake…"]]);
+  try{ const d=await api(`/api/cleanup/${w}`); if(S.wallet!==w) return; S.clean=d; renderCleanup(); }
+  catch(e){ if(S.wallet===w) box.innerHTML=`<p class="err">${esc(e.message)}</p>`; }
+}
+function renderCleanup(){
+  const d=S.clean, box=$("clean-box"); if(!d) return;
+  const n=d.fake.length, s=k=>k===1?"":"s";
+  let h=`<h3 class="ch-title">Fake tokens</h3>`;
+  if(n){
+    h+=`<p>${n} fake token${s(n)} sit in this wallet. Burning them removes them for good and returns their deposit, <b>${d.deposits_sol.toFixed(4)} SOL</b>. Only tokens Lookalike rates as fake are touched.</p>
+      <div class="cl-list">${d.fake.map(a=>`<span class="verdict v-${a.verdict}">${esc(a.symbol)} · ${LABEL[a.verdict]}</span>`).join("")}</div>`;
+    h+=S.own?`<button class="btn" type="button" id="cl-go">Burn ${n>8?`8 of ${n}`:n} and get the SOL back</button><div id="cl-out"></div>`
+            :`<button class="btn sm" type="button" data-connect>Connect to clean up</button>`;
+  } else h+=`<p class="sub">No fake tokens to clean up in this wallet.</p>`;
+  if(d.skipped.length) h+=`<ul class="cl-skip">${d.skipped.map(a=>`<li><b>${esc(a.symbol)}</b> can't be cleaned: ${esc(a.reason)}.</li>`).join("")}</ul>`;
+  h+=`<h3 class="ch-title">Who can move your tokens</h3>`;
+  const m=d.delegates.length;
+  if(m){
+    h+=`<p>${m} token account${s(m)} let another address move your tokens. Unless you set this up on purpose, revoke it: drainers rely on it.</p>
+      <ul class="cl-skip">${d.delegates.map(x=>`<li><b>${esc(x.symbol)}</b>: <span class="mono">${safe(x.delegate)}</span> can move up to ${esc(x.delegated_amount)}</li>`).join("")}</ul>`;
+    h+=S.own?`<button class="btn" type="button" id="rv-go">Revoke ${m>1?`all ${m}`:"it"}</button><div id="rv-out"></div>`
+            :`<button class="btn sm" type="button" data-connect>Connect to revoke</button>`;
+  } else h+=`<p class="sub">No app or address has been allowed to move your tokens.</p>`;
+  const pf=d.permanent.filter(x=>x.fake), po=d.permanent.filter(x=>!x.fake);
+  if(pf.length) h+=`<div class="chk block"><span class="dot" aria-hidden="true">✕</span><b>Fake tokens their creator can move</b><p>${pf.map(x=>esc(x.symbol)).join(", ")}: the creator kept a permanent power to move ${pf.length>1?"them":"it"} out of any wallet, which can fake payments in your history. It can't be revoked: burn ${pf.length>1?"them":"it"} above.</p></div>`;
+  if(po.length) h+=`<p class="sub">${po.length} other token${s(po.length)} here let${po.length===1?"s":""} ${po.length===1?"its":"their"} issuer move ${po.length===1?"it":"them"}, which is normal for regulated tokens such as tokenized stocks. Hold ${po.length===1?"it":"them"} only if you trust the issuer.</p>`;
+  h+=`<p class="cl-src">Data by CoinGecko API. Fake-token verdicts are Lookalike's.</p>`;
+  box.innerHTML=h;
+  if(S.own && $("cl-go")) $("cl-go").addEventListener("click",()=>prepareAction("cl","/api/cleanup/prepare",
+    ["Finding the fake tokens in this wallet","Building one transaction to burn them and close their accounts","Running it as your wallet, without signing"],
+    r=>`Ready: burn ${r.cleaning} fake token${s(r.cleaning)}, get back ${r.reclaimed_sol.toFixed(6)} SOL`));
+  if(S.own && $("rv-go")) $("rv-go").addEventListener("click",()=>prepareAction("rv","/api/permissions/revoke",
+    ["Finding the permissions on your token accounts","Building one transaction to revoke them","Running it as your wallet, without signing"],
+    r=>`Ready: revoke ${r.revoking} permission${s(r.revoking)}`));
+}
+// Prepare, show the checks, then sign in the wallet; after confirmation the lists reload.
+async function prepareAction(prefix, url, steps, headOk){
+  const btn=$(prefix+"-go"), out=$(prefix+"-out"); btn.disabled=true;
+  const stop=runChecklist(out,"Preparing",steps);
+  try{
+    const d=await api(url, POST({owner:S.wallet})); stop();
+    const sym={ok:"✓",warn:"!",block:"✕"};
+    let h=`<div class="result ${d.status==="ok"?"ok":"blocked"}"><div class="head">${d.status==="ok"?headOk(d):"Can't do this right now"}</div>`;
+    h+=d.checks.map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p></div>`).join("");
+    if(d.remaining) h+=`<div class="chk warn"><span class="dot">!</span><b>${d.remaining} more after this</b><p>Up to 8 tokens are cleaned per transaction. Run it again afterwards for the rest.</p></div>`;
+    if(d.transaction) h+=`<div class="actions"><div><button class="btn" type="button" id="${prefix}-sign">Sign in your wallet</button><div class="note" id="${prefix}-note"></div></div></div>`;
+    out.innerHTML=h+`</div>`; stagger(out);
+    if(d.transaction) $(prefix+"-sign").addEventListener("click",()=>signB64(d.transaction,$(prefix+"-note"),$(prefix+"-sign"),()=>{ setTimeout(loadCleanup,2500); refreshPortfolio(); }));
+  }catch(e){ stop(); out.innerHTML=`<p class="err">${esc(e.message)}</p>`; btn.disabled=false; }
+}
 
 /* ---------- reclaim SOL (#5) ---------- */
 async function loadReclaim(){
@@ -1339,7 +1406,7 @@ for(const id of ["send-to","send-amount","send-token"]) $(id).addEventListener("
 $("connect").addEventListener("click",connect);
 document.querySelectorAll("[data-sample]").forEach(b=>b.addEventListener("click",()=>{ $("wallet").value=b.dataset.sample; open(b.dataset.sample); }));
 document.querySelectorAll("[data-f]").forEach(b=>b.addEventListener("click",()=>{ S.actFilter=b.dataset.f; document.querySelectorAll("[data-f]").forEach(x=>x.setAttribute("aria-pressed",x===b)); renderActivity(); }));
-for(const id of ["t-port","t-alert","t-act","t-chk","t-send","t-swap"]) $(id).addEventListener("click",()=>select(id));
+for(const id of ["t-port","t-alert","t-act","t-chk","t-send","t-swap","t-clean"]) $(id).addEventListener("click",()=>select(id));
 $("rescan").addEventListener("click",()=>open(S.wallet,S.own));
 $("copy").addEventListener("click",async()=>{ try{ await navigator.clipboard.writeText(S.wallet); $("copy").textContent="Copied"; }catch(e){ $("copy").textContent="Copy failed"; } setTimeout(()=>$("copy").textContent="Copy",1500); });
 $("wallet").addEventListener("input",()=>$("scan-err").textContent="");
