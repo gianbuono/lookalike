@@ -313,7 +313,8 @@ body{
 .status.good::before{content:"GENUINE";font:700 .62rem var(--display);letter-spacing:.16em;padding:.2rem .45rem;border-radius:4px;background:var(--holo);color:#0a0d14;flex:none}
 
 /* figures */
-.metric b{font:700 1.45rem/1.15 var(--display);letter-spacing:-.01em}
+.metric{min-width:0}
+.metric b{font:700 clamp(1.05rem,2.3vw,1.45rem)/1.15 var(--display);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .metric.bad b{color:var(--fake);text-shadow:0 0 18px color-mix(in srgb,var(--fake) 45%,transparent)}
 .metric.good b{color:var(--ink)}
 
@@ -623,14 +624,22 @@ function renderStatus(){
     : `No fakes found in the recent history${S.tokens?"":" so far"}.`;
 }
 
+// Compact money for headline figures: $29.4M, $307K, $2.76. The exact value goes in the tooltip.
+function usdShort(v){
+  if(v==null) return "n/a";
+  const f=(n,d)=>Number(n.toFixed(d)).toString();
+  if(v>=1e9) return `$${f(v/1e9,1)}B`; if(v>=1e6) return `$${f(v/1e6,1)}M`; if(v>=1e4) return `$${f(v/1e3,0)}K`;
+  return usd(v);
+}
 function renderMetrics(){
   const d=S.scan, nTok=S.tokens?fakeTokenSet().size:null, al=S.tokens?alerts().length:null;
+  const pv=S.port?S.port.total_value_usd:null;
   $("metrics").innerHTML=[
-    [S.port?usd(S.port.total_value_usd):"…","portfolio value",""],
+    [S.port?usdShort(pv):"…","portfolio value","",S.port?`$${Number(pv).toLocaleString(undefined,{maximumFractionDigits:2})}`:""],
     [al??"…","alerts",al?"bad":al===0?"good":""],
     [d.fakes,"fake addresses",d.fakes?"bad":"good"],
     [nTok??"…","fake tokens",nTok?"bad":nTok===0?"good":""]
-  ].map(([v,l,c])=>`<div class="metric ${c}"><b>${v}</b><span>${l}</span></div>`).join("");
+  ].map(([v,l,c,title])=>`<div class="metric ${c}"${title?` title="${esc(title)}"`:""}><b>${v}</b><span>${l}</span></div>`).join("");
   $("c-alert").textContent=al??"…"; $("c-alert").classList.toggle("hot",!!al);
 }
 
