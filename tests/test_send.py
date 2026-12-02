@@ -58,6 +58,11 @@ def test_impersonator_token_warns():
     assert levels(r)["token"] == "warn" and r["status"] == "warn"
 
 
+def test_solana_pay_amount_never_in_scientific_notation():
+    assert "amount=1000&" in solana_pay_url(REAL, "1000", None)
+    assert "amount=0.000001&" in solana_pay_url(REAL, "0.0000010", None)
+
+
 def test_solana_pay_url_encoding():
     u = solana_pay_url(REAL, "1.50", None, message="Checked by Lookalike")
     assert u == f"solana:{REAL}?amount=1.5&label=Lookalike&message=Checked%20by%20Lookalike"

@@ -57,7 +57,7 @@ def token_check(mint, symbol, token_verdict):
 
 
 def solana_pay_url(to, amount, mint, label="Lookalike", message=None):
-    params = {"amount": str(Decimal(str(amount)).normalize())}
+    params = {"amount": format(Decimal(str(amount)).normalize(), "f")}
     if mint and mint not in NATIVE_MINTS:
         params["spl-token"] = mint
     params["label"] = label
@@ -85,7 +85,7 @@ def prepare(sender, to, amount, mint, *, history, saved=(), token_verdict=None, 
                 fee += ATA_RENT_SOL
                 extra = f" It includes {ATA_RENT_SOL} SOL to open the recipient's {symbol} account, which they don't have yet."
             checks.append({"name": "simulation", "level": "ok", "title": "Simulated: it goes through",
-                           "detail": f"We ran this exact transfer as your wallet. Cost about {fee.normalize()} SOL "
+                           "detail": f"We ran this exact transfer as your wallet. Cost about {format(fee.normalize(), 'f')} SOL "
                                      f"plus any priority fee your wallet adds.{extra}"})
         else:
             checks.append({"name": "simulation", "level": "block", "title": "Simulated: it would fail",
