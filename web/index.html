@@ -140,6 +140,9 @@ main{max-width:1080px;margin:0 auto;padding:1.5rem max(16px,env(safe-area-inset-
 #wallet-pick{min-width:290px}
 #pick-phone,#pick-ext{flex-direction:column;align-items:flex-start;gap:.1rem}
 #pick-phone span,#pick-ext span{font-size:.78rem;color:var(--muted)}
+a.pick{color:var(--ink);text-decoration:none;font-weight:600}
+.pick-note{font-size:.8rem;color:var(--muted);padding:.4rem .6rem .5rem}
+@media (max-width:560px){#wallet-pick{position:fixed;left:12px;right:12px;top:64px;min-width:0}}
 .pick:hover{background:var(--bg)}
 .pick img{border-radius:5px}
 /* send */
@@ -698,8 +701,37 @@ async function getAppKit(){
   return appKit;
 }
 
+const IS_MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+// Official "open this site in our in-app browser" links. Inside a wallet's browser the wallet is injected,
+// so connecting is direct and reliable; WalletConnect handoffs from a phone browser often aren't.
+function inWalletLinks(){
+  const url=location.href, ref=location.origin, host=location.host+location.pathname+location.search;
+  return [
+    ["Phantom", `https://phantom.app/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(ref)}`],
+    ["MetaMask", `https://metamask.app.link/dapp/${host}`],
+    ["Solflare", `https://solflare.com/ul/v1/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(ref)}`],
+  ];
+}
+
+function showPicker(html){ $("wallet-pick").innerHTML=html; $("wallet-pick").hidden=false; }
+
 async function connect(){
   $("scan-err").textContent="";
+  // 1. A wallet is right here (extension on desktop, or we're inside a wallet's own browser on a phone).
+  if(WALLETS.length===1) return connectWith(WALLETS[0]);
+  if(WALLETS.length>1){
+    showPicker(WALLETS.map((w,i)=>`<button type="button" class="pick" data-i="${i}">${w.icon?`<img src="${esc(w.icon)}" alt="" width="20" height="20">`:""}${esc(w.name)}</button>`).join(""));
+    $("wallet-pick").querySelectorAll(".pick").forEach(b=>b.addEventListener("click",()=>connectWith(WALLETS[+b.dataset.i])));
+    return;
+  }
+  if(legacyProvider()) return connectLegacy();
+  // 2. A phone with no wallet in this browser: reopen Lookalike inside the wallet app.
+  if(IS_MOBILE){
+    showPicker(`<div class="pick-note">Open Lookalike inside your wallet app, then tap Connect wallet there.</div>`+
+      inWalletLinks().map(([n,href])=>`<a class="pick" href="${href}">Open in ${n}</a>`).join(""));
+    return;
+  }
+  // 3. A computer with no extension: scan a QR with the phone wallet (WalletConnect).
   const btn=$("connect"), label=btn.textContent;
   btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Opening…';
   let kit=null;
@@ -714,12 +746,10 @@ async function connect(){
     $("wallet-pick").hidden=false;
     return;
   }
-  if(WALLETS.length===1) return connectWith(WALLETS[0]);
-  if(WALLETS.length>1){
-    $("wallet-pick").innerHTML=WALLETS.map((w,i)=>`<button type="button" class="pick" data-i="${i}">${w.icon?`<img src="${esc(w.icon)}" alt="" width="20" height="20">`:""}${esc(w.name)}</button>`).join("");
-    $("wallet-pick").querySelectorAll(".pick").forEach(b=>b.addEventListener("click",()=>connectWith(WALLETS[+b.dataset.i])));
-    $("wallet-pick").hidden=false; return;
-  }
+  return connectLegacy();
+}
+
+async function connectLegacy(){
   const p=legacyProvider();
   if(!p){
     $("scan-err").textContent = window.ethereum
