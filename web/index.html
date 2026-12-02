@@ -1588,7 +1588,8 @@ function renderAttacks(d){
   });
   $("atk-stream").innerHTML = rows.length ? rows.join("") : `<p class="sub">The tracker has just started. The first attempts appear within a minute or two.</p>`;
   const t=d.tracker||{};
-  $("atk-upd").textContent = t.last_tick?` · tracker last read the chain ${ago(t.last_tick)} · ${(st.wallets_read||0)} wallets and ${(st.fakes_read||0)} fakes read`:"";
+  $("atk-upd").textContent = (t.last_tick?` · tracker last read the chain ${ago(t.last_tick)} · ${(st.wallets_read||0)} wallets and ${(st.fakes_read||0)} fakes read`:"")
+    + (t.watch?` · twin watch checked ${t.watch.twins} twins ${ago(t.watch.at)}`:"");
 }
 async function loadAttacks(){
   try{ renderAttacks(await api("/api/attacks?limit=150")); }

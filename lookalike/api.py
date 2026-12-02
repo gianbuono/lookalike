@@ -602,6 +602,16 @@ def _start_tracker():
     _tracker = attacks.from_env(cg(), _limits.budget_left, dbmod.get()) if os.environ.get("ATTACK_TRACKER") == "1" else None
     if _tracker:
         _tracker.start()
+        if os.environ.get("ATTACK_WATCH") == "1":
+            from . import watch
+
+            def price(mint):
+                body = cg().get(f"/onchain/simple/networks/solana/token_price/{mint}", ttl=600) or {}
+                p = ((body.get("data") or {}).get("attributes") or {}).get("token_prices", {}).get(mint)
+                return float(p) if p is not None else None
+            # Twin watch (#37): reads the known twins from the Solana node, no CoinGecko calls except a price
+            # when a payment is found.
+            watch.Watcher(_tracker.t, solana_tx.rpc, price, rps=float(os.environ.get("ATTACK_WATCH_RPS", 2))).start()
 
 
 @app.get("/api/attacks")

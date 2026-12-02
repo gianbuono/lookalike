@@ -266,7 +266,7 @@ class Tracker:
             "tracker": {"started": db.meta_get("started"), "last_tick": db.meta_get("last_tick"),
                         "calls": db.meta_get("calls", 0),
                         "queue": {"fakes": self.queue_len("fake"), "targets": self.queue_len("target")},
-                        "last_error": db.meta_get("last_error")},
+                        "last_error": db.meta_get("last_error"), "watch": db.meta_get("watch_last_round")},
         }
 
     # -- one-time import of the old JSON state ------------------------------------------------------------

@@ -1,0 +1,68 @@
+from lookalike.attacks import Tracker
+from lookalike.db import DB
+from lookalike.watch import NATIVE, Watcher, parse_tx
+
+USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+TWIN, REAL, VICTIM, OTHER, FUNDER = "TwinA" + "1" * 39, "TwinB" + "1" * 39, "Victim" + "1" * 38, "Other" + "1" * 39, "Fund" + "1" * 40
+
+
+def tx(sig, keys, signers, pre, post, fee=5000, pre_tok=(), post_tok=(), err=None, t=1764600000):
+    return {"blockTime": t, "transaction": {"signatures": [sig], "message": {
+        "accountKeys": [{"pubkey": k, "signer": k in signers} for k in keys]}},
+        "meta": {"err": err, "fee": fee, "preBalances": pre, "postBalances": post,
+                 "preTokenBalances": [{"owner": o, "mint": m, "uiTokenAmount": {"uiAmount": a}} for o, m, a in pre_tok],
+                 "postTokenBalances": [{"owner": o, "mint": m, "uiTokenAmount": {"uiAmount": a}} for o, m, a in post_tok]}}
+
+
+PAY_USDC = tx("pay", [VICTIM, TWIN], [VICTIM], [10_000_000, 2_000_000], [9_995_000, 2_000_000],
+              pre_tok=[(VICTIM, USDC, 300.0), (TWIN, USDC, 0.0)], post_tok=[(VICTIM, USDC, 50.0), (TWIN, USDC, 250.0)])
+FUNDING = tx("fund", [FUNDER, TWIN], [FUNDER, TWIN], [1_000_000_000, 0], [982_995_000, 17_000_000])
+BAIT = tx("bait", [TWIN, OTHER], [TWIN], [17_000_000, 5_000_000], [16_980_000, 5_010_000])
+PAY_SOL = tx("paysol", [VICTIM, TWIN], [VICTIM], [3_000_000_000, 1_000_000], [1_999_995_000, 1_001_000_000])
+
+
+def test_parse_token_payment_sol_payment_and_bait():
+    p = parse_tx(PAY_USDC, TWIN)
+    assert p["in"] == [(VICTIM, USDC, "USDC", 250.0)] and p["signers"] == [VICTIM]
+    s = parse_tx(PAY_SOL, TWIN)
+    assert s["in"][0][0] == VICTIM and abs(s["in"][0][3] - 1.0) < 1e-9          # the fee isn't counted as paid
+    b = parse_tx(BAIT, TWIN)
+    assert b["out"] == [(OTHER, NATIVE, "SOL", 0.00001)] and b["in"] == []
+
+
+def watcher(sigs, txs):
+    t = Tracker(DB(":memory:"))
+    t._know_fake(TWIN, REAL)
+    t.db.run("INSERT INTO twin_targets (twin, target) VALUES (?, ?)", (TWIN, VICTIM))
+    t.db.run("INSERT INTO twin_targets (twin, target) VALUES (?, ?)", (TWIN, FUNDER))
+    def rpc(method, params):
+        if method == "getSignaturesForAddress":
+            return [{"signature": s, "err": None} for s in sigs]
+        return txs[params[0]]
+    return Watcher(t, rpc, price=lambda mint: 1.0 if mint == USDC else 140.0, rps=1000)
+
+
+def test_a_victim_paying_the_twin_is_caught_and_valued():
+    w = watcher(["pay"], {"pay": PAY_USDC})
+    n, found = w.round()
+    assert n == 1 and len(found) == 1 and found[0]["victim"] == VICTIM and found[0]["usd"] == 250.0
+    assert w.t.snapshot()["stats"]["victims"] == 1
+
+
+def test_the_twin_signing_its_own_funding_is_a_funder_not_a_victim():
+    w = watcher(["fund"], {"fund": FUNDING})
+    n, found = w.round()
+    assert found == [] and FUNDER in w.t.funders() and w.t.payments() == []
+
+
+def test_bait_going_out_feeds_the_stream_and_the_cursor_moves():
+    w = watcher(["bait"], {"bait": BAIT})
+    w.round()
+    assert OTHER in w.t.targets_of(TWIN) and w.t.count("attempts") == 1
+    assert w.t.twin(TWIN)["last_sig"] == "bait" and w.t.twin(TWIN)["backfilled"] == 1
+
+
+def test_a_payment_from_someone_the_twin_never_baited_is_ignored():
+    w = watcher(["pay"], {"pay": PAY_USDC})
+    w.t.db.run("DELETE FROM twin_targets WHERE target=?", (VICTIM,))
+    assert w.round()[1] == []
