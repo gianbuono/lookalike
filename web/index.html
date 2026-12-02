@@ -490,7 +490,12 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .sm-stats{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem}
 .sm-stat b{display:block;font:700 1.3rem/1.15 var(--display);font-variant-numeric:tabular-nums}
 .sm-stat span{font-size:.76rem;color:var(--muted)}
-.sm-stat.bad b{color:var(--fake)} .sm-stat.good b{color:var(--real)}
+.sm-stat.bad b{color:var(--fake)} .sm-stat.good b{color:var(--real)} .sm-stat.warn b{color:var(--warn)}
+.howscan{position:relative;margin-top:.5rem;font-size:.84rem;color:var(--muted)}
+.howscan summary{cursor:pointer;color:var(--ink);font-weight:500;width:fit-content}
+.howscan p{margin:.45rem 0 0;max-width:760px}
+.pick-why{margin:.1rem .6rem .5rem;font-size:.78rem;line-height:1.4;color:var(--muted)}
+.pick-why b{color:var(--ink)}
 @media (max-width:640px){.summary{grid-template-columns:1fr}.sm-act .btn{width:100%;justify-content:center}}
 .seg{display:inline-flex;gap:2px;padding:3px;margin:-.4rem 0 .9rem;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .seg button{border:0;background:none;padding:.35rem .75rem;border-radius:7px;font-size:.84rem;color:var(--muted)}
@@ -540,6 +545,10 @@ details.alert>summary:hover{background:var(--raised)}
       <button class="btn" id="scan-btn" type="submit">Free scan</button>
     </div>
     <div class="freecheck"><b>Free scan, no connecting:</b> see the fakes planted in your wallet and how much SOL is stuck in empty token accounts. Connect only when you want it back.</div>
+    <details class="howscan"><summary>Where do I find my address? What does the scan do?</summary>
+      <p><b>Your address:</b> in your wallet app, tap your account name or <i>Receive</i>, and copy it. It's public: sharing it can't move your money.</p>
+      <p><b>What we check:</b> the wallet's recent public transfers, read from CoinGecko's on-chain data, for look-alike addresses planted next to your contacts, fake and bait tokens, and SOL stuck in empty accounts. It takes 10 to 30 seconds. Nothing is signed and nothing is stored about you.</p>
+    </details>
     <div class="err" id="scan-err" role="alert"></div>
     <div class="samples">Try a real wallet:
       <button class="chip" type="button" data-sample="8N2ssXZGJbvVLszanERuCJpLZd2nuADgpZwLkDDxwNnS">24 fake addresses</button>
@@ -843,12 +852,15 @@ function renderSummary(){
   else if(backKnown && back>0.0005) act=`<button class="btn" type="button" data-go="t-clean">Get ${back.toFixed(4)} SOL back</button>`;
   else if(nTok) act=`<button class="btn" type="button" data-go="t-clean">Clean up ${nTok} fake token${nTok>1?"s":""}</button>`;
   else act=`<button class="btn ghost" type="button" data-go="t-trade">Send safely</button>`;
+  const ask=(d.findings||[]).filter(f=>f.verdict==="ask").length;
   const head = d.victim ? "This wallet has paid a fake address."
     : bad ? "This wallet is being targeted." : `No attacks found in the recent history${S.tokens?"":" so far"}.`;
-  const tip = d.fakes ? "Never copy an address from this wallet's history." : nTok ? "Don't trade fake tokens or follow their links." : "";
+  const tip = d.fakes ? "Never copy an address from this wallet's history." : nTok ? "Don't trade fake tokens or follow their links."
+    : ask ? "Some look-alike addresses need a closer look: see Alerts."
+    : `We checked the last ${d.transfers_read} transfers. A clean result isn't a guarantee: confirm any new address with the person directly.`;
   $("summary").className=`summary ${bad?"bad":"good"}`;
   $("summary").innerHTML=`<div class="sm-head"><b>${head}</b>${tip?`<span>${tip}</span>`:""}</div>
-    <div class="sm-stats">${stat(d.fakes,"twin address"+(d.fakes===1?"":"es"),d.fakes?"bad":"")}${stat(nTok??"…","fake token"+(nTok===1?"":"s"),nTok?"bad":"")}${stat(backKnown?back.toFixed(4):"…","SOL to get back",backKnown&&back>0.0005?"good":"")}${stat(S.port?usdShort(pv):"…","portfolio","")}</div>
+    <div class="sm-stats">${stat(d.fakes,"twin address"+(d.fakes===1?"":"es"),d.fakes?"bad":"")}${ask?stat(ask,"to check","warn"):""}${stat(nTok??"…","fake token"+(nTok===1?"":"s"),nTok?"bad":"")}${stat(backKnown?back.toFixed(4):"…","SOL to get back",backKnown&&back>0.0005?"good":"")}${stat(S.port?usdShort(pv):"…","portfolio","")}</div>
     <div class="sm-act">${act}</div>`;
   $("c-alert").textContent=al??"…"; $("c-alert").classList.toggle("hot",!!al);
 }
@@ -1393,7 +1405,9 @@ function inWalletLinks(){
   ];
 }
 
-function showPicker(html){ $("wallet-pick").innerHTML=html; $("wallet-pick").hidden=false; }
+// Connecting is not signing: say so before anyone picks a wallet.
+const CONNECT_WHY=`<p class="pick-why"><b>Connecting only shares your public address.</b> Every action (send, swap, reclaim, clean-up) is a separate approval in your wallet, after Lookalike shows you what it will do. Nothing is ever signed for you.</p>`;
+function showPicker(html){ $("wallet-pick").innerHTML=CONNECT_WHY+html; $("wallet-pick").hidden=false; }
 
 async function connect(){
   $("scan-err").textContent="";
@@ -1418,7 +1432,7 @@ async function connect(){
   try{ kit=await getAppKit(); }catch(e){ console.warn("WalletConnect unavailable", e); }
   btn.disabled=false; btn.textContent=label;
   if(kit){
-    $("wallet-pick").innerHTML=`
+    $("wallet-pick").innerHTML=CONNECT_WHY+`
       <button type="button" class="pick" id="pick-phone"><b>Phone wallet</b><span>Scan a QR code from your wallet app's scanner (not the phone camera). Works with Phantom, Solflare and Backpack.</span></button>
       <p class="pick-note"><b>Using MetaMask?</b> It can't connect to Solana by QR code. On your phone, open <a href="https://metamask.app.link/dapp/${location.host}" target="_blank" rel="noopener">${esc(location.host)} in the MetaMask app's browser</a> instead.</p>
       <button type="button" class="pick" id="pick-ext"><b>Browser extension</b><span>MetaMask, Phantom, Solflare or Backpack installed in this browser</span></button>`;
