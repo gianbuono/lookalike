@@ -1,0 +1,151 @@
+# Lookalike · send crypto without the fear
+
+**A shield for your Solana wallet.** Lookalike finds the fake addresses and fake tokens planted in your history,
+and checks every send and swap before your own wallet signs. Your keys never leave your wallet.
+
+**Live: [lookalike.webuo.it](https://lookalike.webuo.it)**. Paste any Solana address for a free scan, no connecting.
+
+Built for the CoinGecko × Superteam **Long Tail** hackathon, Consumer Apps track.
+
+![A wallet under attack: 24 fake addresses, 5 fake tokens, each one explained](docs/img/wallet.png)
+
+---
+
+## The problem: every send feels like it could be the one
+
+Payments on Solana are final and addresses are 44 random characters, so people invent rituals to feel safe: check
+the first and last characters, send $10 first, copy the address from their history. Address poisoning exploits
+exactly those rituals:
+
+1. You pay someone: an exchange deposit, a friend, a client.
+2. Seconds later a bot sends you dust from an address with the **same first and last characters**.
+3. Your wallet shortens both to `8SnD…GNKH`. One day you copy the wrong one from your history. You sign it
+   yourself, nothing looks wrong, and it can't be undone.
+
+```
+Real  8SnDMnwnkKdKNtiL5Tq1Zxaf86Wig9oSNjKkW2cMGNKH   a Gate.io deposit address, paid 7 times
+Fake  8SnDSTuTzYmBs69W39iaoGyGVjHjeuRjgegH7BEMGNKH   planted seconds after each payment
+```
+
+That pair cost someone **30,749.80 USDT** on 17 Nov 2025, 78 seconds after a $10 "test" to the fake arrived.
+
+## What Lookalike does
+
+| | What it does | Needs a wallet? |
+|---|---|---|
+| **Free scan** | Any address: the twins planted in its history, the fake tokens, and the portfolio valued with CoinGecko | No |
+| **Alerts and Activity** | Each time a bot copied a contact or sent a fake token, with when and how | No |
+| **Send, checked** | The recipient against your history, the token against CoinGecko, the exact transfer simulated as your wallet; offers the real contact in one tap | To sign |
+| **Swap, checked** | Impersonator tokens, creator powers (mint, freeze), whether you could sell back, the rate against CoinGecko's price, and a simulation | To sign |
+| **Reclaim SOL** | Closes empty token accounts and returns their deposit in one tap | To sign |
+| **Clean up** | Burns fake tokens for their deposit back; lists and revokes who is allowed to move your tokens | To sign |
+| **[Live attacks](https://lookalike.webuo.it/attacks)** | A tracker follows the bots across Solana: every attempt, and whether anyone paid | No |
+| **[Case history](https://lookalike.webuo.it/cases)** | Two real Solana losses, verified transaction by transaction, with where Lookalike would have stopped them | No |
+
+Without a connected wallet, Send and Swap run as a labelled demo: every check and the simulation run, nothing can
+be signed. Connected (Wallet Standard extensions, or phone wallets through WalletConnect), Lookalike builds the
+transaction and your wallet signs it. Real send, swap and reclaim were confirmed on mainnet on 2 Dec 2026.
+
+## The Twin Score
+
+Every address gets a 0–100 score that it's a planted copy of someone the wallet really pays, always with its
+reasons. Five signals, summed on a log-odds scale ([`lookalike/twinscore.py`](lookalike/twinscore.py)):
+
+1. **Shape:** shared first and last characters with a real contact. 4 + 5 characters is 1 in 7 quadrillion by luck.
+2. **Timing:** it first appeared seconds after a real payment to the contact it copies.
+3. **Behaviour:** it only ever sent dust or bait, never anything of value.
+4. **Forgery:** history entries the owner never made, like a payment in "SՕԼ" (Armenian letters), a token the
+   attacker moves out of the victim's wallet with a permanent delegate.
+5. **Network:** the attack graph already knows it, as a twin baiting other wallets or a wallet that funds twins.
+
+```
+99 · Twin
+  Copies the first 4 and last 4 characters of your contact 3iAq…jbVK (by luck: 1 in 3 trillion)
+  Appeared 2 min after a real payment to 3iAq…jbVK
+  Only ever sent you dust or bait
+```
+
+Blocklists only know addresses someone reported. The score recognises a brand-new twin from its pattern, and the
+attack graph grows with every scan.
+
+## Evidence
+
+- **Our data:** one ordinary wallet had 24 of its contacts copied; 11 of the twins arrived about 2 minutes after
+  the real payment. Those 24 twins together baited 541 wallets. In a sample of 120 active wallets, 69% carried twins.
+- **Live tracker:** thousands of attempts on hundreds of wallets within its first hours. It hasn't caught a paid
+  victim live yet, and the page says so. It did catch an attacker funding a twin and planting bait in one
+  transaction (the twin co-signed it), which is how we learned to check signers before calling anything a payment.
+- **Verified losses:** 30,749.80 USDT (17 Nov 2025) and 1,176.73 SOL, about $163,180 (3 Dec 2025), first reported by
+  [Bitquery](https://bitquery.io/investigations/address-poisoning-solana) and re-checked by us on a Solana node.
+  [`tests/test_cases.py`](tests/test_cases.py) runs Lookalike's detector on each victim's history as it stood
+  before the money left: both fakes are flagged.
+- **Scale:** Bitquery counts about 4.5M Solana wallets targeted by look-alike addresses, Oct 2025 – Oct 2026.
+  On Ethereum and BNB Chain, Tsuchiya et al. ([USENIX Security 2025](https://www.usenix.org/conference/usenixsecurity25/presentation/tsuchiya))
+  measured 270M attempts and at least $83.8M lost.
+
+## How the CoinGecko API is used
+
+CoinGecko is the data core. All calls are server-side with the key in `.env`; the key never reaches the browser.
+
+| Endpoint | Used for |
+|---|---|
+| `/onchain/networks/solana/wallets/{wallet}/transfers` | The contact graph: who a wallet really pays, the dust, the timing. Also how the attack tracker walks from targets to twins and back |
+| `/onchain/wallets/{wallet}/balances` | The portfolio, with prices, 24 h change and pool liquidity |
+| `/onchain/networks/solana/tokens/{mint}/info` | CoinGecko listing, GeckoTerminal safety score, mint and freeze authority |
+| `/coins/{id}` and `/search` | The real mint of a listed coin, to catch impersonators that copy its name |
+| `/onchain/simple/networks/solana/token_price/{mints}` | The fair rate for swap checks; valuing losses and clean-ups |
+| `/onchain/networks/solana/trending_pools`, `/pools/{pool}/trades` | Fresh active wallets for the attack tracker |
+
+Calls are paced (0.5 s apart), cached in the database, and capped by a daily budget; the tracker stops well before
+the budget so visitors come first. "Data by CoinGecko API" is shown wherever their data appears. Every score,
+label and verdict is Lookalike's own, and CoinGecko's safety score is shown as theirs.
+
+## How Solana is used
+
+- **Simulation as the wallet** (`simulateTransaction`, signature checks off) before anything is signed: sends,
+  swaps, reclaim, clean-up and revoke all show what really happens first.
+- **Transactions** built server-side as versioned transactions with compute-budget priority fees, a fresh blockhash
+  at signing time, and rebroadcast until confirmed: SPL and Token-2022 transfers, account closing, burning, revoking.
+- **Swaps** through Jupiter, checked against CoinGecko's price and the token's on-chain powers.
+- **Signer checks** on the attack tracker: a "payment" the twin itself co-signed is the attacker, not a victim.
+- **Wallets:** Wallet Standard (`signTransaction`), and Reown AppKit with WalletConnect for phone wallets.
+
+## Run it
+
+Everything runs in Docker.
+
+```bash
+cp .env.example .env          # add your COINGECKO_API_KEY (and a WalletConnect project ID to connect phones)
+docker compose up --build web # http://localhost:8000
+docker compose run --rm dev pytest -q
+```
+
+The attack tracker spends CoinGecko calls, so it's off unless you start the app with `ATTACK_TRACKER=1`. State
+lives in a SQLite file (`data/lookalike.db`, or `LOOKALIKE_DB`).
+
+## Code map
+
+| Path | |
+|---|---|
+| `lookalike/detect.py`, `check.py` | Contacts from history, look-alike groups, verdicts |
+| `lookalike/twinscore.py` | The Twin Score |
+| `lookalike/tokens.py`, `portfolio.py` | Fake and impersonator tokens, the valued portfolio |
+| `lookalike/send.py`, `swap.py`, `jupiter.py`, `solana_tx.py` | Checked sends and swaps, transactions, simulation |
+| `lookalike/cleanup.py` | Burn fake tokens, close accounts, revoke delegates |
+| `lookalike/attacks.py` | The live attack tracker and its graph |
+| `lookalike/db.py`, `coingecko.py`, `limits.py` | Database and caches, CoinGecko client, rate limits and budget |
+| `lookalike/api.py`, `web/` | The HTTP API and the single-page app |
+| `tests/` | 87 tests, including the real wallet and both verified cases |
+
+## Safety
+
+Read-only by default: a scan needs only a public address. Lookalike never asks for keys or seed phrases, and it
+never signs. It builds a transaction, shows what the simulation says, and your wallet asks you to sign. Clean-up only
+ever touches tokens Lookalike rates as fake. Per-visitor rate limits and a daily CoinGecko budget protect the shared
+key.
+
+## Roadmap
+
+Tracked on GitHub in the pinned Roadmap issue: alerts the moment a twin lands (Telegram), then the shield everywhere
+people send: a check API for wallets and apps, a dApp plugin, a browser extension that checks on paste, and a
+real-or-copy badge we'd like to propose to CoinGecko.
