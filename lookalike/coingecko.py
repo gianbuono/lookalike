@@ -21,7 +21,7 @@ class CoinGeckoError(RuntimeError):
 
 
 class CoinGecko:
-    def __init__(self, api_key=None, min_interval=0.5, timeout=20, transport=None):
+    def __init__(self, api_key=None, min_interval=0.5, timeout=20, transport=None, cache=None):
         key = (api_key or os.environ.get("COINGECKO_API_KEY", "")).strip()
         if not key:
             raise RuntimeError("COINGECKO_API_KEY is not set")
@@ -32,6 +32,7 @@ class CoinGecko:
         self._last = 0.0
         self._lock = threading.Lock()
         self._cache = {}
+        self.store = cache          # the database (cache_get/cache_put); in-memory when None (tests)
 
     # -- plumbing ---------------------------------------------------------------------------------------
     def _pace(self):
@@ -45,9 +46,15 @@ class CoinGecko:
     def get(self, path, ttl=0, **params):
         """GET a path and return its JSON. 404 returns None. Retries 429 and 5xx with backoff."""
         key = (path, tuple(sorted(params.items())))
-        hit = self._cache.get(key)
-        if hit and hit[0] > time.monotonic():
-            return hit[1]
+        skey = "cg:" + path + "?" + "&".join(f"{k}={v}" for k, v in key[1])
+        if ttl and self.store is not None:
+            hit = self.store.cache_get(skey)
+            if hit is not None:
+                return hit
+        else:
+            hit = self._cache.get(key)
+            if hit and hit[0] > time.monotonic():
+                return hit[1]
         r = None
         for attempt in range(4):
             self._pace()
@@ -61,7 +68,9 @@ class CoinGecko:
                 continue
             if r.status_code == 200:
                 body = r.json()
-                if ttl:
+                if ttl and self.store is not None:
+                    self.store.cache_put(skey, ttl, body)
+                elif ttl:
                     self._cache[key] = (time.monotonic() + ttl, body)
                 return body
             if r.status_code == 404:

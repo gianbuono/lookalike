@@ -6,12 +6,13 @@ them later sends it real value, that is a phished payment. So the tracker walks 
     target wallet --(its history: look-alike groups)--> fakes
     fake          --(its history)--> every wallet it dusted (more targets) + any payment back from them
 
-Every attempt it sees goes into a stream; every payment back is a PAID victim, valued at CoinGecko prices.
+Every attempt it sees goes into a stream; every payment back is a PAID victim, valued at CoinGecko prices,
+once the Solana node confirms the fake didn't co-sign it (then the payer is the attacker's own funder).
 It runs as one background thread at a fixed, gentle pace (one CoinGecko call per tick) and stops spending
 well before the app's daily CoinGecko budget is reached, so visitors always come first.
 
-`Tracker` is pure state plus `ingest_*` functions that take CoinGecko's transfer rows, so it can be tested
-without the network; `Runner` adds fetching, pacing and saving.
+Everything is stored in the database (lookalike/db.py). `Tracker` holds the graph logic and takes CoinGecko's
+transfer rows, so it can be tested without the network; `Runner` adds fetching, pacing and the signer check.
 """
 import json
 import logging
@@ -20,7 +21,6 @@ import pathlib
 import random
 import threading
 import time
-from collections import deque
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -31,7 +31,7 @@ log = logging.getLogger("lookalike.attacks")
 DUST_SOL = Decimal("0.0001")
 NET = "/onchain/networks/solana"
 WSOL = "So11111111111111111111111111111111111111112"
-MAX_ATTEMPTS = 20_000          # kept in the stream (newest by chain time)
+MAX_ATTEMPTS = 500_000         # kept in the stream (oldest dropped past this)
 MAX_QUEUE = 3_000
 TARGETS_PER_FAKE = 4           # dusted wallets queued from each fake: spreads the walk across attackers
 REVISIT_S = 6 * 3600           # re-read a fake for new victims and payments
@@ -50,26 +50,53 @@ def _is_native(token):
     return token in NATIVE_SOL
 
 
+def _dust(r):
+    amt = Decimal(r.get("amount") or "0")
+    if amt <= 0:
+        return True
+    return r["token_address"] in NATIVE_SOL and amt <= DUST_SOL
+
+
 class Tracker:
-    def __init__(self):
-        self.attempts = {}       # key "tx:target" -> attempt
-        self.fakes = {}          # fake -> {imitates, targets: [..], read_at, newest, paid}
-        self.targets_done = set()
-        self.payments = {}       # tx -> payment
-        self.funders = {}        # wallet -> {fake, tx, at}: paid a fake in a transaction the fake itself signed
-        self.pending = []        # payment candidates waiting for their on-chain check
-        self.fakes_todo = deque()
-        self.targets_todo = deque()
-        self.started = _now()
-        self.calls = 0
-        self.last_tick = None
-        self.last_error = None
+    """The attack graph in the database, and how CoinGecko's transfer rows grow it."""
+
+    def __init__(self, db):
+        self.db = db
+        if self.db.meta_get("started") is None:
+            self.db.meta_set("started", _now())
+
+    # -- reading the graph --------------------------------------------------------------------------------
+    def twin(self, address):
+        return self.db.one("SELECT * FROM twins WHERE address=?", (address,))
+
+    def targets_of(self, twin):
+        return {r["target"] for r in self.db.all("SELECT target FROM twin_targets WHERE twin=?", (twin,))}
+
+    def funders(self):
+        return {r["address"] for r in self.db.all("SELECT address FROM funders")}
+
+    def payments(self):
+        return self.db.all("SELECT * FROM payments ORDER BY at DESC")
+
+    def pending(self):
+        return [json.loads(r["body"]) for r in self.db.all("SELECT body FROM pending")]
+
+    def queue_len(self, kind):
+        return self.db.value("SELECT COUNT(*) FROM queue WHERE kind=?", (kind,))
+
+    def count(self, table):
+        return self.db.value(f"SELECT COUNT(*) FROM {table}")      # table names are ours, never user input
+
+    def graph_counts(self):
+        """twin -> wallets it baited, for the Twin Score's network signal."""
+        rows = self.db.all("SELECT t.address a, COUNT(tt.target) n FROM twins t "
+                           "LEFT JOIN twin_targets tt ON tt.twin=t.address GROUP BY t.address")
+        return {r["a"]: r["n"] for r in rows}
 
     # -- ingesting what CoinGecko returned ---------------------------------------------------------------
     def ingest_target(self, wallet, rows):
         """A target's history: find look-alike groups, record their dust as attempts, queue new fakes.
-        Returns the payment candidates (the target sent real value to a fake), for the runner to value."""
-        self.targets_done.add(wallet)
+        Returns the payment candidates (the target sent real value to a fake), for the runner to verify."""
         transfers = transfers_from_coingecko(wallet, rows)
         found = {}
         for f in find_lookalikes(transfers):
@@ -78,86 +105,121 @@ class Tracker:
             for c in f.fakes:
                 found[c.address] = (f.original.address, f.delays_s.get(c.address))
         candidates = []
-        for fake, (real, delay) in found.items():
-            self._know_fake(fake, real)
-            if wallet not in self.fakes[fake]["targets"]:
-                self.fakes[fake]["targets"].append(wallet)
-            for r in rows:
-                if r["from_address"] == fake and r["to_address"] == wallet:
-                    self._attempt(r, fake, real, wallet, delay)
-                elif r["from_address"] == wallet and r["to_address"] == fake and not _dust(r):
-                    candidates.append(self._candidate(r, fake, real, wallet))
+        with self.db.tx():
+            self.db.run("INSERT OR IGNORE INTO targets_done (address, at) VALUES (?, ?)", (wallet, _now()))
+            for fake, (real, delay) in found.items():
+                self._know_fake(fake, real)
+                self.db.run("INSERT OR IGNORE INTO twin_targets (twin, target) VALUES (?, ?)", (fake, wallet))
+                for r in rows:
+                    if r["from_address"] == fake and r["to_address"] == wallet:
+                        self._attempt(r, fake, real, wallet, delay)
+                    elif r["from_address"] == wallet and r["to_address"] == fake and not _dust(r):
+                        candidates.append(self._candidate(r, fake, real, wallet))
         return candidates
 
     def ingest_fake(self, fake, rows):
         """A fake's own history: everyone it dusted (attempts, more targets) and anything they paid it."""
-        info = self.fakes.get(fake) or self._know_fake(fake, None)
-        info["read_at"] = time.time()
-        if rows:
-            info["newest"] = max(info.get("newest") or "", max(r["block_timestamp"] for r in rows))
-        dusted = set(info["targets"])
-        for r in rows:
-            # What a fake sends is bait: dust SOL or a token. Real SOL leaving it is the attacker moving money
-            # (a sweep, or funding the next fake), not an attempt on someone.
-            if r["from_address"] == fake and r["to_address"] != fake and (_dust(r) or not _is_native(r["token_address"])):
-                dusted.add(r["to_address"])
-                self._attempt(r, fake, info["imitates"], r["to_address"], None)
-        candidates = []
-        for r in rows:
-            if r["to_address"] == fake and r["from_address"] in dusted and not _dust(r) \
-                    and r["from_address"] not in self.funders:
-                candidates.append(self._candidate(r, fake, info["imitates"], r["from_address"]))
-        new = [t for t in dusted if t not in info["targets"]]
-        info["targets"].extend(new)
-        random.shuffle(new)
-        for t in new[:TARGETS_PER_FAKE]:
-            if t not in self.targets_done and len(self.targets_todo) < MAX_QUEUE and t not in self.targets_todo:
-                self.targets_todo.append(t)
+        with self.db.tx():
+            info = self.twin(fake) or self._know_fake(fake, None)
+            newest = max([info.get("newest") or ""] + [r["block_timestamp"] for r in rows])
+            self.db.run("UPDATE twins SET read_at=?, newest=? WHERE address=?", (time.time(), newest or None, fake))
+            known = self.targets_of(fake)
+            funders = self.funders()
+            dusted = set(known)
+            for r in rows:
+                # What a fake sends is bait: dust SOL or a token. Real SOL leaving it is the attacker moving
+                # money (a sweep, or funding the next fake), not an attempt on someone.
+                if r["from_address"] == fake and r["to_address"] != fake and (_dust(r) or not _is_native(r["token_address"])):
+                    dusted.add(r["to_address"])
+                    self._attempt(r, fake, info.get("imitates"), r["to_address"], None)
+            candidates = [self._candidate(r, fake, info.get("imitates"), r["from_address"]) for r in rows
+                          if r["to_address"] == fake and r["from_address"] in dusted and not _dust(r)
+                          and r["from_address"] not in funders]
+            new = [t for t in dusted if t not in known]
+            self.db.many("INSERT OR IGNORE INTO twin_targets (twin, target) VALUES (?, ?)", [(fake, t) for t in new])
+            random.shuffle(new)
+            for t in new[:TARGETS_PER_FAKE]:
+                self._enqueue("target", t)
         return candidates
 
     def record_payment(self, cand, usd):
-        """A candidate becomes a PAID victim when it carried real value."""
+        """A verified candidate becomes a PAID victim when it carried real value."""
         if usd is not None and usd < MIN_PAID_USD:
             return None
         if usd is None and not _is_native(cand["token"]):
             return None              # an unpriced token sent back is not a loss we can stand behind
         cand = dict(cand, usd=usd, verified=True)
-        self.payments[cand["tx"]] = cand
-        self.fakes[cand["fake"]]["paid"] = True
+        with self.db.tx():
+            self.db.run("INSERT OR REPLACE INTO payments (tx, at, victim, twin, imitates, token, symbol, amount, "
+                        "usd, verified, seen) VALUES (?,?,?,?,?,?,?,?,?,1,?)",
+                        (cand["tx"], cand["at"], cand["victim"], cand["fake"], cand["imitates"], cand["token"],
+                         cand["symbol"], cand["amount"], usd, cand["seen"]))
+            self.db.run("UPDATE twins SET paid=1 WHERE address=?", (cand["fake"],))
         return cand
 
     def record_funder(self, cand):
         """The fake co-signed this "payment": whoever paid it holds a key of the same operation. That is the
         attacker funding its twin, not a victim. Keep it as a funder (the attack graph) and drop any payment."""
-        self.funders[cand["victim"]] = {"fake": cand["fake"], "tx": cand["tx"], "at": cand["at"]}
-        self.payments.pop(cand["tx"], None)
-        if cand["fake"] in self.fakes:
-            self.fakes[cand["fake"]]["paid"] = any(p["fake"] == cand["fake"] for p in self.payments.values())
+        with self.db.tx():
+            self.db.run("INSERT OR REPLACE INTO funders (address, twin, tx, at) VALUES (?,?,?,?)",
+                        (cand["victim"], cand["fake"], cand["tx"], cand["at"]))
+            self.db.run("DELETE FROM payments WHERE tx=?", (cand["tx"],))
+            self.db.run("UPDATE twins SET paid=EXISTS(SELECT 1 FROM payments WHERE twin=?) WHERE address=?",
+                        (cand["fake"], cand["fake"]))
+
+    def add_pending(self, cand):
+        self.db.run("INSERT OR REPLACE INTO pending (tx, body) VALUES (?, ?)", (cand["tx"], json.dumps(cand)))
+
+    def take_pending(self):
+        with self.db.tx():
+            out = self.pending()
+            self.db.run("DELETE FROM pending")
+        return out
+
+    def next_job(self, prefer_fake):
+        """Pop the next queued fake or target (fakes first when asked)."""
+        order = ("fake", "target") if prefer_fake else ("target", "fake")
+        with self.db.tx():
+            for kind in order:
+                r = self.db.one("SELECT address FROM queue WHERE kind=? ORDER BY added LIMIT 1", (kind,))
+                if r:
+                    self.db.run("DELETE FROM queue WHERE kind=? AND address=?", (kind, r["address"]))
+                    return kind, r["address"]
+        return None, None
+
+    def due_revisit(self):
+        r = self.db.one("SELECT address, newest FROM twins WHERE read_at IS NOT NULL AND read_at < ? "
+                        "ORDER BY read_at LIMIT 1", (time.time() - REVISIT_S,))
+        return (r["address"], r["newest"]) if r else (None, None)
+
+    def add_targets(self, wallets):
+        for w in wallets:
+            self._enqueue("target", w)
 
     # -- internals ----------------------------------------------------------------------------------------
+    def _enqueue(self, kind, address):
+        if kind == "target" and self.db.value("SELECT 1 FROM targets_done WHERE address=?", (address,)):
+            return
+        if self.queue_len(kind) >= MAX_QUEUE:
+            return
+        self.db.run("INSERT OR IGNORE INTO queue (kind, address, added) VALUES (?, ?, ?)", (kind, address, time.time()))
+
     def _know_fake(self, fake, real):
-        info = self.fakes.get(fake)
+        info = self.twin(fake)
         if info is None:
-            info = self.fakes[fake] = {"imitates": real, "targets": [], "read_at": None, "newest": None,
-                                       "paid": False, "found": _now()}
-            if len(self.fakes_todo) < MAX_QUEUE:
-                self.fakes_todo.append(fake)
-        elif real and not info["imitates"]:
+            self.db.run("INSERT INTO twins (address, imitates, found) VALUES (?, ?, ?)", (fake, real, _now()))
+            self._enqueue("fake", fake)
+            return self.twin(fake)
+        if real and not info["imitates"]:
+            self.db.run("UPDATE twins SET imitates=? WHERE address=?", (real, fake))
             info["imitates"] = real
         return info
 
     def _attempt(self, r, fake, real, target, delay):
-        key = f'{r["tx_hash"]}:{target}'
-        if key in self.attempts:
-            return
-        self.attempts[key] = {
-            "at": r["block_timestamp"], "target": target, "fake": fake, "imitates": real,
-            "symbol": r.get("symbol") or "?", "amount": r.get("amount"), "tx": r["tx_hash"],
-            "delay_s": delay, "seen": _now(),
-        }
-        if len(self.attempts) > MAX_ATTEMPTS * 1.1:
-            keep = sorted(self.attempts.items(), key=lambda kv: kv[1]["at"])[-MAX_ATTEMPTS:]
-            self.attempts = dict(keep)
+        self.db.run("INSERT OR IGNORE INTO attempts (tx, target, twin, imitates, at, symbol, amount, delay_s, seen) "
+                    "VALUES (?,?,?,?,?,?,?,?,?)",
+                    (r["tx_hash"], target, fake, real, r["block_timestamp"], r.get("symbol") or "?", r.get("amount"),
+                     delay, _now()))
 
     @staticmethod
     def _candidate(r, fake, real, victim):
@@ -165,105 +227,106 @@ class Tracker:
                 "token": r["token_address"], "symbol": r.get("symbol") or "?", "amount": r.get("amount"),
                 "tx": r["tx_hash"], "seen": _now()}
 
-    # -- reading -----------------------------------------------------------------------------------------
+    def prune(self):
+        n = self.count("attempts")
+        if n > MAX_ATTEMPTS:
+            self.db.run("DELETE FROM attempts WHERE rowid IN (SELECT rowid FROM attempts ORDER BY at LIMIT ?)",
+                        (n - MAX_ATTEMPTS,))
+
+    # -- the page's view ----------------------------------------------------------------------------------
     def snapshot(self, limit=120):
+        db = self.db
         # A funder the fake "dusted" is the attacker's own wallet, not a target.
-        att = sorted((a for a in self.attempts.values() if a["target"] not in self.funders),
-                     key=lambda a: a["at"], reverse=True)
-        paid_fakes = {p["fake"] for p in self.payments.values()}
-        targets = {a["target"] for a in att}
-        delays = sorted(a["delay_s"] for a in att if a["delay_s"] is not None and a["delay_s"] >= 0)
-        stream = []
-        for a in att[:limit]:
-            stream.append(dict(a, paid=a["fake"] in paid_fakes and any(
-                p["victim"] == a["target"] and p["fake"] == a["fake"] for p in self.payments.values())))
-        pays = sorted(self.payments.values(), key=lambda p: p["at"], reverse=True)
+        live = "FROM attempts WHERE target NOT IN (SELECT address FROM funders)"
         day_ago = datetime.fromtimestamp(time.time() - 86400, timezone.utc).isoformat()
+        stream = db.all(f"SELECT tx, target, twin AS fake, imitates, at, symbol, amount, delay_s, seen, "
+                        f"EXISTS(SELECT 1 FROM payments p WHERE p.victim=attempts.target AND p.twin=attempts.twin) AS paid "
+                        f"{live} ORDER BY at DESC LIMIT ?", (limit,))
+        for a in stream:
+            a["paid"] = bool(a["paid"])
+        n_delays = db.value(f"SELECT COUNT(*) {live} AND delay_s >= 0")
+        median = db.value(f"SELECT delay_s {live} AND delay_s >= 0 ORDER BY delay_s LIMIT 1 OFFSET ?",
+                          (n_delays // 2,)) if n_delays else None
+        pays = [dict(p, fake=p["twin"], verified=bool(p["verified"])) for p in self.payments()]
         return {
             "stats": {
-                "attempts": len(att),
-                "attempts_24h": sum(a["at"] >= day_ago for a in att),
-                "targets": len(targets),
-                "fakes": len(self.fakes),
+                "attempts": db.value(f"SELECT COUNT(*) {live}"),
+                "attempts_24h": db.value(f"SELECT COUNT(*) {live} AND at >= ?", (day_ago,)),
+                "targets": db.value(f"SELECT COUNT(DISTINCT target) {live}"),
+                "fakes": self.count("twins"),
                 "victims": len({p["victim"] for p in pays}),
                 "lost_usd": round(sum(p["usd"] or 0 for p in pays), 2),
-                "median_delay_s": delays[len(delays) // 2] if delays else None,
-                "wallets_read": len(self.targets_done),
-                "fakes_read": sum(1 for f in self.fakes.values() if f["read_at"]),
-                "funders": len(self.funders),
+                "median_delay_s": median,
+                "wallets_read": self.count("targets_done"),
+                "fakes_read": db.value("SELECT COUNT(*) FROM twins WHERE read_at IS NOT NULL"),
+                "funders": self.count("funders"),
             },
             "stream": stream,
             "payments": pays[:50],
-            "tracker": {"started": self.started, "last_tick": self.last_tick, "calls": self.calls,
-                        "queue": {"fakes": len(self.fakes_todo), "targets": len(self.targets_todo)},
-                        "last_error": self.last_error},
+            "tracker": {"started": db.meta_get("started"), "last_tick": db.meta_get("last_tick"),
+                        "calls": db.meta_get("calls", 0),
+                        "queue": {"fakes": self.queue_len("fake"), "targets": self.queue_len("target")},
+                        "last_error": db.meta_get("last_error")},
         }
 
-    # -- persistence -------------------------------------------------------------------------------------
-    def to_json(self):
-        return {"attempts": self.attempts, "fakes": self.fakes, "targets_done": sorted(self.targets_done),
-                "payments": self.payments, "funders": self.funders, "pending": self.pending,
-                "fakes_todo": list(self.fakes_todo),
-                "targets_todo": list(self.targets_todo), "started": self.started, "calls": self.calls}
-
-    @classmethod
-    def from_json(cls, d):
-        t = cls()
-        t.attempts, t.fakes, t.payments = d.get("attempts", {}), d.get("fakes", {}), d.get("payments", {})
-        t.funders, t.pending = d.get("funders", {}), d.get("pending", [])
-        t.targets_done = set(d.get("targets_done", []))
-        t.fakes_todo, t.targets_todo = deque(d.get("fakes_todo", [])), deque(d.get("targets_todo", []))
-        t.started, t.calls = d.get("started", t.started), d.get("calls", 0)
-        return t
-
-
-def _dust(r):
-    amt = Decimal(r.get("amount") or "0")
-    if amt <= 0:
+    # -- one-time import of the old JSON state ------------------------------------------------------------
+    def import_json(self, path):
+        """Bring a pre-database attacks.json into the database, once (only into an empty graph)."""
+        p = pathlib.Path(path)
+        if not p.exists() or self.count("twins"):
+            return False
+        d = json.loads(p.read_text())
+        with self.db.tx():
+            for f, i in d.get("fakes", {}).items():
+                self.db.run("INSERT OR IGNORE INTO twins (address, imitates, found, read_at, newest, paid) "
+                            "VALUES (?,?,?,?,?,?)", (f, i.get("imitates"), i.get("found"), i.get("read_at"),
+                                                     i.get("newest"), int(bool(i.get("paid")))))
+                self.db.many("INSERT OR IGNORE INTO twin_targets (twin, target) VALUES (?, ?)",
+                             [(f, t) for t in i.get("targets", [])])
+            for a in d.get("attempts", {}).values():
+                self.db.run("INSERT OR IGNORE INTO attempts (tx, target, twin, imitates, at, symbol, amount, delay_s, "
+                            "seen) VALUES (?,?,?,?,?,?,?,?,?)", (a["tx"], a["target"], a["fake"], a.get("imitates"),
+                                                                 a["at"], a.get("symbol"), a.get("amount"),
+                                                                 a.get("delay_s"), a.get("seen")))
+            self.db.many("INSERT OR IGNORE INTO targets_done (address, at) VALUES (?, ?)",
+                         [(w, None) for w in d.get("targets_done", [])])
+            for w, f in d.get("funders", {}).items():
+                self.db.run("INSERT OR IGNORE INTO funders (address, twin, tx, at) VALUES (?,?,?,?)",
+                            (w, f.get("fake"), f.get("tx"), f.get("at")))
+            for c in d.get("pending", []):
+                self.add_pending(c)
+            now = time.time()
+            self.db.many("INSERT OR IGNORE INTO queue (kind, address, added) VALUES ('fake', ?, ?)",
+                         [(f, now + i * 1e-3) for i, f in enumerate(d.get("fakes_todo", []))])
+            self.db.many("INSERT OR IGNORE INTO queue (kind, address, added) VALUES ('target', ?, ?)",
+                         [(w, now + i * 1e-3) for i, w in enumerate(d.get("targets_todo", []))])
+        # Payments are not imported: any saved before the signer check get verified again as they're found.
+        for k in ("started", "calls"):
+            if d.get(k) is not None:
+                self.db.meta_set(k, d[k])
         return True
-    return r["token_address"] in NATIVE_SOL and amt <= DUST_SOL
 
 
 class Runner:
-    """Fetches, paces and saves. One CoinGecko call per tick, at most `daily_calls` a day, and never while
+    """Fetches, paces and checks. One CoinGecko call per tick, at most `daily_calls` a day, and never while
     the app's own budget has less than `reserve` calls left."""
 
-    def __init__(self, cg, budget_left, path, tick_s=20, daily_calls=4500, reserve=6000, signers=None):
-        self.cg, self.budget_left, self.path = cg, budget_left, pathlib.Path(path)
-        self.signers = signers or tx_signers     # tx -> list of signer addresses (Solana node, no CoinGecko)
+    def __init__(self, cg, budget_left, db, tick_s=20, daily_calls=4500, reserve=6000, signers=None):
+        self.cg, self.budget_left = cg, budget_left
         self.tick_s, self.daily_calls, self.reserve = tick_s, daily_calls, reserve
-        self.lock = threading.Lock()
-        self.t = self._load()
+        self.signers = signers or tx_signers     # tx -> list of signer addresses (Solana node, no CoinGecko)
+        self.t = Tracker(db)
         self._day, self._day_calls, self._n = None, 0, 0
-        if not self.t.fakes and not self.t.targets_todo:
-            self.t.targets_todo.extend(SEEDS)
-
-    def _load(self):
-        try:
-            return Tracker.from_json(json.loads(self.path.read_text()))
-        except FileNotFoundError:
-            return Tracker()
-        except Exception as e:  # a corrupt file must not stop the app
-            log.warning("attack state unreadable, starting fresh: %s", e)
-            return Tracker()
-
-    def save(self):
-        with self.lock:
-            data = json.dumps(self.t.to_json())
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(data)
-        tmp.replace(self.path)
+        if not self.t.count("twins") and not self.t.queue_len("target"):
+            self.t.add_targets(SEEDS)
 
     def snapshot(self, limit=120):
-        with self.lock:
-            return self.t.snapshot(limit)
+        return self.t.snapshot(limit)
 
     def graph(self):
         """What the tracker knows, for the Twin Score's network signal."""
         from .twinscore import Graph
-        with self.lock:
-            return Graph(twins={f: len(i["targets"]) for f, i in self.t.fakes.items()}, funders=set(self.t.funders))
+        return Graph(twins=self.t.graph_counts(), funders=self.t.funders())
 
     # -- one step -----------------------------------------------------------------------------------------
     def _allowed(self):
@@ -280,43 +343,29 @@ class Runner:
         try:
             did = self._work()
         except Exception as e:
-            with self.lock:
-                self.t.last_error = f"{_now()} {type(e).__name__}: {str(e)[:160]}"
+            self.t.db.meta_set("last_error", f"{_now()} {type(e).__name__}: {str(e)[:160]}")
             did = "error"
         used = self.cg.calls - before
         self._day_calls += used
-        with self.lock:
-            self.t.calls += used
-            self.t.last_tick = _now()
+        self.t.db.meta_set("calls", self.t.db.meta_get("calls", 0) + used)
+        self.t.db.meta_set("last_tick", _now())
         self._n += 1
-        if self._n % 5 == 0 or did.startswith("paid"):
-            self.save()
+        if self._n % 50 == 0:
+            self.t.prune()
         return did
 
     def _work(self):
-        with self.lock:
-            t = self.t
-            # New fakes first (two of every three ticks): each one reveals many attempts and any payment.
-            if t.fakes_todo and (self._n % 3 != 2 or not t.targets_todo):
-                kind, item = "fake", t.fakes_todo.popleft()
-            elif t.targets_todo:
-                kind, item = "target", t.targets_todo.popleft()
-            else:
-                due = [f for f, i in t.fakes.items() if i["read_at"] and time.time() - i["read_at"] > REVISIT_S]
-                kind, item = ("revisit", min(due, key=lambda f: t.fakes[f]["read_at"])) if due else ("seed", None)
+        # New fakes first (two of every three ticks): each one reveals many attempts and any payment.
+        kind, item = self.t.next_job(prefer_fake=self._n % 3 != 2)
+        if kind is None:
+            item, newest = self.t.due_revisit()
+            kind = "revisit" if item else "seed"
         if kind == "fake":
-            rows = self.cg.wallet_transfers(item, max_pages=1)
-            with self.lock:
-                cands = self.t.ingest_fake(item, rows)
+            cands = self.t.ingest_fake(item, self.cg.wallet_transfers(item, max_pages=1))
         elif kind == "revisit":
-            newest = self.t.fakes[item].get("newest")
-            rows = self.cg.wallet_transfers(item, max_pages=1, stop_before=newest)
-            with self.lock:
-                cands = self.t.ingest_fake(item, rows)
+            cands = self.t.ingest_fake(item, self.cg.wallet_transfers(item, max_pages=1, stop_before=newest))
         elif kind == "target":
-            rows = self.cg.wallet_transfers(item, max_pages=1)
-            with self.lock:
-                cands = self.t.ingest_target(item, rows)
+            cands = self.t.ingest_target(item, self.cg.wallet_transfers(item, max_pages=1))
         else:
             self._seed()
             return "seed"
@@ -330,11 +379,7 @@ class Runner:
         if not pools:
             return
         trades = self.cg.get(f"{NET}/pools/{random.choice(pools)}/trades") or {}
-        with self.lock:
-            for tr in trades.get("data", [])[:30]:
-                w = tr["attributes"].get("tx_from_address")
-                if w and w not in self.t.targets_done and w not in self.t.targets_todo:
-                    self.t.targets_todo.append(w)
+        self.t.add_targets([w for w in (tr["attributes"].get("tx_from_address") for tr in trades.get("data", [])[:30]) if w])
 
     def verify(self, cand):
         """Check a payment candidate on chain. True: a real payment by someone else. False: the fake co-signed it,
@@ -346,32 +391,20 @@ class Runner:
         if signers is None:
             return None
         if cand["fake"] in signers:
-            with self.lock:
-                self.t.record_funder(cand)
+            self.t.record_funder(cand)
             log.info("not a victim: fake %s co-signed %s (funder %s)", cand["fake"], cand["tx"], cand["victim"])
             return False
         return True
 
-    def reverify(self):
-        """Re-check saved payments and pending candidates (payments recorded before the signer check existed)."""
-        with self.lock:
-            saved = [p for p in self.t.payments.values() if not p.get("verified")]
-            pending, self.t.pending = list(self.t.pending), []
-        for p in saved:
-            ok = self.verify(p)
-            if ok:
-                with self.lock:
-                    p["verified"] = True
-        for c in pending:
+    def retry_pending(self):
+        for c in self.t.take_pending():
             self._value(c)
-        self.save()
 
     def _value(self, cand):
-        """Value a payment candidate at today's CoinGecko price and record it if it carried real value."""
+        """Verify a payment candidate, value it at today's CoinGecko price and record it if it carried value."""
         ok = self.verify(cand)
         if ok is None:
-            with self.lock:
-                self.t.pending.append(cand)
+            self.t.add_pending(cand)
             return None
         if not ok:
             return None
@@ -384,8 +417,7 @@ class Runner:
                 usd = round(float(cand["amount"]) * float(price), 2)
         except Exception:
             pass
-        with self.lock:
-            p = self.t.record_payment(cand, usd)
+        p = self.t.record_payment(cand, usd)
         if p:
             log.warning("PAID: %s sent %s %s ($%s) to fake %s copying %s (tx %s)", p["victim"], p["amount"],
                         p["symbol"], usd, p["fake"], p["imitates"], p["tx"])
@@ -399,17 +431,13 @@ class Runner:
 
     def _loop(self):
         time.sleep(5)
-        try:
-            self.reverify()
-        except Exception as e:
-            log.warning("reverify failed: %s", e)
         while True:
-            if self.t.pending and self._n % 15 == 0:
+            t0 = time.monotonic()
+            if self._n % 15 == 0:
                 try:
-                    self.reverify()
+                    self.retry_pending()
                 except Exception:
                     pass
-            t0 = time.monotonic()
             did = self.step()
             log.info("attack tracker: %s", did)
             time.sleep(max(1.0, self.tick_s - (time.monotonic() - t0)))
@@ -424,13 +452,16 @@ def tx_signers(sig):
     return [k["pubkey"] for k in t["transaction"]["message"]["accountKeys"] if k.get("signer")]
 
 
-def from_env(cg, budget_left):
-    """The runner configured from the environment, or None when the tracker is off (tests, local dev)."""
+def from_env(cg, budget_left, db):
+    """The runner configured from the environment, or None when the tracker is off (tests, local dev).
+    On first start with an empty graph, the old JSON state (ATTACK_STATE) is imported into the database."""
     if os.environ.get("ATTACK_TRACKER", "0") != "1":
         return None
-    root = pathlib.Path(__file__).resolve().parent.parent
-    return Runner(cg, budget_left,
-                  path=os.environ.get("ATTACK_STATE", str(root / "data" / "attacks.json")),
-                  tick_s=float(os.environ.get("ATTACK_TICK_S", 20)),
-                  daily_calls=int(os.environ.get("ATTACK_DAILY_CALLS", 4500)),
-                  reserve=int(os.environ.get("ATTACK_BUDGET_RESERVE", 6000)))
+    runner = Runner(cg, budget_left, db,
+                    tick_s=float(os.environ.get("ATTACK_TICK_S", 20)),
+                    daily_calls=int(os.environ.get("ATTACK_DAILY_CALLS", 4500)),
+                    reserve=int(os.environ.get("ATTACK_BUDGET_RESERVE", 6000)))
+    old = os.environ.get("ATTACK_STATE")
+    if old and runner.t.import_json(old):
+        log.warning("imported attack state from %s into the database", old)
+    return runner

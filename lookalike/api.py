@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import attacks
+from . import db as dbmod
 from . import jupiter
 from . import portfolio as portfolio_mod
 from . import send as send_mod
@@ -31,7 +32,6 @@ SCAN_TTL = 300  # seconds a wallet's history is reused before reading CoinGecko 
 
 app = FastAPI(title="Lookalike")
 _cg = None
-_scans = {}
 _limits = RateLimiter()
 UNLIMITED = {"/api/config", "/api/usage", "/api/attacks"}   # none of these call CoinGecko
 
@@ -53,7 +53,7 @@ async def rate_limit(request: Request, call_next):
 def cg():
     global _cg
     if _cg is None:
-        _cg = CoinGecko()
+        _cg = CoinGecko(cache=dbmod.get())
     return _cg
 
 
@@ -64,11 +64,11 @@ def _valid(addr):
 
 
 def _rows(wallet, pages):
-    hit = _scans.get((wallet, pages))
-    if hit and hit[0] > time.time():
-        return hit[1]
-    rows = cg().wallet_transfers(wallet, max_pages=pages)
-    _scans[(wallet, pages)] = (time.time() + SCAN_TTL, rows)
+    key = f"scan:{wallet}:{pages}"
+    rows = dbmod.get().cache_get(key)
+    if rows is None:
+        rows = cg().wallet_transfers(wallet, max_pages=pages)
+        dbmod.get().cache_put(key, SCAN_TTL, rows)
     return rows
 
 
@@ -149,22 +149,21 @@ def tokens(wallet: str, pages: int = Query(5, ge=1, le=5)):
     }
 
 
-_ports = {}
 
 
 @app.get("/api/portfolio/{wallet}")
 def portfolio(wallet: str, fresh: bool = False):
-    hit = _ports.get(_valid(wallet))
-    if hit and hit[0] > time.time() and not fresh:
-        return hit[1]
+    db = dbmod.get()
+    hit = None if fresh else db.cache_get(f"port:{_valid(wallet)}")
+    if hit is not None:
+        return hit
     if fresh:   # after the user's own transaction: re-read balances (token verdicts stay cached in the client)
-        for k in [k for k in _scans if k[0] == wallet]:
-            del _scans[k]
+        db.run("DELETE FROM cache WHERE key LIKE ?", (f"scan:{wallet}:%",))
     rows = _rows(wallet, 5)
     p = portfolio_mod.gather(cg(), wallet, rows)
     p["wallet"] = wallet
     p["source"] = "Data by Coingecko API (wallet balances, token info, listings). Verdicts are Lookalike's."
-    _ports[wallet] = (time.time() + SCAN_TTL, p)
+    db.cache_put(f"port:{wallet}", SCAN_TTL, p)
     return p
 
 
@@ -423,15 +422,9 @@ _tracker = None
 def _start_tracker():
     """The live-attacks tracker runs in the background when ATTACK_TRACKER=1 (production), never in tests."""
     global _tracker
-    _tracker = attacks.from_env(cg(), _limits.budget_left) if os.environ.get("ATTACK_TRACKER") == "1" else None
+    _tracker = attacks.from_env(cg(), _limits.budget_left, dbmod.get()) if os.environ.get("ATTACK_TRACKER") == "1" else None
     if _tracker:
         _tracker.start()
-
-
-@app.on_event("shutdown")
-def _save_tracker():
-    if _tracker:
-        _tracker.save()
 
 
 @app.get("/api/attacks")
