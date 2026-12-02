@@ -124,6 +124,54 @@ def tx_base64(tx):
     return base64.b64encode(bytes(tx)).decode()
 
 
+def with_blockhash(tx_b64, blockhash):
+    """The same unsigned transaction with a new recent blockhash, so it's fresh at the moment of signing.
+    Instructions, accounts and lookup tables are unchanged; signatures are reset."""
+    try:
+        tx = VersionedTransaction.from_bytes(base64.b64decode(tx_b64))
+    except Exception as e:
+        raise SendError("That isn't a valid transaction.") from e
+    m = tx.message
+    if not isinstance(m, MessageV0):
+        raise SendError("Only versioned transactions can be refreshed.")
+    new = MessageV0(m.header, m.account_keys, Hash.from_string(blockhash), m.instructions, m.address_table_lookups)
+    return tx_base64(VersionedTransaction.populate(new, [Signature.default()] * m.header.num_required_signatures))
+
+
+def require_signed(tx_b64):
+    """Refuse anything that isn't fully and validly signed (some nodes accept unsigned transactions and
+    answer with an all-zeros signature)."""
+    try:
+        tx = VersionedTransaction.from_bytes(base64.b64decode(tx_b64))
+    except Exception as e:
+        raise SendError("That isn't a valid transaction.") from e
+    if not tx.signatures or any(s == Signature.default() for s in tx.signatures) or not all(tx.verify_with_results()):
+        raise SendError("The transaction isn't signed by the wallet.")
+    return str(tx.signatures[0])
+
+
+def send_signed(tx_b64, url=None):
+    """Submit a signed transaction; returns its signature. Preflight on, so obvious failures come back now."""
+    require_signed(tx_b64)
+    return rpc("sendTransaction", [tx_b64, {"encoding": "base64", "skipPreflight": False,
+                                            "preflightCommitment": "confirmed", "maxRetries": 0}], url)
+
+
+def rebroadcast(tx_b64, signature, seconds=75, every=2.0, url=None):
+    """Re-submit until the network has it (confirmed) or the blockhash has surely expired. Run in a thread."""
+    import time
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            st = rpc("getSignatureStatuses", [[signature]], url)["value"][0]
+            if st and (st.get("err") or st.get("confirmationStatus") in ("confirmed", "finalized")):
+                return
+            rpc("sendTransaction", [tx_b64, {"encoding": "base64", "skipPreflight": True, "maxRetries": 0}], url)
+        except Exception:
+            pass
+        time.sleep(every)
+
+
 # -- RPC ------------------------------------------------------------------------------------------------------
 
 def rpc(method, params, url=None):

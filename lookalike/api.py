@@ -2,6 +2,7 @@
 import os
 import pathlib
 import re
+import threading
 import time
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -262,6 +263,40 @@ def swap_prepare(req: SwapRequest):
 
 
 SIG = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{64,90}$")
+
+
+class TxBody(BaseModel):
+    transaction: str
+
+
+@app.post("/api/tx/fresh")
+def tx_fresh(body: TxBody):
+    """The prepared transaction with a fresh blockhash, fetched right when the user taps Sign."""
+    if len(body.transaction) > 3000:
+        raise HTTPException(400, "That transaction is too large.")
+    try:
+        bh = solana_tx.rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"]
+        return {"transaction": solana_tx.with_blockhash(body.transaction, bh)}
+    except solana_tx.SendError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+
+
+@app.post("/api/tx/send")
+def tx_send(body: TxBody):
+    """Submit a transaction the user's wallet signed, and keep re-submitting it until it lands or expires."""
+    if len(body.transaction) > 3000:
+        raise HTTPException(400, "That transaction is too large.")
+    try:
+        sig = solana_tx.send_signed(body.transaction)
+    except solana_tx.SendError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        msg = str(e)
+        raise HTTPException(400, f"The network refused it: {solana_tx.explain(msg, [msg])}")
+    threading.Thread(target=solana_tx.rebroadcast, args=(body.transaction, sig), daemon=True).start()
+    return {"signature": sig}
 
 
 @app.get("/api/tx/{signature}")

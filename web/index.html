@@ -662,20 +662,33 @@ async function confirmTx(sig, maxMs=90000){
   return {status:"dropped"};
 }
 
+const toB64=u8=>{ let s=""; for(const b of u8) s+=String.fromCharCode(b); return btoa(s); };
+const POST=body=>({method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+
 async function signB64(b64, note, btn, after){
-  btn.disabled=true; note.textContent="Approve it in your wallet…";
+  btn.disabled=true; note.textContent="Preparing a fresh transaction…";
+  // The transaction's blockhash expires about a minute after it's built; refresh it right before signing.
+  try{ b64=(await api("/api/tx/fresh", POST({transaction:b64}))).transaction; }catch(e){}
+  note.textContent="Approve it in your wallet…";
   const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+  // Prefer "wallet signs, Lookalike submits and re-submits until it lands"; fall back to the wallet sending it.
+  const submit=async signed=>(await api("/api/tx/send", POST({transaction:toB64(signed)}))).signature;
   try{
     let sig;
-    const feat=S.walletObj?.features?.["solana:signAndSendTransaction"];
-    if(feat){
-      const acct=S.walletObj.accounts.find(a=>a.address===S.wallet)||S.walletObj.accounts[0];
-      const [res]=await feat.signAndSendTransaction({account:acct, transaction:bytes, chain:"solana:mainnet"});
+    const f=S.walletObj?.features||{};
+    const acct=S.walletObj?.accounts?.find(a=>a.address===S.wallet)||S.walletObj?.accounts?.[0];
+    if(f["solana:signTransaction"]){
+      const [res]=await f["solana:signTransaction"].signTransaction({account:acct, transaction:bytes, chain:"solana:mainnet"});
+      sig=await submit(res.signedTransaction);
+    }else if(f["solana:signAndSendTransaction"]){
+      const [res]=await f["solana:signAndSendTransaction"].signAndSendTransaction({account:acct, transaction:bytes, chain:"solana:mainnet"});
       sig=b58(res.signature);
-    }else if(appKit){
+    }else if(appKit || S.legacy){
       const {VersionedTransaction}=await import("https://esm.sh/@solana/web3.js@1.99.0");
-      const provider=appKit.getProvider("solana");
-      sig=await provider.signAndSendTransaction(VersionedTransaction.deserialize(bytes));
+      const provider=S.legacy || appKit.getProvider("solana");
+      const tx=VersionedTransaction.deserialize(bytes);
+      if(provider.signTransaction){ sig=await submit((await provider.signTransaction(tx)).serialize()); }
+      else{ const r=await provider.signAndSendTransaction(tx); sig=r?.signature||r; }
     }else{ throw new Error("Connect this wallet first, with Connect wallet."); }
     const link=`<a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener">View on Solscan</a>`;
     const t0=Date.now();
@@ -862,7 +875,7 @@ async function connectLegacy(){
     return;
   }
   try{
-    const r=await p.connect(); const pk=(r?.publicKey||p.publicKey).toString();
+    const r=await p.connect(); const pk=(r?.publicKey||p.publicKey).toString(); S.legacy=p;
     $("connect").textContent=short(pk); $("connect").classList.add("ghost");
     open(pk, true);
   }catch(e){ $("scan-err").textContent="The wallet didn't connect. Try again, or view any wallet read-only below."; }

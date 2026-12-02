@@ -54,6 +54,35 @@ def test_priority_fee_adds_compute_budget_first():
     assert d["priority_fee_lamports"] == 4_000 and len(tx.message.instructions) == 4
 
 
+def test_with_blockhash_refreshes_only_the_blockhash():
+    from solders.transaction import VersionedTransaction
+    import base64
+    from lookalike.solana_tx import tx_base64, with_blockhash
+    tx, _ = build_transfer(A, B, "0.25", cu_price=100_000)
+    new_bh = "EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N"
+    fresh = VersionedTransaction.from_bytes(base64.b64decode(with_blockhash(tx_base64(tx), new_bh)))
+    assert str(fresh.message.recent_blockhash) == new_bh
+    assert fresh.message.instructions == tx.message.instructions
+    assert fresh.message.account_keys == tx.message.account_keys
+    with pytest.raises(SendError):
+        with_blockhash("bm90IGEgdHg=", new_bh)
+
+
+def test_only_validly_signed_transactions_are_sent():
+    from solders.keypair import Keypair
+    from solders.transaction import VersionedTransaction
+    from lookalike.solana_tx import require_signed, tx_base64
+    kp = Keypair()
+    tx, _ = build_transfer(str(kp.pubkey()), B, "0.01", cu_price=100_000)
+    with pytest.raises(SendError):
+        require_signed(tx_base64(tx))                          # unsigned placeholder signature
+    signed = VersionedTransaction(tx.message, [kp])
+    assert require_signed(tx_base64(signed)) == str(signed.signatures[0])
+    forged = VersionedTransaction.populate(tx.message, [kp.sign_message(b"something else")])  # signature doesn't match
+    with pytest.raises(SendError):
+        require_signed(tx_base64(forged))
+
+
 def test_same_wallet_and_bad_address_rejected():
     with pytest.raises(SendError):
         build_transfer(A, A, "1")
