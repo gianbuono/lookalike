@@ -1,4 +1,5 @@
 """HTTP API and the web page. CoinGecko is called only from here, server-side."""
+import os
 import pathlib
 import re
 import time
@@ -143,6 +144,12 @@ def history(wallet: str, limit: int = Query(200, ge=1, le=500)):
                     "token": t.token, "symbol": t.symbol, "amount": str(t.amount), "tx": t.tx,
                     "dust": is_dust(t), "fake_of": fake_of.get(t.counterparty)})
     return {"wallet": wallet, "transfers": out, "source": "Data by Coingecko API (onchain wallet transfers)."}
+
+
+@app.get("/api/config")
+def config():
+    """Public client config. The WalletConnect project ID is not a secret: it identifies the app to the relay."""
+    return {"walletconnect_project_id": os.environ.get("WALLETCONNECT_PROJECT_ID", "").strip()}
 
 
 @app.get("/api/usage")

@@ -452,8 +452,36 @@ async function connectWith(w){
   }catch(e){ $("scan-err").textContent=`${w.name} didn't connect. If it's MetaMask, make sure a Solana account is enabled in it. You can also view any wallet read-only below.`; }
 }
 
+/* WalletConnect (Reown AppKit): connect a phone wallet by QR, no extension needed. Also lists extensions. */
+const APPKIT="https://esm.sh/@reown/appkit@2.0.0", ADAPTER="https://esm.sh/@reown/appkit-adapter-solana@2.0.0";
+let appKit=null;
+async function getAppKit(){
+  if(appKit) return appKit;
+  const cfg=await getJSON("/api/config");
+  if(!cfg.walletconnect_project_id) return null;
+  const [{createAppKit},{SolanaAdapter},{solana}]=await Promise.all([import(APPKIT), import(ADAPTER), import(`${APPKIT}/networks`)]);
+  appKit=createAppKit({
+    adapters:[new SolanaAdapter()], networks:[solana], projectId:cfg.walletconnect_project_id,
+    metadata:{name:"Lookalike", description:"Your Solana wallet, with protection on by default", url:location.origin, icons:[`${location.origin}/static/icon.svg`]},
+    features:{analytics:false, email:false, socials:false}
+  });
+  appKit.subscribeAccount(a=>{
+    if(a?.isConnected && a.address && !(S.own && S.wallet===a.address)){
+      $("connect").textContent=`Connected · ${short(a.address)}`; $("connect").classList.add("ghost");
+      open(a.address, true);
+    }
+  });
+  return appKit;
+}
+
 async function connect(){
   $("scan-err").textContent="";
+  const btn=$("connect"), label=btn.textContent;
+  btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Opening…';
+  let kit=null;
+  try{ kit=await getAppKit(); }catch(e){ console.warn("WalletConnect unavailable", e); }
+  btn.disabled=false; btn.textContent=label;
+  if(kit){ kit.open(); return; }
   if(WALLETS.length===1) return connectWith(WALLETS[0]);
   if(WALLETS.length>1){
     $("wallet-pick").innerHTML=WALLETS.map((w,i)=>`<button type="button" class="pick" data-i="${i}">${w.icon?`<img src="${esc(w.icon)}" alt="" width="20" height="20">`:""}${esc(w.name)}</button>`).join("");
