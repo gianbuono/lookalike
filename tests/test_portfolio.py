@@ -40,6 +40,14 @@ def test_onchain_balances_override_lagging_coingecko():
     assert abs(p["total_value_usd"] - round(0.0349 * 72.2, 2)) < 0.01
 
 
+def test_tokens_coingecko_wont_value_stay_unvalued_on_chain():
+    # Bait/look-alike tokens: CoinGecko returns a nominal price but no value. Never multiply them up.
+    bal = {"balances": [{"address": "Bait111", "symbol": "BAIT", "name": "Bait", "coingecko_coin_id": None,
+                         "balance": "1000000", "price_usd": "0.3", "value_usd": None}]}
+    p = build(bal, {}, {}, {}, onchain={"SOL": 0.0, "Bait111": 1_000_000.0})
+    assert p["holdings"][0]["value_usd"] is None and p["total_value_usd"] == 0
+
+
 def test_totals_and_unvalued():
     p = build(BALANCES, {}, {}, {})
     assert p["total_value_usd"] == 180.6 and p["unvalued"] == 1 and p["total_holdings"] == 3

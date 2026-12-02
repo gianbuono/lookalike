@@ -29,7 +29,9 @@ def build(balances, received_by_mint, info_by_mint, listed_by_symbol, onchain=No
             # The chain is authoritative: a token CoinGecko still lists but the wallet no longer holds is gone.
             live = onchain.get("SOL" if mint in NATIVE_SOL else mint, 0.0)
             balance = live
-            value = round(live * price, 6) if price is not None else None
+            # Only re-value what CoinGecko itself values: it deliberately gives look-alike and bait tokens no
+            # value, and balance x their nominal price would invent a fortune (a 0.68 $ wallet showed 307,335 $).
+            value = round(live * price, 6) if (price is not None and value is not None) else None
             if not balance:
                 continue
         base = {
