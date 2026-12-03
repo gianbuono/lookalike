@@ -1,15 +1,15 @@
 """Sweep (#55): bring what's left in another wallet you own into the wallet you're logged in with.
 
 The destination is always the logged-in wallet, taken from the session and never pasted, so a poisoned address can't
-redirect it. Only the old wallet signs (the main one doesn't need to, to receive). It runs in steps, each prepared
+redirect it. Only the other wallet signs (the main one doesn't need to, to receive). It runs in steps, each prepared
 from the chain as it is right then:
 
-  1. swaps:    small real coins to SOL (Lookalike's checked swap, as the old wallet), chosen per coin
+  1. swaps:    small real coins to SOL (Lookalike's checked swap, as the other wallet), chosen per coin
   2. accounts: real coins moved to the main wallet; fake ones burned; every emptied account closed, its deposit
-               back to the old wallet so it can pay the next fees (a few transactions if there are many)
-  3. sol:      all the SOL left, minus the exact network fee, to the main wallet: the old wallet ends at zero.
+               back to the other wallet so it can pay the next fees (a few transactions if there are many)
+  3. sol:      all the SOL left, minus the exact network fee, to the main wallet: the other wallet ends at zero.
                Some wallets (Phantom) raise the fee as they sign, which would overdraw an exact amount: then the
-               old wallet keeps KEEP_LAMPORTS (above the rent minimum, so the network accepts it either way)
+               other wallet keeps KEEP_LAMPORTS (above the rent minimum, so the network accepts it either way)
 
 Coins are never sent anywhere but the main wallet, and only tokens Lookalike rates as fake are ever burned.
 """
@@ -120,7 +120,7 @@ def _ops(source, dest, a, op):
         return close, CU_CLOSE + (6_000 if a.get("withheld") else 0)
     if op == "burn":
         return [burn_checked_ix(a["address"], a["mint"], source, a["amount"], a["decimals"], a["program"])] + close, CU_BURN
-    # move: the main wallet's account for this coin (made if missing, paid by the old wallet), all of it, then close
+    # move: the main wallet's account for this coin (made if missing, paid by the other wallet), all of it, then close
     return [create_ata_idempotent(s, d, m, prog), transfer_checked(s, d, m, int(a["amount"]), int(a["decimals"]), prog)] \
         + close, CU_MOVE
 
@@ -129,7 +129,7 @@ def build_accounts_step(source, dest, accounts, fake, move=(), burn=(), cu_price
     """One transaction doing as much of the accounts step as fits in Solana's size limit. Returns (tx, done, left):
     `done` lists {"op", "mint"} for what it does, `left` how many accounts still need a transaction after it.
     Nothing is assumed: only coins in `move` move, only fakes in `burn` are burned, every empty account is closed,
-    and everything else stays. Only the old wallet's own associated accounts are moved."""
+    and everything else stays. Only the other wallet's own associated accounts are moved."""
     if source == dest:
         raise SendError("That's the wallet you're logged in with: pick another one to sweep.")
     from .solana_tx import ata
@@ -167,7 +167,7 @@ def sol_fee(cu_price):
 
 
 def build_sol_step(source, dest, lamports, cu_price=None, blockhash=None, exact=True):
-    """All the old wallet's SOL to the main wallet, minus the exact fee, so it ends at exactly zero (an account
+    """All the other wallet's SOL to the main wallet, minus the exact fee, so it ends at exactly zero (an account
     may hold zero, never an amount below the rent minimum). With `exact` off (a wallet that changes the fee as it
     signs), it keeps KEEP_LAMPORTS instead. Returns (tx, amount_lamports, fee_lamports)."""
     if source == dest:

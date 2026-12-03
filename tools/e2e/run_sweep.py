@@ -1,6 +1,6 @@
 """Sweep (#55): logged in with a main wallet, connect an old one (an account switch, as in Phantom), see what would
 move, change a choice, start. The fake wallet can't really sign, so the run stops at the first approval: what's
-checked is that the first step is prepared and handed to the OLD account, never the main one.
+checked is that the first step is prepared and handed to the OTHER account, never the main one.
 
     docker compose up -d web
     docker run --rm --network host -v "$PWD:/w" -w /w/tools/e2e lk-pw sh -c 'pip install -q solders; python run_sweep.py'
@@ -56,7 +56,7 @@ METAMASK = """
 
 
 def mixed(b):
-    """Logged in with Phantom, the old wallet in MetaMask: pick MetaMask, nothing to switch."""
+    """Logged in with Phantom, the other wallet in MetaMask: pick MetaMask, nothing to switch."""
     ctx = b.new_context(viewport={"width": 1200, "height": 1000}, color_scheme="dark")
     ctx.add_init_script(WALLET)
     ctx.add_init_script(METAMASK)
@@ -73,7 +73,7 @@ def mixed(b):
     pg.wait_for_function("window.__mmSigns.length > 0", timeout=120000)
     assert set(pg.evaluate("window.__mmSigns")) == {OLD} and pg.evaluate("window.__signs") == []
     assert pg.evaluate("window.__acct") == MAIN, "Phantom stays on the main account"
-    print("ok  mixed apps: logged in with Phantom, the old wallet in MetaMask signs; Phantom is never asked")
+    print("ok  mixed apps: logged in with Phantom, the other wallet in MetaMask signs; Phantom is never asked")
     ctx.close()
 
 
@@ -90,7 +90,7 @@ def main():
         pg.evaluate("document.getElementById('t-clean').click()")
         pg.wait_for_selector("#sweep-box:not([hidden]) [data-sw-w]")
         assert MAIN[:4] in pg.inner_text("#sweep-box")
-        print("ok  logged in: Protect offers to bring an old wallet's leftovers here")
+        print("ok  logged in: Protect offers to bring another wallet's leftovers here")
 
         pg.click("[data-sw-w]")
         pg.wait_for_function("document.getElementById('sw-err').textContent.length > 0")
@@ -103,7 +103,7 @@ def main():
         text = pg.inner_text("#sweep-box")
         assert f"Sweep {OLD[:4]}" in text and "This wallet gets" in text and "ends at zero SOL" in text, text
         assert "not listed on CoinGecko" in text and " · not listed" in text
-        # the SOL is a choice too: leave it, and the old wallet keeps it
+        # the SOL is a choice too: leave it, and the other wallet keeps it
         pg.select_option("#sw-sol", "leave")
         assert "keeps its SOL" in pg.inner_text("#sweep-box .sw-sum")
         pg.select_option("#sw-sol", "move")
@@ -114,18 +114,26 @@ def main():
         first.select_option("leave")
         assert pg.evaluate("Object.values(SW.choice).filter(a => a === 'swap').length") == n_swap - 1
         pg.screenshot(path=str(OUT / "sweep-plan.png"), full_page=True)
-        print(f"ok  old wallet read: {n_swap} coins to swap by default, unlisted tokens left; a choice can change")
+        print(f"ok  other wallet read: {n_swap} coins to swap by default, unlisted tokens left; a choice can change")
 
         pg.click("#sw-go")
         pg.wait_for_function("window.__signs.length > 0", timeout=120000)
-        assert set(pg.evaluate("window.__signs")) == {OLD}, "only the old wallet is ever asked to sign"
+        assert set(pg.evaluate("window.__signs")) == {OLD}, "only the other wallet is ever asked to sign"
         pg.wait_for_selector("#sw-steps .sw-step.bad", timeout=60000)
         assert "nothing else was signed" in pg.inner_text("#sw-steps") or "Stopped" in pg.inner_text("#sw-steps")
         assert pg.is_hidden("#sw-go") and pg.locator("#sw-steps .spin").count() == 0, "the run is over: nothing looks busy"
         pg.wait_for_timeout(8000)          # the balances refresh after a run: the steps and the error must stay
         assert pg.locator("#sw-steps .sw-step.bad").count() > 0 and "Stopped" in pg.inner_text("#sw-steps")
         pg.screenshot(path=str(OUT / "sweep-run.png"), full_page=True)
-        print("ok  start: the first step is prepared and handed to the old account; an unsigned one is refused, and it stops")
+        # the completion card (a real run can't land with a fake wallet: drawn with what a run reports)
+        pg.evaluate("""() => { SW.sol = 'move'; sweepDone({swap: 1, move: 0, burn: 2, close: 3, sol: 0.0051, kept: 0.001},
+                                                      document.getElementById('sw-steps')); }""")
+        card = pg.inner_text("#sw-steps .sw-done")
+        assert "Sweep complete" in card and "1 coin swapped to SOL · 2 tokens burned · 3 accounts closed" in card, card
+        assert "0.005100 SOL sent to" in card and "keeps 0.0010 SOL" in card, card
+        pg.locator("#sw-steps .sw-done").screenshot(path=str(OUT / "sweep-done.png"))
+        print("ok  a finished run ends with a 'Sweep complete' card saying what landed")
+        print("ok  start: the first step is prepared and handed to the other account; an unsigned one is refused, and it stops")
         ctx.close()
         mixed(b)
         b.close()

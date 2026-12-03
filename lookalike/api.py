@@ -827,7 +827,7 @@ class SweepRequest(BaseModel):
     step: str                              # "accounts" or "sol"
     move: list[str] = []                   # coins to move to the logged-in wallet (nothing else moves)
     burn: list[str] = []                   # fake tokens to burn (only ones Lookalike rates as fake)
-    exact: bool = False                    # the wallet signed earlier steps unchanged: the old wallet can end at zero
+    exact: bool = False                    # the wallet signed earlier steps unchanged: the other wallet can end at zero
 
 
 @app.post("/api/sweep/prepare")
@@ -854,8 +854,8 @@ def sweep_prepare(req: SweepRequest):
             what = ", ".join(f"{v} {k}" for k, v in (("moved to your wallet", n["move"]), ("burned", n["burn"]),
                                                      ("emptied account closed", n["close"])) if v)
             net, checks = _simulated(source, tx, lambda net: (
-                f"We ran this exact transaction as the old wallet: {what}. Coins go only to {to[:4]}…{to[-4:]}; "
-                f"the deposits come back to the old wallet ({net:+.6f} SOL there), and move with the last step."))
+                f"We ran this exact transaction as the other wallet: {what}. Coins go only to {to[:4]}…{to[-4:]}; "
+                f"the deposits come back to the other wallet ({net:+.6f} SOL there), and move with the last step."))
             return {"status": "ok" if net is not None else "blocked", "done": done, "left": left,
                     "transaction": solana_tx.tx_base64(tx) if net is not None else None, "checks": checks}
         lamports = solana_tx.rpc("getBalance", [source, {"commitment": "confirmed"}])["value"]
@@ -870,8 +870,8 @@ def sweep_prepare(req: SweepRequest):
         return {"status": "ok", "transaction": solana_tx.tx_base64(tx), "amount_sol": amount / 1e9, "fee_sol": fee / 1e9,
                 "kept_sol": kept / 1e9,
                 "checks": [{"name": "simulation", "level": "ok", "title": "Simulated: it goes through",
-                            "detail": f"We ran this exact transaction as the old wallet: {amount / 1e9:.6f} SOL goes to "
-                                      f"{to[:4]}…{to[-4:]}, {fee / 1e9:.6f} SOL is the network fee, and the old wallet "
+                            "detail": f"We ran this exact transaction as the other wallet: {amount / 1e9:.6f} SOL goes to "
+                                      f"{to[:4]}…{to[-4:]}, {fee / 1e9:.6f} SOL is the network fee, and the other wallet "
                                       + ("ends at zero." if req.exact else
                                          f"keeps {kept / 1e9:.4f} SOL, room for any fee your wallet adds as it signs.")}]}
     except solana_tx.SendError as e:

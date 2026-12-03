@@ -611,6 +611,10 @@ details.alert>summary:hover{background:var(--raised)}
 #sweep-box .sw-step{font-size:.86rem;padding:.4rem 0;border-top:1px solid var(--line)}
 #sweep-box .sw-step.ok{color:var(--real)} #sweep-box .sw-step.bad{color:var(--fake)}
 #sweep-box #sw-steps{margin-top:.6rem}
+#sweep-box .sw-done{display:flex;gap:.8rem;align-items:flex-start;margin:.7rem 0;padding:.9rem 1rem;border:1px solid color-mix(in srgb,var(--real) 45%,var(--line));border-radius:12px;background:var(--real-soft)}
+#sweep-box .sw-done svg{width:30px;height:30px;flex:none;stroke:var(--real);fill:none;stroke-width:2}
+#sweep-box .sw-done .sw-t{font-family:var(--display);font-size:1rem;color:var(--real)}
+#sweep-box .sw-done p{margin:.2rem 0 0;font-size:.88rem}
 #leftovers .lo-more{margin:.3rem 0 0;font-size:.8rem;color:var(--muted)}
 @media (max-width:560px){.tabs .tab{padding-left:.5rem;padding-right:.5rem;font-size:.82rem}.tabs .tab .count{margin-left:.25rem}.seg button{padding:.35rem .55rem;font-size:.8rem}}
 
@@ -1814,7 +1818,7 @@ document.addEventListener("click",e=>{
   fillMax("swap"); $("swap-form").scrollIntoView({block:"start",behavior:"smooth"});
 });
 
-/* ---------- sweep an old wallet into this one (#55): only the old wallet signs, everything lands here ---------- */
+/* ---------- sweep another wallet into this one (#55): only the other wallet signs, everything lands here ---------- */
 const SW={dest:null, w:null, acct:null, source:null, plan:null, choice:{}, sol:"move", busy:false, ran:false, signed:0, edits:false};
 const SW_LABEL={swap:"Swap to SOL", move:"Move as it is", burn:"Burn (fake)", leave:"Leave it"};
 function renderSweep(){
@@ -1824,10 +1828,10 @@ function renderSweep(){
   if(SW.dest!==S.wallet) Object.assign(SW,{dest:S.wallet, w:null, acct:null, source:null, plan:null, choice:{}, busy:false, ran:false});
   if(SW.busy || SW.ran) return;     // a run's steps (and any error) stay on screen until you start again
   if(SW.plan) return drawSweepPlan();
-  box.innerHTML=`<h3 class="ch-title">Bring an old wallet's leftovers here</h3>
-    <p>Coins, deposits and SOL left in another wallet of yours can move into this one, <b>${short(SW.dest)}</b>. Only the old wallet signs, and nothing can go anywhere else.</p>
-    <p class="sub">Old wallet in another app (say MetaMask, while you're logged in with Phantom)? Pick that app below: nothing to switch. Same app? Switch to the old account in it first, then connect.</p>
-    <div class="prot-act">${WALLETS.length?WALLETS.map((w,i)=>`<button class="btn sm${i?" ghost":""}" type="button" data-sw-w="${i}">Connect the old wallet${WALLETS.length>1?` · ${esc(w.name)}`:""}</button>`).join("")
+  box.innerHTML=`<h3 class="ch-title">Bring another wallet's leftovers here</h3>
+    <p>Coins, deposits and SOL left in another wallet of yours can move into this one, <b>${short(SW.dest)}</b>. Only the other wallet signs, and nothing can go anywhere else.</p>
+    <p class="sub">The other wallet is in another app (say MetaMask, while you're logged in with Phantom)? Pick that app below: nothing to switch. Same app? Switch to the other account in it first, then connect.</p>
+    <div class="prot-act">${WALLETS.length?WALLETS.map((w,i)=>`<button class="btn sm${i?" ghost":""}" type="button" data-sw-w="${i}">Connect the other wallet${WALLETS.length>1?` · ${esc(w.name)}`:""}</button>`).join("")
       :`<span class="sub">This needs a wallet extension, or this page open in your wallet app's browser.</span>`}</div>
     <div class="err" id="sw-err" role="alert"></div>`;
 }
@@ -1838,7 +1842,7 @@ async function sweepConnect(w){
     const r=await w.features["standard:connect"].connect();
     a=(r?.accounts||w.accounts||[]).find(x=>x.address!==SW.dest);
   }catch(e){ $("sw-err").textContent=`${w.name} didn't connect.`; return; }
-  if(!a){ $("sw-err").textContent=`${w.name} gave this same wallet. Switch to the old account in ${w.name}, then tap again.`; return; }
+  if(!a){ $("sw-err").textContent=`${w.name} gave this same wallet. Switch to the other account in ${w.name}, then tap again.`; return; }
   SW.w=w; SW.acct=a; SW.source=a.address; SW.ran=false;
   $("sweep-box").innerHTML=`<p class="sub"><span class="spin" aria-hidden="true"></span> Reading ${short(a.address)}: its coins, deposits and SOL…</p>`;
   try{
@@ -1866,9 +1870,9 @@ function drawSweepPlan(){
       <select class="sw-sel" id="sw-sol" aria-label="What to do with the SOL"><option value="move"${SW.sol==="move"?" selected":""}>Move to this wallet</option><option value="leave"${SW.sol==="leave"?" selected":""}>Leave it</option></select></div></div>
     ${shown.length?`<div class="sw-list">${shown.map(i=>`<div class="lo-row"><span class="lo-t"><b>${esc(i.symbol)}</b> <span class="sub">${amt(i.ui_amount)}${i.verdict==="REAL"?(i.value_usd!=null&&i.value_usd<0.01?" · crumbs, worth under a cent":""):i.verdict==="UNKNOWN"?` · not listed${i.value_usd?(i.sellable?" · sells for SOL":" · no market to sell it"):" · no value"}`:" · fake"}</span></span><span class="lo-v">${i.value_usd!=null?usd(i.value_usd):""}</span>
       <select class="sw-sel" data-sw-mint="${esc(i.mint)}" aria-label="What to do with ${esc(i.symbol)}">${i.options.map(o=>`<option value="${o}"${c[i.mint]===o?" selected":""}>${o!=="burn"?SW_LABEL[o]:i.verdict==="UNKNOWN"?(i.value_usd?`Burn (worth ${usd(i.value_usd)})`:"Burn (no value)"):i.verdict==="REAL"?"Burn (under a cent)":SW_LABEL[o]}</option>`).join("")}</select></div>`).join("")}</div>`:""}
-    ${unl.length?`<p class="sub">Tokens not listed on CoinGecko stay in the old wallet unless you choose otherwise, so no unknown token lands in this one.${quiet?` ${quiet} more stay without being shown.`:""}</p>`:""}
+    ${unl.length?`<p class="sub">Tokens not listed on CoinGecko stay in the other wallet unless you choose otherwise, so no unknown token lands in this one.${quiet?` ${quiet} more stay without being shown.`:""}</p>`:""}
     ${p.stuck.length?`<p class="sub">${p.stuck.length} account${p.stuck.length>1?"s":""} can't be touched: frozen by the coin's creator, or controlled by someone else.</p>`:""}
-    <p class="sw-sum">${parts.length?`This wallet gets: ${parts.join(", ")}.`:"Nothing comes to this wallet with these choices."} ${SW.sol==="move"?`The old wallet pays the network fees and ends at zero SOL, or keeps 0.001 SOL if ${esc(SW.w.name)} adds to the fee as it signs.`:"The old wallet keeps its SOL, less the network fees of these steps."}</p>
+    <p class="sw-sum">${parts.length?`This wallet gets: ${parts.join(", ")}.`:"Nothing comes to this wallet with these choices."} ${SW.sol==="move"?`The other wallet pays the network fees and ends at zero SOL, or keeps 0.001 SOL if ${esc(SW.w.name)} adds to the fee as it signs.`:"The other wallet keeps its SOL, less the network fees of these steps."}</p>
     <div class="prot-act"><button class="btn" type="button" id="sw-go"${steps?"":" disabled"}>${steps?`Start: about ${steps} approval${steps>1?"s":""} in ${esc(SW.w.name)}`:"Nothing to do with these choices"}</button><button class="mini" type="button" id="sw-cancel">Cancel</button><button class="mini" type="button" id="sw-stop" hidden>Stop</button></div>
     <div id="sw-steps" aria-live="polite"></div>`;
 }
@@ -1901,6 +1905,20 @@ async function sweepSign(b64, el, title){
   el.innerHTML=`${title}: ${res.status==="failed"?`failed on-chain, ${esc(res.error||"")}`:"the network didn't confirm it"} · ${link}`; el.classList.add("bad");
   return false;
 }
+// The end of a run, impossible to miss: a check mark and what actually landed on chain.
+function sweepDone(did, log){
+  const p=SW.plan, n=(k,one,many)=>did[k]?`${did[k]} ${did[k]>1?many:one}`:null;
+  const parts=[n("swap","coin swapped to SOL","coins swapped to SOL"), n("move","coin moved here","coins moved here"),
+    n("burn","token burned","tokens burned"), n("close","account closed","accounts closed")].filter(Boolean);
+  const sol = SW.sol==="leave" ? "The other wallet kept its SOL, as you chose."
+    : did.sol!=null ? `<b>${did.sol.toFixed(6)} SOL</b> sent to ${short(SW.dest)}${did.kept?`; the other wallet keeps ${did.kept.toFixed(4)} SOL, room for ${esc(SW.w.name)}'s fee`:""}.`
+    : "There was no SOL to send.";
+  const card=document.createElement("div"); card.className="sw-done";
+  card.innerHTML=`<svg class="drawn" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.5l3.2 3.2L17 9"/></svg>
+    <div><b class="sw-t">Sweep complete</b><p>${parts.length?parts.join(" · ")+". ":""}${sol}</p>
+    ${SW.w===S.walletObj?`<p class="sub">Switch ${esc(SW.w.name)} back to ${short(SW.dest)} before you sign anything else here.</p>`:""}</div>`;
+  log.appendChild(card); card.scrollIntoView({block:"nearest", behavior:"smooth"});
+}
 async function runSweep(){
   const p=SW.plan, c=SW.choice, box=$("sweep-box");
   SW.busy=true; SW.ran=true; SW.signed=0; SW.edits=false; $("sw-go").disabled=true; $("sw-go").textContent="Running: follow the steps below";
@@ -1909,6 +1927,7 @@ async function runSweep(){
   const log=$("sw-steps"), line=t=>{ const d=document.createElement("div"); d.className="sw-step"; d.innerHTML=t; log.appendChild(d); return d; };
   const move=new Set(p.items.filter(i=>c[i.mint]==="move").map(i=>i.mint)), burn=new Set(p.items.filter(i=>c[i.mint]==="burn").map(i=>i.mint));
   let finished=false;
+  const did={swap:0, move:0, burn:0, close:0, sol:null};      // what really landed, for the completion card
   try{
     for(const i of p.items.filter(i=>c[i.mint]==="swap")){
       stopped();
@@ -1917,9 +1936,10 @@ async function runSweep(){
       if(!d?.transaction){
         // A listed coin moves as it is instead; an unlisted one stays, so no unknown token lands in this wallet.
         if(i.verdict==="REAL"){ move.add(i.mint); el.innerHTML=`${esc(i.symbol)} can't be swapped right now: it moves as it is instead.`; }
-        else el.innerHTML=`${esc(i.symbol)} can't be swapped (no market): it stays in the old wallet. You can burn it instead.`;
+        else el.innerHTML=`${esc(i.symbol)} can't be swapped (no market): it stays in the other wallet. You can burn it instead.`;
         continue; }
       if(!await sweepSign(d.transaction, el, `Swap ${esc(i.symbol)} to SOL`)) throw new Error("step");
+      did.swap++;
       // A swap can leave crumbs: worth under a cent they're burned so the account closes, else they're moved.
       burn.add(i.mint); move.add(i.mint);
     }
@@ -1932,20 +1952,23 @@ async function runSweep(){
       el.innerHTML=`Accounts: ${what}…`;
       if(!d.transaction){ el.innerHTML=`Accounts: ${esc(d.checks?.[0]?.detail||"it would fail")}`; el.classList.add("bad"); throw new Error("step"); }
       if(!await sweepSign(d.transaction, el, `Accounts: ${what}`)) throw new Error("step");
+      for(const x of d.done) did[x.op]++;
+      did.close+=d.done.filter(x=>x.op!=="close").length;      // a move or a burn closes its account too
       if(!d.left) break;
     }
     // Exact zero only once this wallet has signed a step here without changing it; else keep a little room.
     stopped();
-    if(SW.sol==="leave"){ finished=true; line(`<b>Done.</b> The old wallet kept its SOL, as you chose.`).classList.add("ok"); return; }
+    if(SW.sol==="leave"){ finished=true; sweepDone(did, log); return; }
     const el=line(`<span class="spin" aria-hidden="true"></span> Preparing the last step: the SOL…`);
     const d=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"sol", exact:SW.signed>0 && !SW.edits}));
     if(!d.transaction) el.remove();
     if(d.transaction){
       el.innerHTML=`Send ${d.amount_sol.toFixed(6)} SOL here…`;
       if(!await sweepSign(d.transaction, el, `Send ${d.amount_sol.toFixed(6)} SOL to ${short(SW.dest)}`)) throw new Error("step");
+      did.sol=d.amount_sol; did.kept=d.kept_sol||0;
     }
     finished=true;
-    line(`<b>Done.</b> ${short(p.source)} is swept into this wallet.${SW.w===S.walletObj?` Switch ${esc(SW.w.name)} back to ${short(SW.dest)} before you sign anything else here.`:""}`).classList.add("ok");
+    sweepDone(did, log);
   }catch(e){
     if(e.message==="stopped") line("Stopped by you. What's done stays done; nothing else was signed.").classList.add("bad");
     else if(e.message!=="step") line(/reject|denied|cancel/i.test(String(e.message||e))?"Stopped: you declined in the wallet. What's done stays done; nothing else was signed."
