@@ -1300,7 +1300,7 @@ const long=a=>`${a.slice(0,6)}…${a.slice(-6)}`;
 // Fakes copy an address's first and last characters, so "9Cqu…KYPk" can be the real contact or its fake.
 // Wherever the reader picks or trusts a contact, show a slice of the middle too: that part a fake can't match.
 const safe=a=>a?`${a.slice(0,4)}…${a.slice(18,22)}…${a.slice(-4)}`:"";
-const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const when=iso=>iso?new Date(iso).toLocaleString(undefined,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
 const usd=v=>v==null?"n/a":v>=1000?`$${Math.round(v).toLocaleString()}`:v>=1?`$${v.toFixed(2)}`:v>0?`$${v.toPrecision(2)}`:"$0";
 const amt=v=>{const n=Number(v); if(!isFinite(n)) return v; return n>=1e6?`${(n/1e6).toFixed(2)}M`:n>=1000?Math.round(n).toLocaleString():n>=1?(+n.toFixed(4)).toString():(+n.toPrecision(3)).toString();};
@@ -1726,7 +1726,7 @@ function contractBox(c){
   const head=c.level==="suspicious"?"Careful: a program one key can change, updated in the last few days.":c.level==="clear"?`A program: ${esc(c.name||"built into Solana")}.`:"A program Lookalike doesn't know.";
   return `<div class="answer ${cls}"><h3>${head}</h3><p>This address is a program (a smart contract), not a person's wallet. Don't send money to it directly: what it does with it is up to its code.</p>
     <ul class="ctr">${c.reasons.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>
-    <p class="sub"><a href="https://solscan.io/account/${esc(c.address)}" target="_blank" rel="noopener">See it on Solscan</a>${c.repo?` · <a href="${esc(c.repo)}" target="_blank" rel="noopener">source</a>`:""}</p></div>`;
+    <p class="sub"><a href="https://solscan.io/account/${esc(c.address)}" target="_blank" rel="noopener">See it on Solscan</a>${c.repo&&/^https:\/\//.test(c.repo)?` · <a href="${esc(c.repo)}" target="_blank" rel="noopener">source</a>`:""}</p></div>`;
 }
 
 /* ---------- steady layout ---------- */
@@ -2606,7 +2606,7 @@ function renderAttacks(d){
   $("atk-paid").innerHTML = pays.length
     ? `<h2><span class="verdict v-FAKE">Paid</span> ${pays.length} payment${pays.length>1?"s":""} to a planted fake</h2>`+
       pays.map(p=>`<div class="atk paid"><time title="${esc(p.at)}">${ago(p.at)}</time>
-        <div><div class="what"><a href="/?wallet=${p.victim}">${safe(p.victim)}</a> sent <b>${esc(amt(p.amount))} ${esc(p.symbol)}</b>${p.usd!=null?` (${usd(p.usd)})`:""} to a fake of ${safe(p.imitates)}</div>
+        <div><div class="what"><a href="/?wallet=${esc(p.victim)}">${safe(p.victim)}</a> sent <b>${esc(amt(p.amount))} ${esc(p.symbol)}</b>${p.usd!=null?` (${usd(p.usd)})`:""} to a fake of ${safe(p.imitates)}</div>
         <div class="pair">${p.imitates?`<span class="real"><i>Real</i>${ends(p.imitates,p.fake)}</span>`:""}<span class="fake"><i>Fake</i>${p.imitates?ends(p.fake,p.imitates):p.fake}</span></div></div>
         <a class="st paid" href="https://solscan.io/tx/${esc(p.tx)}" target="_blank" rel="noopener">Paid · tx</a></div>`).join("")
     : `<h2><span class="verdict v-REAL">No one fooled yet</span></h2><p>Out of ${(st.targets||0).toLocaleString()} wallets these bots targeted, none has paid a fake so far. Most people never copy from their history, and that's the point: the bots only need one. When it happens, it shows here first, with the amount.</p>`;
@@ -2615,7 +2615,7 @@ function renderAttacks(d){
     const key=a.tx+":"+a.target; ATK.seen.add(key);
     const fresh=prev && !prev.has(key);
     return `<div class="atk${a.paid?" paid":""}${fresh?" fresh":""}"><time title="${esc(a.at)}">${ago(a.at)}</time>
-      <div><div class="what">A fake${a.imitates?` of ${safe(a.imitates)}`:""} sent ${esc(amt(a.amount))} ${esc(a.symbol)} to <a href="/?wallet=${a.target}" title="Scan this wallet">${safe(a.target)}</a><span class="sub">${plantedText(a.delay_s)}</span></div>
+      <div><div class="what">A fake${a.imitates?` of ${safe(a.imitates)}`:""} sent ${esc(amt(a.amount))} ${esc(a.symbol)} to <a href="/?wallet=${esc(a.target)}" title="Scan this wallet">${safe(a.target)}</a><span class="sub">${plantedText(a.delay_s)}</span></div>
       <div class="pair">${a.imitates?`<span class="real"><i>Real</i>${ends(a.imitates,a.fake)}</span>`:""}<span class="fake"><i>Fake</i>${a.imitates?ends(a.fake,a.imitates):a.fake}</span></div></div>
       <span class="st${a.paid?" paid":""}">${a.paid?"Paid":"Not paid"}</span></div>`;
   });
