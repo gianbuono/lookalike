@@ -20,6 +20,7 @@ from . import inspect_tx
 from . import cleanup as cleanup_mod
 from . import contract as contract_mod
 from . import guard as guard_mod
+from . import delegates as delegates_mod
 from . import prove as prove_mod
 from . import payreq as payreq_mod
 from . import db as dbmod
@@ -663,8 +664,9 @@ def cleanup_list(wallet: str):
         "fake": [pick(a) for a in clean], "skipped": [pick(a) for a in skipped],
         "deposits_sol": sum(a["lamports"] for a in clean) / 1e9,
         "delegates": [{"address": a["address"], "mint": a["mint"], "symbol": _sym(verdicts, a["mint"]),
-                       "delegate": a["delegate"], "delegated_amount": a["delegated_amount"]}
-                      for a in cleanup_mod.delegated(accts)],
+                       "delegate": a["delegate"], "delegated_amount": a["delegated_amount"],
+                       "who": _who(a["delegate"])}
+                      for a in cleanup_mod.delegated(accts)[:40]],
         "permanent": [{"mint": m, "symbol": _sym(verdicts, m), "delegate": d,
                        "fake": (verdicts.get(m) or {}).get("verdict") in cleanup_mod.FAKE_VERDICTS}
                       for m, d in perm.items()],
@@ -674,6 +676,18 @@ def cleanup_list(wallet: str):
 
 class OwnerRequest(BaseModel):
     owner: str
+    accounts: list[str] | None = None     # revoke: only these token accounts (one permission), else all
+
+
+def _who(delegate):
+    """Who holds a permission to move this wallet's tokens (cached a day: it rarely changes)."""
+    key = f"who:{delegate}"
+    db = dbmod.get()
+    w = db.cache_get(key)
+    if w is None:
+        w = delegates_mod.who(delegate, solana_tx.rpc, known_twin=_known_twin, contract=_contract)
+        db.cache_put(key, 86400, w)
+    return w
 
 
 def _simulated(owner, tx, ok_detail):
@@ -713,6 +727,8 @@ def permissions_revoke(req: OwnerRequest):
     owner = _valid(req.owner)
     try:
         accts = solana_tx.token_accounts(owner)
+        if req.accounts:
+            accts = [a for a in accts if a["address"] in set(req.accounts)]
         tx, n = cleanup_mod.build_revoke(owner, accts, cu_price=solana_tx.priority_price([owner]),
                                          blockhash=_fresh_blockhash())
         net, checks = _simulated(owner, tx, lambda net: (
@@ -977,6 +993,11 @@ def payreq_status(code: str):
         return payreq_mod.status(dbmod.get(), code[:40], rpc=solana_tx.rpc)
     except prove_mod.ProofError as e:
         raise HTTPException(404, str(e))
+
+
+@app.get("/security")
+def security_page():
+    return FileResponse(WEB / "index.html")
 
 
 @app.get("/request")

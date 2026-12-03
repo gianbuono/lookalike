@@ -479,6 +479,22 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .cl-list{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0 1rem}
 .cl-skip{margin:.4rem 0 1rem;padding-left:1.1rem;font-size:.86rem;color:var(--muted)}
 .cl-src{font-size:.75rem;color:var(--faint);margin:1.2rem 0 0}
+.sec-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sec{padding:1rem 1.1rem}
+.sec h2{display:flex;align-items:center;gap:.55rem;font:700 1.02rem var(--display);margin:0 0 .45rem}
+.sec p{font-size:.88rem;margin:.3rem 0} .sec .field{margin:.6rem 0 .2rem}
+.sec-n{background:var(--real-soft);color:var(--real)}
+.sec-steps{margin:.4rem 0 0;padding-left:1.1rem;font-size:.87rem;display:grid;gap:.3rem}
+.sec-alarm{border-color:color-mix(in srgb,var(--fake) 50%,var(--line))}
+.sec-alarm .sec-n{background:var(--fake-soft);color:var(--fake)}
+@media (max-width:760px){.sec-grid{grid-template-columns:1fr}}
+.pm-list{display:grid;gap:8px;margin:.5rem 0 .8rem}
+.pm{display:flex;gap:.8rem;align-items:flex-start;justify-content:space-between;border:1px solid var(--line);border-radius:12px;padding:.7rem .85rem;background:var(--surface)}
+.pm.block{border-color:var(--fake)} .pm.warn{border-color:color-mix(in srgb,var(--warn) 55%,var(--line))} .pm.ok{border-color:color-mix(in srgb,var(--real) 45%,var(--line))}
+.pm-main{min-width:0;font-size:.88rem}
+.pm-addr{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere;margin:.15rem 0}
+.pm-who{font-size:.83rem;color:var(--muted)} .pm.block .pm-who b{color:var(--fake)} .pm.ok .pm-who b{color:var(--real)} .pm.warn .pm-who b{color:var(--warn)}
+.pm .btn{flex:none}
 .cg-src{font-size:.75rem;color:var(--faint);margin:0;padding:.55rem 1rem .7rem}
 .cg-src a{color:inherit}
 .list .cg-src{border-top:1px solid var(--line)}
@@ -851,6 +867,39 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     <div class="panel pv" id="py-box"><p class="sub">Loading the request…</p></div>
   </section>
 
+  <section id="sec-view" hidden aria-labelledby="sec-title">
+    <div class="atk-head">
+      <h1 id="sec-title">Security checkup</h1>
+      <p class="sub">Five minutes to see who can touch your coins, and to take back anything you didn't mean to give. Everything here is free; nothing moves unless your wallet approves it.</p>
+    </div>
+    <div class="sec-grid">
+      <div class="panel sec">
+        <h2><span class="lv-n sec-n">1</span>Who can move your tokens</h2>
+        <p>Apps sometimes ask for permission to move your tokens later (an order, a recurring buy). Drainers ask for the same thing. See every permission, who holds it, and revoke one or all.</p>
+        <div class="field"><input id="sec-wallet" autocomplete="off" spellcheck="false" placeholder="Your wallet address (public)"><button class="btn" type="button" id="sec-go">Run the checkup</button></div>
+        <div class="err" id="sec-err" role="alert"></div>
+        <p class="sub">It also lists fake coins you can burn (getting their deposit back) and powers you can't revoke. Seeing is free with no wallet; revoking and burning need your wallet's approval.</p>
+      </div>
+      <div class="panel sec">
+        <h2><span class="lv-n sec-n">2</span>Apps connected to your wallet</h2>
+        <p>On Solana, "connecting" only shares your address: an app can't move anything without asking your wallet each time. There's no login to log out of. Still, it's tidy to remove apps you no longer use. Your wallet keeps that list, not the app:</p>
+        <ul class="sec-steps">
+          <li><b>Phantom:</b> Settings › Connected apps (Trusted apps in older versions)</li>
+          <li><b>MetaMask:</b> the account menu › All permissions (or Connected sites)</li>
+          <li><b>Solflare, Backpack:</b> look in Settings for connected or trusted apps</li>
+        </ul>
+      </div>
+      <div class="panel sec">
+        <h2><span class="lv-n sec-n">3</span>Before you approve anything new</h2>
+        <p>Most losses start with one approval that did more than it showed. <a href="/sign">Check a link or transaction</a> first, or let <a href="/extension">the extension</a> check every signing request for you. Paying someone new? <a href="/prove">Ask them to prove the address</a>.</p>
+      </div>
+      <div class="panel sec sec-alarm">
+        <h2><span class="lv-n sec-n">!</span>If you typed your seed phrase anywhere</h2>
+        <p>No revoke or logout can help: whoever has those words controls the wallet, and bots move funds within minutes. Create a new wallet now, then move your coins to it, starting with the most valuable. Lookalike, and any real service, will never ask for your seed phrase.</p>
+      </div>
+    </div>
+  </section>
+
   <section id="privacy-view" hidden aria-labelledby="privacy-title">
     <div class="atk-head"><h1 id="privacy-title">Privacy</h1>
       <p class="sub">Short version: Lookalike never asks for keys, seed phrases, an email or an account, and it keeps nothing that identifies you.</p></div>
@@ -946,7 +995,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
           <li>Send, checked against your contacts and simulated</li>
           <li>Buy a coin, checked for fakes and coins you can't sell</li>
           <li>Get stuck SOL back</li>
-          <li>Remove fake coins, take back permissions</li>
+          <li>Remove fake coins, take back permissions (<a href="/security">security checkup</a>)</li>
         </ul>
       </div>
     </div>
@@ -1091,7 +1140,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 
 <footer>
   <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Coingecko API</a>. CoinGecko's GT score is theirs; detection rules and verdicts are Lookalike's.</span>
-  <span><a href="/extension">Extension</a> · <a href="/prove">Prove a wallet</a> · <a href="/request">Request a payment</a> · <a href="/sign">Check before you sign</a> · <a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
+  <span><a href="/extension">Extension</a> · <a href="/prove">Prove a wallet</a> · <a href="/request">Request a payment</a> · <a href="/security">Security checkup</a> · <a href="/sign">Check before you sign</a> · <a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
 </footer>
 
 <script>
@@ -1198,7 +1247,8 @@ async function open(wallet, own=false){
   $("answer").innerHTML=""; $("addr").value="";
   $("send-result").innerHTML=""; $("send-to").value=""; $("send-amount").value=""; $("send-err").textContent="";
   $("swap-result").innerHTML=""; $("swap-out").value=""; $("swap-amount").value=""; $("swap-err").textContent="";
-  renderAll(); select(S.payReq && own ? "t-send" : "t-port");     // paying a request: straight to the filled-in send
+  renderAll(); select(S.payReq && own ? "t-send" : S.afterOpen || "t-port");     // paying a request: straight to the filled-in send
+  S.afterOpen=null;
   const w=wallet;
   getJSON(`/api/portfolio/${w}`).then(d=>{ if(S.wallet===w){ S.port=d; renderAll(); } }).catch(e=>{ $("port-list").innerHTML=`<div class="empty">${esc(e.message)}</div>`; });
   getJSON(`/api/tokens/${w}`).then(d=>{ if(S.wallet===w){ S.tokens=d; renderAll(); } }).catch(()=>{ if(S.wallet===w){ S.tokens={tokens:[],counts:{IMPERSONATOR:0,BAIT:0}}; renderAll(); } });
@@ -1416,9 +1466,14 @@ function renderCleanup(){
   h+=`<h3 class="ch-title">Who can move your tokens</h3>`;
   const m=d.delegates.length;
   if(m){
-    h+=`<p>${m} token account${s(m)} let another address move your tokens. Unless you set this up on purpose, revoke it: drainers rely on it.</p>
-      <ul class="cl-skip">${d.delegates.map(x=>`<li><b>${esc(x.symbol)}</b>: <span class="mono">${safe(x.delegate)}</span> can move up to ${esc(x.delegated_amount)}</li>`).join("")}</ul>`;
-    h+=S.own?`<button class="btn" type="button" id="rv-go">Revoke ${m>1?`all ${m}`:"it"}</button><div id="rv-out"></div>`
+    h+=`<p>${m} token account${s(m)} let another address move your tokens. Keep the ones you set up on purpose (an order, a recurring buy); revoke the rest: drainers rely on them.</p>
+      <div class="pm-list">${d.delegates.map((x,i)=>{ const w=x.who||{};
+        return `<div class="pm ${esc(w.level||"")}"><div class="pm-main"><b>${esc(x.symbol)}</b> · can move up to ${esc(x.delegated_amount)}
+          <div class="mono pm-addr">${safe(x.delegate)}</div>
+          ${w.label?`<div class="pm-who"><b>${esc(w.label)}.</b> ${esc(w.detail||"")}</div>`:""}</div>
+          ${S.own?`<button class="btn sm ${w.level==="ok"?"ghost":""}" type="button" id="rvo${i}-go" data-rvone="${i}">Revoke</button>`:""}</div>
+          <div id="rvo${i}-out"></div>`; }).join("")}</div>`;
+    h+=S.own?(m>1?`<button class="btn" type="button" id="rv-go">Revoke all ${m}</button><div id="rv-out"></div>`:"")
             :`<button class="btn sm" type="button" data-connect>Connect to revoke</button>`;
   } else h+=`<p class="sub">No app or address has been allowed to move your tokens.</p>`;
   const pf=d.permanent.filter(x=>x.fake), po=d.permanent.filter(x=>!x.fake);
@@ -1429,16 +1484,22 @@ function renderCleanup(){
   if(S.own && $("cl-go")) $("cl-go").addEventListener("click",()=>prepareAction("cl","/api/cleanup/prepare",
     ["Finding the fake tokens in this wallet","Building one transaction to burn them and close their accounts","Running it as your wallet, without signing"],
     r=>`Ready: burn ${r.cleaning} fake token${s(r.cleaning)}, get back ${r.reclaimed_sol.toFixed(6)} SOL`));
+  if(S.own) document.querySelectorAll("[data-rvone]").forEach(b=>b.addEventListener("click",()=>{
+    const x=d.delegates[+b.dataset.rvone];
+    prepareAction(`rvo${b.dataset.rvone}`,"/api/permissions/revoke",
+      ["Building one transaction to revoke this permission","Running it as your wallet, without signing"],
+      ()=>`Ready: revoke ${esc(x.symbol)} permission for ${esc(short(x.delegate))}`, {accounts:[x.address]});
+  }));
   if(S.own && $("rv-go")) $("rv-go").addEventListener("click",()=>prepareAction("rv","/api/permissions/revoke",
     ["Finding the permissions on your token accounts","Building one transaction to revoke them","Running it as your wallet, without signing"],
     r=>`Ready: revoke ${r.revoking} permission${s(r.revoking)}`));
 }
 // Prepare, show the checks, then sign in the wallet; after confirmation the lists reload.
-async function prepareAction(prefix, url, steps, headOk){
+async function prepareAction(prefix, url, steps, headOk, extra={}){
   const btn=$(prefix+"-go"), out=$(prefix+"-out"); btn.disabled=true;
   const stop=runChecklist(out,"Preparing",steps);
   try{
-    const d=await api(url, POST({owner:S.wallet})); stop();
+    const d=await api(url, POST({owner:S.wallet, ...extra})); stop();
     const sym={ok:"✓",warn:"!",block:"✕"};
     let h=`<div class="result ${d.status==="ok"?"ok":"blocked"}"><div class="head">${d.status==="ok"?headOk(d):"Can't do this right now"}</div>`;
     h+=d.checks.map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p></div>`).join("");
@@ -1554,7 +1615,11 @@ function relabelForMode(){
   $("t-swap").textContent=S.own?"Swap":"Try a swap";
   $("send-btn").textContent=sendLabel(); $("swap-btn").textContent=swapLabel();
 }
-document.addEventListener("click",e=>{ if(e.target.closest("[data-connect]")){ window.scrollTo({top:0,behavior:"smooth"}); connect(); } });
+// "Connect to revoke / clean up / send": come back to the same tab once the wallet is connected.
+document.addEventListener("click",e=>{ if(e.target.closest("[data-connect]")){
+  const tab=["t-port","t-alert","t-trade","t-clean"].find(t=>$(t).getAttribute("aria-selected")==="true");
+  if(tab) S.afterOpen=tab;
+  window.scrollTo({top:0,behavior:"smooth"}); connect(); } });
 function renderSend(){
   if(!S.scan) return;
   relabelForMode();
@@ -1686,7 +1751,7 @@ async function signB64(b64, note, btn, after){
     clearInterval(clock);
     if(res.status==="confirmed"||res.status==="finalized"){
       note.innerHTML=`<div class="confirm"><svg class="drawn" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M7 12.5l3.2 3.2L17 9"/></svg><b style="color:var(--real)">Confirmed in ${Math.max(1,Math.round((Date.now()-t0)/1000))} s</b> ${link}</div>`;
-      track("signed_"+({"sign-btn":"send","swap-sign":"swap","rc-sign":"reclaim","cl-sign":"cleanup","rv-sign":"revoke"}[btn.id]||"send"));
+      track("signed_"+({"sign-btn":"send","swap-sign":"swap","rc-sign":"reclaim","cl-sign":"cleanup","rv-sign":"revoke"}[btn.id]||(btn.id.startsWith("rvo")?"revoke":"send")));
       if(after) after();
     }else if(res.status==="failed"){
       note.innerHTML=`<b style="color:var(--fake)">Failed on-chain:</b> ${esc(res.error||"")} ${link}`; btn.disabled=false;
@@ -2362,6 +2427,17 @@ function applyPayRequest(){
     (held||!S.port?"":` <span style="color:var(--warn)">This wallet doesn't hold ${esc(r.symbol)}.</span>`)+` Press Check to run the checks.`;
 }
 
+/* ---------- security checkup ---------- */
+function showSecurity(){
+  document.title="Security checkup · Lookalike"; hideMain(); $("sec-view").hidden=false;
+  if(S.wallet) $("sec-wallet").value=S.wallet;
+}
+$("sec-go").addEventListener("click",()=>{
+  const w=$("sec-wallet").value.trim(); $("sec-err").textContent="";
+  if(!B58.test(w)){ $("sec-err").textContent="That doesn't look like a Solana address."; return; }
+  $("sec-view").hidden=true; $("scan-form").hidden=false; S.afterOpen="t-clean"; open(w);
+});
+
 /* ---------- home: live proof numbers and the scan button ---------- */
 (async()=>{
   try{
@@ -2374,7 +2450,8 @@ function applyPayRequest(){
 })();
 $("way-scan").addEventListener("click",()=>{ window.scrollTo({top:0,behavior:"smooth"}); setTimeout(()=>$("wallet").focus(),350); });
 
-if(PAY_CODE) showPay();
+if(location.pathname==="/security") showSecurity();
+else if(PAY_CODE) showPay();
 else if(location.pathname==="/request") showRequest();
 else if(PROOF_CODE) showProof();
 else if(location.pathname==="/prove") showProve();
