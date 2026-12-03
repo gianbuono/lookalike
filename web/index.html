@@ -539,6 +539,7 @@ details.alert>summary:hover{background:var(--raised)}
 .schip.twin{color:var(--fake)} .schip.suspicious{color:var(--warn)} .schip.clear,.schip.unknown{color:var(--faint)}
 /* calmer labels in lists: plain, no stamps; strong red is kept for the summary and real blocks */
 #port-list .verdict,.cl-list .verdict{transform:none;box-shadow:none;border:1px solid var(--line-strong);background:transparent;font:600 .62rem var(--body);letter-spacing:.06em}
+#port-list .v-REAL,.cl-list .v-REAL{color:var(--real);border-color:color-mix(in srgb,var(--real) 45%,var(--line-strong));animation:none}
 #port-list .v-IMPERSONATOR,#port-list .v-BAIT,.cl-list .v-IMPERSONATOR,.cl-list .v-BAIT{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))}
 #p-clean #reclaim{margin-bottom:.8rem}
 @media (max-width:560px){.tabs .tab{padding-left:.5rem;padding-right:.5rem;font-size:.82rem}.tabs .tab .count{margin-left:.25rem}.seg button{padding:.35rem .55rem;font-size:.8rem}}
