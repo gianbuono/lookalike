@@ -35,6 +35,48 @@ WALLET = """
 """ % MAIN
 
 
+METAMASK = """
+(() => {
+  window.__mmSigns = [];
+  const wallet = {
+    version: "1.0.0", name: "MetaMask", icon: "data:,", chains: ["solana:mainnet"],
+    accounts: [{address: "%s", publicKey: new Uint8Array(32), chains: ["solana:mainnet"], features: []}],
+    get features() { return {
+      "standard:connect": {version: "1.0.0", connect: async () => ({accounts: this.accounts})},
+      "solana:signTransaction": {version: "1.0.0", signTransaction: async ({account, transaction}) => {
+        window.__mmSigns.push(account.address); return [{signedTransaction: transaction}]; }}
+    }; }
+  };
+  class E extends Event { #d; constructor(cb){ super("wallet-standard:register-wallet"); this.#d = cb; }
+    get detail(){ return this.#d; } get type(){ return "wallet-standard:register-wallet"; } }
+  window.addEventListener("wallet-standard:app-ready", ({detail: api}) => api.register(wallet));
+  window.dispatchEvent(new E(({register}) => register(wallet)));
+})();
+""" % OLD
+
+
+def mixed(b):
+    """Logged in with Phantom, the old wallet in MetaMask: pick MetaMask, nothing to switch."""
+    ctx = b.new_context(viewport={"width": 1200, "height": 1000}, color_scheme="dark")
+    ctx.add_init_script(WALLET)
+    ctx.add_init_script(METAMASK)
+    pg = ctx.new_page()
+    pg.goto(BASE + "/")
+    pg.click("#connect")
+    pg.click("#wallet-pick .pick:has-text('Phantom')")
+    pg.wait_for_function("typeof S !== 'undefined' && S.own && S.port", timeout=90000)
+    pg.evaluate("document.getElementById('t-clean').click()")
+    pg.click("[data-sw-w]:has-text('MetaMask')")
+    pg.wait_for_selector("#sweep-box .sw-sel", timeout=120000)
+    assert f"Sweep {OLD[:4]}" in pg.inner_text("#sweep-box") and "approve each step" in pg.inner_text("#sweep-box")
+    pg.click("#sw-go")
+    pg.wait_for_function("window.__mmSigns.length > 0", timeout=120000)
+    assert set(pg.evaluate("window.__mmSigns")) == {OLD} and pg.evaluate("window.__signs") == []
+    assert pg.evaluate("window.__acct") == MAIN, "Phantom stays on the main account"
+    print("ok  mixed apps: logged in with Phantom, the old wallet in MetaMask signs; Phantom is never asked")
+    ctx.close()
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     with sync_playwright() as p:
@@ -76,6 +118,8 @@ def main():
         assert "nothing else was signed" in pg.inner_text("#sw-steps") or "Stopped" in pg.inner_text("#sw-steps")
         pg.screenshot(path=str(OUT / "sweep-run.png"), full_page=True)
         print("ok  start: the first step is prepared and handed to the old account; an unsigned one is refused, and it stops")
+        ctx.close()
+        mixed(b)
         b.close()
     print("sweep e2e: all passed")
 

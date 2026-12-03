@@ -1826,7 +1826,7 @@ function renderSweep(){
   if(SW.plan) return drawSweepPlan();
   box.innerHTML=`<h3 class="ch-title">Bring an old wallet's leftovers here</h3>
     <p>Coins, deposits and SOL left in another wallet of yours can move into this one, <b>${short(SW.dest)}</b>. Only the old wallet signs, and nothing can go anywhere else.</p>
-    <p class="sub">In Phantom or Solflare, switch to the old account first, then connect it here. Or pick another wallet app.</p>
+    <p class="sub">Old wallet in another app (say MetaMask, while you're logged in with Phantom)? Pick that app below: nothing to switch. Same app? Switch to the old account in it first, then connect.</p>
     <div class="prot-act">${WALLETS.length?WALLETS.map((w,i)=>`<button class="btn sm${i?" ghost":""}" type="button" data-sw-w="${i}">Connect the old wallet${WALLETS.length>1?` · ${esc(w.name)}`:""}</button>`).join("")
       :`<span class="sub">This needs a wallet extension, or this page open in your wallet app's browser.</span>`}</div>
     <div class="err" id="sw-err" role="alert"></div>`;
@@ -1916,7 +1916,7 @@ async function runSweep(){
       if(!await sweepSign(d.transaction, el, `Send ${d.amount_sol.toFixed(6)} SOL to ${short(SW.dest)}`)) throw new Error("step");
     }
     finished=true;
-    line(`<b>Done.</b> ${short(p.source)} is swept into this wallet. Switch ${esc(SW.w.name)} back to ${short(SW.dest)} before you sign anything else here.`).classList.add("ok");
+    line(`<b>Done.</b> ${short(p.source)} is swept into this wallet.${SW.w===S.walletObj?` Switch ${esc(SW.w.name)} back to ${short(SW.dest)} before you sign anything else here.`:""}`).classList.add("ok");
   }catch(e){
     if(e.message!=="step") line(/reject|denied|cancel/i.test(String(e.message||e))?"Stopped: you declined in the wallet. What's done stays done; nothing else was signed."
       :`Stopped: ${esc(String(e.message||e).replace(/\.+$/,""))}. What's done stays done; nothing else was signed.`).classList.add("bad");
