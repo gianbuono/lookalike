@@ -45,7 +45,7 @@ Everything is free. What changes is how much of your wallet a feature needs:
 | **[Check before you sign](https://lookalike.webuo.it/sign)** | Any transaction, Blink or Solana Pay link run as your wallet: what leaves and arrives in dollars, token approvals and ownership changes (even when another program makes them), who can change each program, tokens that are fakes or can't be sold, recipients through the Twin Score | Nothing |
 | **[Browser extension](https://lookalike.webuo.it/extension)** | The same checks on every site, before your wallet's own prompt; every address you copy or paste, against all your wallets; "Check this page" on request | Nothing |
 | **[Prove it's their wallet](https://lookalike.webuo.it/prove)** | Before paying someone new, send a link: they sign a message, and you know the address is theirs (and whether it matches the one you were given) | Their signed message |
-| **[Request a payment](https://lookalike.webuo.it/request)** | A payment link signed by the receiving wallet, so nobody pays a copy; paid from a browser or by Solana Pay QR, marked paid by itself | Your signed message |
+| **[Request a payment](https://lookalike.webuo.it/request)** | A payment link signed by the receiving wallet (proof that the requester holds it), and when you pay, the address is still checked against your own history, so nobody pays a copy; paid from a browser or by Solana Pay QR, marked paid by itself | Your signed message |
 | **Send, checked** | The recipient against your history, the token against CoinGecko, the exact transfer simulated as your wallet; offers the real contact in one tap | A transaction |
 | **Swap, checked** | Impersonator tokens, creator powers, whether you could sell back, the rate against CoinGecko's price, and a simulation | A transaction |
 | **Reclaim SOL, Clean up** | Close empty token accounts; burn fake tokens; list and revoke who can move your tokens | A transaction |
@@ -75,8 +75,8 @@ reasons. Five signals, summed on a log-odds scale ([`lookalike/twinscore.py`](lo
 1. **Shape:** shared first and last characters with a real contact. 4 + 5 characters is 1 in 7 quadrillion by luck.
 2. **Timing:** it first appeared seconds after a real payment to the contact it copies.
 3. **Behaviour:** it only ever sent dust or bait, never anything of value.
-4. **Forgery:** history entries the owner never made, like a payment in "SՕԼ" (Armenian letters), a token the
-   attacker moves out of the victim's wallet with a permanent delegate.
+4. **Forgery:** history entries spelled to look like a real token, like a "payment" in "SՕԼ" (Armenian letters)
+   the owner never made. Forged entries and fake-mint "USDC" airdrops never count as having dealt with an address.
 5. **Network:** the attack graph already knows it, as a twin baiting other wallets or a wallet that funds twins.
 
 ```
@@ -115,7 +115,9 @@ read. It also flagged about 50 twins the attack graph hadn't discovered yet.
 separates twins that copy a contact from real contacts. A twin that copies no contact isn't in the sample. Each
 wallet's latest 100 transfers were read. The sample is attacked wallets found by the tracker, not a random draw
 from Solana. The labels were refined once (the definition of real value above), and both engines are shown on the
-same labels. The score is a risk score, not a calibrated probability.
+same labels. The score is a risk score, not a calibrated probability. It was measured on the Twin Score alone; in
+the product, a twin-level score overrides the older look-alike rules (since 3 Dec), and twins that bait with a fake
+token rather than SOL/USDC/USDT dust were not in the sample.
 
 ## Evidence
 
@@ -221,7 +223,7 @@ lives in a SQLite file (`data/lookalike.db`, or `LOOKALIKE_DB`).
 | `lookalike/attacks.py` | The live attack tracker and its graph |
 | `lookalike/db.py`, `coingecko.py`, `limits.py` | Database and caches, CoinGecko client, rate limits and budget |
 | `lookalike/api.py`, `web/` | The HTTP API and the single-page app |
-| `tests/`, `tools/e2e/` | 193 tests, including the real wallet and both verified cases; end to end in Chromium: the extension, proving a wallet, payment requests, the security checkup, reconnecting, leftovers, the sweep (two wallet apps, an account switch), and a phone pass of 42 screens |
+| `tests/`, `tools/e2e/` | 210 tests, including the real wallet and both verified cases; end to end in Chromium: the extension, proving a wallet, payment requests, the security checkup, reconnecting, leftovers, the sweep (two wallet apps, an account switch), and a phone pass of 42 screens |
 
 ## Safety
 
@@ -229,9 +231,18 @@ Read-only by default: a scan needs only a public address. Lookalike never asks f
 never signs. It builds a transaction, shows what the simulation says, and your wallet asks you to sign. It asks a
 wallet to sign a message only to prove an address (a plain-text message that says it can't move money). Clean-up only
 ever burns tokens Lookalike rates as fake. A sweep moves and burns only what you choose, sends coins only to the wallet
-you're logged in with, and never burns a listed coin with a value (only fakes, unlisted tokens worth under $1, and the
-sub-cent crumbs a swap leaves). Per-visitor rate limits and a daily CoinGecko budget protect the shared
-key.
+you're logged in with, and never burns a listed coin with a value (only fakes, unlisted tokens worth under $1, and
+coins worth under a cent). Nothing that still sells is burned by default: Clean up and the sweep ask Jupiter first,
+and a token you got in a swap is never rated bait. Send refuses a token account, a mint or a program as the
+destination (anything sent there is lost for good). Rate limits are set by what a request costs (transactions have
+their own, so a payment is never refused halfway), with a daily cap per visitor on the reads that spend the shared
+CoinGecko key; links a stranger chose are fetched with a total deadline, no compressed answers and a few at a time;
+request bodies are capped; pages can't be framed by another site.
+
+**Reviewed before the freeze.** On 3 Dec, four independent reviews (security, every transaction Lookalike builds,
+the front end, and every claim against the code) found 4 high-severity security issues, 3 in the money paths and 1
+critical in detection. All are fixed with tests, and tracked in the open with the rest
+([#57](https://github.com/gianbuono/lookalike/issues/57)).
 
 ## The browser extension
 
@@ -240,7 +251,9 @@ Install from [lookalike.webuo.it/extension](https://lookalike.webuo.it/extension
 progress. A page-level script wraps every Solana wallet a site can see (Wallet Standard wallets as they
 register, and the older `window.solana` providers) and asks Lookalike before the wallet's own prompt; a content script
 checks copied and pasted addresses, and on request ("Check this page") marks twins and contacts on the page, matched
-on the device against lists the extension keeps; a background worker is the only part that talks to the API. The overlay lives in a
+on the device against lists the extension keeps; a background worker is the only part that talks to the API. The
+page-level script and the content script talk through a private bridge set up before any page script runs, never
+through window messages, so a page can't read a check or answer it with a fake verdict. The overlay lives in a
 closed shadow root created with methods captured before the site's scripts run, and only real clicks and key presses
 count, so a page can't press "Continue" for you.
 
@@ -250,7 +263,8 @@ targets Lookalike itself. Wallets that freeze their provider objects are still c
 
 What the signing checks (on `/sign` and in the extension) don't cover: permissions that live inside one app's own
 accounts (a lending app's internal rules), staking and nonce-account authorities, messages a site asks you to sign
-(only transactions are checked), accounts beyond the first 40 a transaction writes, and anything after you sign. In
+(only transactions are checked), and anything after you sign. Every token account of yours a transaction can
+change is compared; if that's more than 40, it warns that it can't vouch for it instead of passing. In
 Send and Swap, Lookalike blocks a flagged transaction unless you override it on purpose; in the extension and on
 `/sign` it warns and you decide. A green result means no known threat in the checks performed, never "safe".
 
