@@ -66,9 +66,11 @@ def main():
         assert sp.inner_text("#connect").strip().endswith(str(ANA.pubkey())[-4:]), sp.inner_text("#connect")
         print("ok  signer: MetaMask (fake) connected, signed the message, done; the header shows the connection")
 
-        req.wait_for_selector(".pv-req.ok", timeout=15000)
-        assert "Verified: Ana" in req.inner_text(".pv-req.ok h3")
-        assert "matches the address you were given" in req.inner_text(".pv-req.ok")
+        # The finished link moves to "Your links" as one line, opened once so the result is seen in full.
+        req.wait_for_selector("#pv-list .pv-row.ok[open] .pv-req.ok", timeout=15000)
+        assert "Ana" in req.inner_text("#pv-list .pv-row.ok summary") and "verified" in req.inner_text("#pv-list .pv-row.ok summary")
+        assert "Verified: Ana" in req.inner_text(".pv-row.ok .pv-req.ok h3")
+        assert "matches the address you were given" in req.inner_text(".pv-row.ok .pv-req.ok")
         req.screenshot(path=str(OUT / "7-prove-verified.png"))
         print("ok  requester: 'Verified: Ana', matching the expected address, saved as verified")
 
@@ -89,13 +91,15 @@ def main():
         sp.goto(link2)
         sp.click("#pf-go")
         sp.wait_for_selector("#pf-result .answer.known", timeout=15000)
-        req.wait_for_selector(".pv-req.bad", timeout=15000)
-        assert "different address" in req.inner_text(".pv-req.bad h3")
+        req.wait_for_selector("#pv-list .pv-row.bad[open]", timeout=15000)
+        assert "proved a different address" in req.inner_text("#pv-list .pv-row.bad summary")
+        assert "different address" in req.inner_text(".pv-row.bad .pv-req.bad h3")
+        assert req.locator("#pv-list .pv-row.ok[open]").count() == 0, "older lines stay folded"
         req.screenshot(path=str(OUT / "8-prove-mismatch.png"))
         print("ok  a mismatch with the address you were given is flagged in red")
-        n = req.locator("#pv-list .pv-req").count()
+        n = req.locator("#pv-list .pv-row").count()
         req.locator("#pv-list [data-pv-del]").first.click()
-        assert req.locator("#pv-list .pv-req").count() == n - 1
+        assert req.locator("#pv-list .pv-row").count() == n - 1
         print("ok  finished links return the form by themselves and can be dismissed")
         b.close()
     print("prove e2e: all passed")

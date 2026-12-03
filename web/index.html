@@ -525,6 +525,18 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .prot{padding:1rem 1.1rem;margin-top:12px}
 .prot p{font-size:.88rem;margin:.2rem 0 .5rem}
 .prot-act{display:flex;gap:.5rem;flex-wrap:wrap}
+.pv-row{border:1px solid var(--line);border-radius:10px;background:var(--surface);margin:.35rem 0}
+.pv-row summary{display:flex;align-items:center;gap:.6rem;padding:.55rem .75rem;cursor:pointer;list-style:none}
+.pv-row summary::-webkit-details-marker{display:none}
+.pv-row .pv-mark{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.8rem;flex:none;background:var(--raised);color:var(--muted)}
+.pv-row.ok .pv-mark{background:var(--real-soft);color:var(--real)} .pv-row.bad .pv-mark{background:var(--fake-soft);color:var(--fake)} .pv-row.wait .pv-mark{background:var(--warn-soft);color:var(--warn)}
+.pv-row.bad b{color:var(--fake)}
+.pv-row .pv-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.88rem}
+.pv-row .pv-d{flex:none}
+.pv-row[open]>.pv-req{margin:0 .6rem .6rem;border-style:dashed}
+.pv-row.flash{animation:flash 2.4s ease-out 1}
+.pv-row.bad.flash{animation-name:flashbad}
+@keyframes flashbad{0%{box-shadow:0 0 0 4px color-mix(in srgb,var(--fake) 55%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
 .pv-req{position:relative}
 .pv-req .dismiss{position:absolute;top:.6rem;right:.6rem}
 .pv-req.flash{animation:flash 2.4s ease-out 1}
@@ -2517,6 +2529,23 @@ function finished(html, done, code, kind, just){
   const btn=`<button class="mini dismiss" type="button" data-${kind}-del="${esc(code)}">Dismiss</button>`;
   return html.replace(/^<div class="pv-req([^"]*)">/, (m,c)=>`<div class="pv-req${c}${code===just?" flash":""}">${btn}`);
 }
+// Past links, one line each; the full card opens on click.
+function pastRow(kind, code, mark, cls, title, sub, at, body, done, just){
+  const d=at?new Date(at*1000).toLocaleDateString(undefined,{day:"numeric",month:"short"}):"";
+  return `<details class="pv-row ${cls}${code===just?" flash":""}"${code===just?" open":""}><summary><span class="pv-mark">${mark}</span><span class="pv-t"><b>${title}</b> <span class="sub">${sub}</span></span><span class="sub pv-d">${d}</span>${done?`<button class="mini" type="button" data-${kind}-del="${esc(code)}">Dismiss</button>`:""}</summary>${body}</details>`;
+}
+function proofRow(p){
+  const who=p.name?esc(p.name):"Someone";
+  const [mark,cls,sub]=p.status==="verified"?(p.matches===false?["✕","bad","proved a different address"]:["✓","ok",`verified · ${esc(short(p.address))}`])
+    :p.status==="expired"?["–","","expired"]:["…","wait","waiting for their signature"];
+  return pastRow("pv", p.code, mark, cls, who, sub, p.signed_at||p.created, proofCard0(p), p.status!=="waiting", S.pvJustDone);
+}
+function reqRow(r){
+  const what=`${esc(r.amount)} ${esc(r.symbol)}`;
+  const [mark,cls,sub]=r.status==="paid"?["✓","ok",`paid${r.label?" · "+esc(r.label):""}`]
+    :r.status==="expired"?["–","","expired"]:["…","wait",`waiting for payment${r.label?" · "+esc(r.label):""}`];
+  return pastRow("rq", r.code, mark, cls, what, sub, r.paid_at||r.created, reqCard0(r), r.status!=="open", S.rqJustDone);
+}
 function proofCard0(p){
   const link=`${location.origin}/p/${p.code}`, who=p.name?esc(p.name):"They";
   if(p.status==="verified"){
@@ -2552,7 +2581,7 @@ function drawProofs(){
       +`<button class="btn sm ghost" type="button" data-pv-new>Create another link</button>`;
   }
   const rest=l.filter(p=>p.code!==S.pvCurrent);
-  $("pv-list").innerHTML=rest.length?`<h3 class="pv-h">Your links</h3>`+rest.map(proofCard).join(""):"";
+  $("pv-list").innerHTML=rest.length?`<h3 class="pv-h">Your links</h3>`+rest.map(proofRow).join(""):"";
 }
 let proofTimer=null;
 async function pollProofs(){
@@ -2580,8 +2609,8 @@ $("pv-form").addEventListener("submit",async e=>{
 document.addEventListener("click",e=>{
   if(e.target.closest("[data-pv-new]")){ S.pvCurrent=null; drawProofs(); $("pv-name").focus(); return; }
   if(e.target.closest("[data-rq-new]")){ S.rqCurrent=null; drawReqs(); $("rq-amount").focus(); return; }
-  const pd=e.target.closest("[data-pv-del]"); if(pd){ saveProofs(proofList().filter(p=>p.code!==pd.dataset.pvDel)); drawProofs(); return; }
-  const rd=e.target.closest("[data-rq-del]"); if(rd){ saveReqs(reqList().filter(r=>r.code!==rd.dataset.rqDel)); drawReqs(); return; }
+  const pd=e.target.closest("[data-pv-del]"); if(pd){ e.preventDefault(); saveProofs(proofList().filter(p=>p.code!==pd.dataset.pvDel)); drawProofs(); return; }
+  const rd=e.target.closest("[data-rq-del]"); if(rd){ e.preventDefault(); saveReqs(reqList().filter(r=>r.code!==rd.dataset.rqDel)); drawReqs(); return; }
 }, true);
 document.addEventListener("click",e=>{
   const c=e.target.closest("[data-copy]"); if(c){ navigator.clipboard?.writeText(c.dataset.copy); c.textContent="Copied"; setTimeout(()=>c.textContent=c.dataset.copy.startsWith("http")?"Copy link":"Copy address",1500); }
@@ -2698,7 +2727,7 @@ function drawReqs(){
       +`<button class="btn sm ghost" type="button" data-rq-new>Create another request</button>`;
   }
   const rest=l.filter(r=>r.code!==S.rqCurrent);
-  $("rq-list").innerHTML=rest.length?`<h3 class="pv-h">Your requests</h3>`+rest.map(reqCard).join(""):"";
+  $("rq-list").innerHTML=rest.length?`<h3 class="pv-h">Your requests</h3>`+rest.map(reqRow).join(""):"";
 }
 let reqTimer=null;
 async function pollReqs(){
