@@ -209,12 +209,19 @@ def build_close(owner, accounts, cu_price=None, blockhash=None):
     accounts = accounts[:MAX_CLOSES_PER_TX]
     if not accounts:
         raise SendError("There are no empty token accounts to close.")
-    ixs = [ix for a in accounts for ix in close_ixs(a, owner)]
-    if cu_price:
-        ixs = [set_compute_unit_limit(1_000 + CU_PER_CLOSE * len(accounts)), set_compute_unit_price(int(cu_price))] + ixs
     bh = Hash.from_string(blockhash) if blockhash else Hash.default()
-    msg = MessageV0.try_compile(Pubkey.from_string(owner), ixs, [], bh)
-    return VersionedTransaction.populate(msg, [Signature.default()]), sum(a["lamports"] for a in accounts)
+
+    def make(accts):
+        ixs = [ix for a in accts for ix in close_ixs(a, owner)]
+        if cu_price:
+            ixs = [set_compute_unit_limit(1_000 + CU_PER_CLOSE * len(accts)), set_compute_unit_price(int(cu_price))] + ixs
+        return VersionedTransaction.populate(MessageV0.try_compile(Pubkey.from_string(owner), ixs, [], bh),
+                                             [Signature.default()])
+    # as many as fit in Solana's 1,232 bytes (an account holding Token-2022 fees also needs its mint)
+    n = len(accounts)
+    while n > 1 and len(bytes(make(accounts[:n]))) > 1232:
+        n -= 1
+    return make(accounts[:n]), sum(a["lamports"] for a in accounts[:n])
 
 
 def tx_base64(tx):
@@ -437,7 +444,7 @@ def simulate_b64(tx_b64, watch=(), url=None):
     }], url)["value"]
     logs = res.get("logs") or []
     return {"ok": res.get("err") is None, "error": explain(res.get("err"), logs), "units": res.get("unitsConsumed"),
-            "accounts_after": res.get("accounts"), "logs_tail": logs[-4:]}
+            "accounts_after": res.get("accounts"), "logs_tail": logs[-4:], "err": res.get("err")}
 
 
 def simulate(tx, watch=(), url=None):
@@ -453,6 +460,7 @@ def simulate(tx, watch=(), url=None):
         "units": res.get("unitsConsumed"),
         "accounts_after": res.get("accounts"),
         "logs_tail": logs[-4:],
+        "err": res.get("err"),
     }
 
 

@@ -87,7 +87,7 @@ def delegated(accounts):
 
 
 def build_revoke(owner, accounts, cu_price=None, blockhash=None):
-    accounts = delegated(accounts)[:MAX_REVOKE_PER_TX]
+    accounts = [a for a in delegated(accounts) if a.get("state") != "frozen"][:MAX_REVOKE_PER_TX]
     if not accounts:
         raise SendError("No one else is allowed to move your tokens.")
     tx = _tx(owner, [revoke_ix(a["address"], owner, a["program"]) for a in accounts],

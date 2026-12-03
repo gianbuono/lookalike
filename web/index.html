@@ -1910,7 +1910,7 @@ function drawSweepPlan(){
     <div class="prot-act"><button class="btn" type="button" id="sw-go"${steps?"":" disabled"}>${steps?`Start: about ${steps} approval${steps>1?"s":""} in ${esc(SW.w.name)}`:"Nothing to do with these choices"}</button><button class="mini" type="button" id="sw-cancel">Cancel</button><button class="mini" type="button" id="sw-stop" hidden>Stop</button></div>
     <div id="sw-steps" aria-live="polite"></div>`;
 }
-async function sweepSign(b64, el, title){
+async function sweepSign(b64, el, title, refuseEdited=false){
   el.innerHTML=`${title}: approve it in ${esc(SW.w.name)} as ${short(SW.source)}…`;
   try{ const r=await api("/api/tx/fresh", POST({transaction:b64}));
        if(r.blocked){ el.innerHTML=`${title}: ${esc(r.blocked)}`; el.classList.add("bad"); return false; }
@@ -1924,7 +1924,7 @@ async function sweepSign(b64, el, title){
   if(f["solana:signTransaction"]){
     const [res]=await stoppable(f["solana:signTransaction"].signTransaction({account:SW.acct, transaction:bytes, chain:"solana:mainnet"}));
     const out=res.signedTransaction, skip=1+64*bytes[0];      // the message starts after the signatures
-    if(out.length!==bytes.length || out.slice(skip).some((x,k)=>x!==bytes[skip+k])) SW.edits=true;
+    if(out.length!==bytes.length || out.slice(skip).some((x,k)=>x!==bytes[skip+k])){ SW.edits=true; if(refuseEdited) return "edited"; }
     const id=b58(out.slice(1,65));
     try{ sig=(await api("/api/tx/send", POST({transaction:toB64(out)}))).signature; }
     catch(e){ if(/refused|isn't signed|too large|valid transaction/i.test(e.message)) throw e; sig=id; }
@@ -1962,7 +1962,8 @@ async function runSweep(){
   const stopped=()=>{ if(SW.halt) throw new Error("stopped"); }; SW.halt=false; box.querySelectorAll("select").forEach(s=>s.disabled=true);
   const log=$("sw-steps"), line=t=>{ const d=document.createElement("div"); d.className="sw-step"; d.innerHTML=t; log.appendChild(d); return d; };
   const move=new Set(p.items.filter(i=>c[i.mint]==="move").map(i=>i.mint)), burn=new Set(p.items.filter(i=>c[i.mint]==="burn").map(i=>i.mint));
-  let finished=false;
+  let finished=false, left=0;
+  const skipped=new Set();
   const did={swap:0, move:0, burn:0, close:0, sol:null};      // what really landed, for the completion card
   try{
     for(const i of p.items.filter(i=>c[i.mint]==="swap")){
@@ -1982,26 +1983,40 @@ async function runSweep(){
     for(let k=0; k<15; k++){
       stopped();
       const el=line(`<span class="spin" aria-hidden="true"></span> Preparing the next step: reading ${short(p.source)} as it is now…`);
-      const d=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"accounts", move:[...move], burn:[...burn]}));
+      const d=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"accounts", move:[...move], burn:[...burn], skip:[...skipped]}));
       if(d.status==="done"){ el.remove(); break; }
       const n=op=>d.done.filter(x=>x.op===op).length, what=[n("move")&&`move ${n("move")} coin${n("move")>1?"s":""}`, n("burn")&&`burn ${n("burn")} token${n("burn")>1?"s":""}`, n("close")&&`close ${n("close")} empty account${n("close")>1?"s":""}`].filter(Boolean).join(", ");
       el.innerHTML=`Accounts: ${what}…`;
       if(!d.transaction){ el.innerHTML=`Accounts: ${esc(d.checks?.[0]?.detail||"it would fail")}`; el.classList.add("bad"); throw new Error("step"); }
+      if((d.skipped_mints||[]).length){ d.skipped_mints.forEach(m=>skipped.add(m)); line(`Left out (it can't be handled right now): ${esc(d.skipped.join(", "))}`); }
       if(!await sweepSign(d.transaction, el, `Accounts: ${what}`)) throw new Error("step");
       for(const x of d.done) did[x.op]++;
       did.close+=d.done.filter(x=>x.op!=="close").length;      // a move or a burn closes its account too
+      left=d.left;
       if(!d.left) break;
     }
+    // More accounts than one run handles: stop before the SOL, which pays for the rest.
+    if(left>0){ line(`There are more accounts than one run handles (${left} left). Run the sweep again to finish: the SOL stays in the other wallet until then.`).classList.add("bad"); throw new Error("step"); }
     // Exact zero only once this wallet has signed a step here without changing it; else keep a little room.
     stopped();
     if(SW.sol==="leave"){ finished=true; sweepDone(did, log); return; }
     const el=line(`<span class="spin" aria-hidden="true"></span> Preparing the last step: the SOL…`);
-    const d=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"sol", exact:SW.signed>0 && !SW.edits}));
+    const exactWanted=SW.signed>0 && !SW.edits;
+    const d=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"sol", exact:exactWanted}));
     if(!d.transaction) el.remove();
     if(d.transaction){
       el.innerHTML=`Send ${d.amount_sol.toFixed(6)} SOL here…`;
-      if(!await sweepSign(d.transaction, el, `Send ${d.amount_sol.toFixed(6)} SOL to ${short(SW.dest)}`)) throw new Error("step");
-      did.sol=d.amount_sol; did.kept=d.kept_sol||0;
+      let r=await sweepSign(d.transaction, el, `Send ${d.amount_sol.toFixed(6)} SOL to ${short(SW.dest)}`, exactWanted);
+      let sent=d;
+      if(r==="edited"){
+        // The wallet changed the fee as it signed: an exact amount would be refused. Rebuild with room, ask again.
+        el.innerHTML=`${esc(SW.w.name)} changed the fee as it signed: preparing it again with a little room…`;
+        sent=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"sol", exact:false}));
+        if(!sent.transaction) throw new Error("step");
+        r=await sweepSign(sent.transaction, el, `Send ${sent.amount_sol.toFixed(6)} SOL to ${short(SW.dest)}`);
+      }
+      if(!r) throw new Error("step");
+      did.sol=sent.amount_sol; did.kept=sent.kept_sol||0;
     }
     finished=true;
     sweepDone(did, log);

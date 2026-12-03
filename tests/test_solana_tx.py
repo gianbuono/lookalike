@@ -250,3 +250,14 @@ def test_a_wrong_request_is_not_retried_on_another_node(monkeypatch):
 def test_background_work_can_pin_the_public_node(monkeypatch):
     st, seen = _two_nodes(monkeypatch, lambda j: _Reply(200, {"result": "fast"}))
     assert st.rpc("getSlot", [], url=st.PUBLIC_RPC) == "public" and st._fast["used"] == 0
+
+
+def test_reclaim_packs_by_real_size_even_with_held_fees():
+    # Money-path review: 20 Token-2022 empties holding fees came to 1,780 bytes, refused forever as a "network" error
+    from solders.keypair import Keypair
+    from lookalike.solana_tx import TOKEN_2022_PROGRAM, build_close
+    owner = str(Keypair().pubkey())
+    accts = [{"address": str(Keypair().pubkey()), "mint": str(Keypair().pubkey()), "program": str(TOKEN_2022_PROGRAM),
+              "lamports": 2_157_600, "withheld": 5} for _ in range(20)]
+    tx, lamports = build_close(owner, accts, cu_price=100_000)
+    assert len(bytes(tx)) <= 1232 and 0 < lamports < 20 * 2_157_600

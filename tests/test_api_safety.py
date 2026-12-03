@@ -86,3 +86,32 @@ def test_a_transaction_with_too_many_lookup_tables_is_not_read():
     with pytest.raises(ValueError):
         signcheck.decode(tx, lambda k: reads.append(k) or [])
     assert reads == []                         # refused before a single node read
+
+
+def test_one_coin_that_cant_be_handled_is_left_out_not_a_jam(monkeypatch):
+    # Money-path review: a transfer-hook or paused coin failed the whole batch, forever, naming no coin
+    from lookalike import api, solana_tx
+    a_ok = {"address": "OK1", "mint": "MintOK", "symbol": "GOOD"}
+    a_bad = {"address": "BAD1", "mint": "MintBAD", "symbol": "HOOK"}
+
+    class Ix:
+        def __init__(self, idx): self.accounts = [idx]
+
+    class Msg:
+        def __init__(self, accts):
+            self.account_keys = [a["address"] for a in accts]
+            self.instructions = [Ix(i) for i in range(len(accts))]
+
+    class Tx:
+        def __init__(self, accts): self.message = Msg(accts); self.accts = accts
+
+    def simulate(tx, watch):
+        bad = [i for i, a in enumerate(tx.accts) if a is a_bad]
+        return {"ok": not bad, "error": "custom program error", "err": {"InstructionError": [bad[0], {"Custom": 1}]} if bad else None,
+                "accounts_after": [{"lamports": 2_000_000}]}
+    monkeypatch.setattr(solana_tx, "simulate", simulate)
+    monkeypatch.setattr(solana_tx, "rpc", lambda m, p, url=None: {"value": 1_000_000})
+    built, net, checks, skipped = api._simulated_skipping("OWNER", lambda accts: (Tx(accts),), [a_bad, a_ok],
+                                                          lambda net: "ok")
+    assert net is not None and skipped == [a_bad] and built[0].accts == [a_ok]
+    assert any(c["name"] == "skipped" and "HOOK" in c["title"] for c in checks)

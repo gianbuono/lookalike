@@ -699,27 +699,23 @@ def reclaim_prepare(req: ReclaimRequest):
     owner = _valid(req.owner)
     try:
         accts = _empty_accounts(owner)
-        tx, lamports = solana_tx.build_close(
-            owner, accts, cu_price=solana_tx.priority_price([owner]),
-            blockhash=solana_tx.rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"])
-        pre = solana_tx.rpc("getBalance", [owner])["value"]
-        sim = solana_tx.simulate(tx, watch=[owner])
+        price, bh = solana_tx.priority_price([owner]), _fresh_blockhash()
+        closes = lambda tx: sum(1 for ix in tx.message.instructions if bytes(ix.data) == bytes([9]))
+        (tx, lamports), net, checks, skipped = _simulated_skipping(
+            owner, lambda a: solana_tx.build_close(owner, a, cu_price=price, blockhash=bh), accts,
+            lambda net: "We ran this exact transaction as your wallet: it closes empty accounts and returns "
+                        f"{net:.6f} SOL to you after the network fee. Only empty accounts are closed; nothing you "
+                        "hold is touched.")
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
         raise HTTPException(502, _net(e))
-    closing = min(len(accts), solana_tx.MAX_CLOSES_PER_TX)
-    if not sim["ok"]:
-        return {"status": "blocked", "closing": closing, "remaining": len(accts) - closing, "transaction": None,
-                "checks": [{"name": "simulation", "level": "block", "title": "Simulated: it would fail", "detail": sim["error"]}]}
-    post = (sim.get("accounts_after") or [{}])[0].get("lamports", pre)
-    net = (post - pre) / 1e9
-    return {"status": "ok", "closing": closing, "remaining": len(accts) - closing, "transaction": solana_tx.tx_base64(tx),
-            "reclaimed_sol": round(net, 9), "deposits_sol": lamports / 1e9,
-            "checks": [{"name": "simulation", "level": "ok", "title": "Simulated: it goes through",
-                        "detail": f"We ran this exact transaction as your wallet: closing {closing} empty account"
-                                  f"{'s' if closing != 1 else ''} returns {net:.6f} SOL to you after the network fee. "
-                                  "Only empty accounts are closed; nothing you hold is touched."}]}
+    closing = closes(tx)
+    remaining = len(accts) - len(skipped) - closing
+    if net is None:
+        return {"status": "blocked", "closing": closing, "remaining": remaining, "transaction": None, "checks": checks}
+    return {"status": "ok", "closing": closing, "remaining": remaining, "transaction": solana_tx.tx_base64(tx),
+            "reclaimed_sol": round(net, 9), "deposits_sol": lamports / 1e9, "checks": checks}
 
 
 # -- clean-up and permissions (#14, #15) ---------------------------------------------------------------------
@@ -815,6 +811,50 @@ def _who(delegate):
     return w
 
 
+def _failing(tx, sim, accts):
+    """The account whose instruction made a simulation fail, when one can be named."""
+    err = (sim or {}).get("err")
+    if not (isinstance(err, dict) and "InstructionError" in err):
+        return None
+    try:
+        m = tx.message
+        keys = [str(k) for k in m.account_keys]
+        used = {keys[j] for j in m.instructions[err["InstructionError"][0]].accounts}
+    except Exception:
+        return None
+    return next((a for a in accts if a["address"] in used), None) or next((a for a in accts if a["mint"] in used), None)
+
+
+def _simulated_skipping(owner, build, accts, ok_detail, tries=4):
+    """build(accts) -> (tx, ...). Simulate it as the owner; when one account's instruction fails (a coin with a
+    transfer hook, a paused or frozen mint, special rules), leave that account out and build again, so one bad coin
+    never jams the rest, and name it. Returns (built, net, checks, skipped); net None = it would fail."""
+    skipped = []
+    while True:
+        built = build(accts)
+        tx = built[0]
+        pre = solana_tx.rpc("getBalance", [owner])["value"]
+        sim = solana_tx.simulate(tx, watch=[owner])
+        if sim["ok"]:
+            post = (sim.get("accounts_after") or [{}])[0].get("lamports", pre)
+            net = (post - pre) / 1e9
+            checks = [{"name": "simulation", "level": "ok", "title": "Simulated: it goes through", "detail": ok_detail(net)}]
+            if skipped:
+                names = ", ".join(a.get("symbol") or f"{a['mint'][:4]}…" for a in skipped)
+                checks.append({"name": "skipped", "level": "warn", "title": f"Left out: {names}",
+                               "detail": "This token has rules of its own (frozen, paused, a transfer hook…), so its "
+                                         "account can't be handled right now. Everything else goes ahead."})
+            return built, net, checks, skipped
+        bad = _failing(tx, sim, accts) if len(skipped) < tries else None
+        rest = [a for a in accts if a is not bad] if bad else []
+        if not bad or not rest:
+            what = f" The coin that fails: {bad.get('symbol') or bad['mint'][:4] + '…'}." if bad else ""
+            return built, None, [{"name": "simulation", "level": "block", "title": "Simulated: it would fail",
+                                  "detail": (sim["error"] or "The network rejects it.") + what}], skipped + ([bad] if bad else [])
+        skipped.append(bad)
+        accts = rest
+
+
 def _simulated(owner, tx, ok_detail):
     pre = solana_tx.rpc("getBalance", [owner])["value"]
     sim = solana_tx.simulate(tx, watch=[owner])
@@ -832,9 +872,9 @@ def cleanup_prepare(req: OwnerRequest):
     try:
         clean, _ = cleanup_mod.plan_cleanup(solana_tx.token_accounts(owner), _fake_verdicts(owner), owner)
         clean, _ = _unsellable(clean)
-        tx, _, n = cleanup_mod.build_cleanup(owner, clean, cu_price=solana_tx.priority_price([owner]),
-                                              blockhash=_fresh_blockhash())
-        net, checks = _simulated(owner, tx, lambda net: (
+        price, bh = solana_tx.priority_price([owner]), _fresh_blockhash()
+        (tx, _, n), net, checks, skipped = _simulated_skipping(
+            owner, lambda a: cleanup_mod.build_cleanup(owner, a, cu_price=price, blockhash=bh), clean, lambda net: (
             f"We ran this exact transaction as your wallet: it burns {n} fake token{'s' if n != 1 else ''}, closes "
             f"their account{'s' if n != 1 else ''} and returns {net:.6f} SOL to you after the network fee. "
             "Only tokens Lookalike rates as fake are touched."))
@@ -842,6 +882,7 @@ def cleanup_prepare(req: OwnerRequest):
         raise HTTPException(400, str(e))
     except RuntimeError as e:
         raise HTTPException(502, _net(e))
+    clean = [a for a in clean if a not in skipped]
     return {"status": "ok" if net is not None else "blocked", "cleaning": n, "remaining": len(clean) - n,
             "symbols": [a["symbol"] for a in clean[:n]], "reclaimed_sol": round(net or 0, 9),
             "transaction": solana_tx.tx_base64(tx) if net is not None else None, "checks": checks}
@@ -855,9 +896,10 @@ def permissions_revoke(req: OwnerRequest):
         accts = solana_tx.token_accounts(owner)
         if req.accounts:
             accts = [a for a in accts if a["address"] in set(req.accounts)]
-        tx, n = cleanup_mod.build_revoke(owner, accts, cu_price=solana_tx.priority_price([owner]),
-                                         blockhash=_fresh_blockhash())
-        net, checks = _simulated(owner, tx, lambda net: (
+        price, bh = solana_tx.priority_price([owner]), _fresh_blockhash()
+        (tx, n), net, checks, _ = _simulated_skipping(
+            owner, lambda a: cleanup_mod.build_revoke(owner, a, cu_price=price, blockhash=bh),
+            [a for a in accts if a.get("delegate")], lambda net: (
             f"We ran this exact transaction as your wallet: it removes {n} permission{'s' if n != 1 else ''} to move "
             f"your tokens. Nothing is moved; the network fee is {abs(net):.6f} SOL."))
     except solana_tx.SendError as e:
@@ -917,6 +959,7 @@ class SweepRequest(BaseModel):
     move: list[str] = []                   # coins to move to the logged-in wallet (nothing else moves)
     burn: list[str] = []                   # fake tokens to burn (only ones Lookalike rates as fake)
     exact: bool = False                    # the wallet signed earlier steps unchanged: the other wallet can end at zero
+    skip: list[str] = []                   # coins an earlier step left out (they can't be handled): not tried again
 
 
 @app.post("/api/sweep/prepare")
@@ -930,22 +973,22 @@ def sweep_prepare(req: SweepRequest):
         price, bh = solana_tx.priority_price([source]), _fresh_blockhash()
         if req.step == "accounts":
             # straight from the chain at "confirmed": the step before this one has just landed
-            accts = solana_tx._token_accounts(source, commitment="confirmed")
+            accts = [a for a in solana_tx._token_accounts(source, commitment="confirmed") if a["mint"] not in set(req.skip)]
             held = {h["mint"]: h for h in portfolio(source).get("holdings", [])}
             # burnable when chosen: unlisted with no value, and the sub-cent crumbs a swap left of a coin
             no_value = sweep_mod.burnable_unlisted(held) | sweep_mod.crumbs(accts, held)
-            tx, done, left = sweep_mod.build_accounts_step(source, to, accts,
-                                                           _fake_mints(source), set(req.move), set(req.burn),
-                                                           price, bh, no_value=no_value)
-            if tx is None:
+            fake = _fake_mints(source)
+            build = lambda a: sweep_mod.build_accounts_step(source, to, a, fake, set(req.move), set(req.burn),
+                                                            price, bh, no_value=no_value)
+            if build(accts)[0] is None:
                 return {"status": "done", "transaction": None, "done": [], "left": 0}
-            n = {op: sum(d["op"] == op for d in done) for op in ("move", "burn", "close")}
-            what = ", ".join(f"{v} {k}" for k, v in (("moved to your wallet", n["move"]), ("burned", n["burn"]),
-                                                     ("emptied account closed", n["close"])) if v)
-            net, checks = _simulated(source, tx, lambda net: (
-                f"We ran this exact transaction as the other wallet: {what}. Coins go only to {to[:4]}…{to[-4:]}; "
-                f"the deposits come back to the other wallet ({net:+.6f} SOL there), and move with the last step."))
+            # one coin that can't be handled (transfer hook, paused mint…) is left out and named, never a jam
+            (tx, done, left), net, checks, skipped = _simulated_skipping(
+                source, build, accts, lambda net: (
+                    f"We ran this exact transaction as the other wallet. Coins go only to {to[:4]}…{to[-4:]}; the "
+                    f"deposits come back to the other wallet ({net:+.6f} SOL there), and move with the last step."))
             return {"status": "ok" if net is not None else "blocked", "done": done, "left": left,
+                    "skipped": [a.get("symbol") or a["mint"] for a in skipped], "skipped_mints": [a["mint"] for a in skipped],
                     "transaction": solana_tx.tx_base64(tx) if net is not None else None, "checks": checks}
         lamports = solana_tx.rpc("getBalance", [source, {"commitment": "confirmed"}])["value"]
         tx, amount, fee = sweep_mod.build_sol_step(source, to, lamports, price, bh, exact=req.exact)

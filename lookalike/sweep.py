@@ -31,6 +31,7 @@ CU_SOL = 2_000                 # a plain SOL transfer with the two budget instru
 BASE_FEE = 5_000               # lamports per signature
 NO_VALUE_USD = 0.01            # crumbs: what's left of a swapped coin below this is burned so the account closes
 UNLISTED_BURN_MAX_USD = 1.0    # an unlisted token worth less than this may be burned, if you choose it
+WSOL_MINT = "So11111111111111111111111111111111111111112"
 RENT_MIN = 890_880             # an account holding SOL must keep at least this, or exactly zero
 KEEP_LAMPORTS = 1_000_000      # left when the wallet may change the fee: rent minimum + ~0.0001 SOL of room
                                # (Phantom adds ~300-500 lamports and its Lighthouse checks as it signs)
@@ -146,6 +147,8 @@ def build_accounts_step(source, dest, accounts, fake, move=(), burn=(), cu_price
         elif a["mint"] in move and a["mint"] not in fake and str(ata(
                 Pubkey.from_string(source), Pubkey.from_string(a["mint"]), Pubkey.from_string(a["program"]))) == a["address"]:
             work.append((a, "move"))
+    # wrapped SOL can't be burned, and moving it is pointless: closing its account returns the SOL itself
+    work = [(a, "close" if a["mint"] == WSOL_MINT and op in ("burn", "move") else op) for a, op in work]
     if not work:
         return None, [], 0
     # closes and burns first: their deposits come back before a move has to pay for the main wallet's account
