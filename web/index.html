@@ -1815,14 +1815,14 @@ document.addEventListener("click",e=>{
 });
 
 /* ---------- sweep an old wallet into this one (#55): only the old wallet signs, everything lands here ---------- */
-const SW={dest:null, w:null, acct:null, source:null, plan:null, choice:{}, busy:false};
+const SW={dest:null, w:null, acct:null, source:null, plan:null, choice:{}, busy:false, ran:false};
 const SW_LABEL={swap:"Swap to SOL", move:"Move as it is", burn:"Burn (fake)", leave:"Leave it"};
 function renderSweep(){
   const box=$("sweep-box");
   if(!S.own){ box.hidden=true; return; }
   box.hidden=false;
-  if(SW.dest!==S.wallet) Object.assign(SW,{dest:S.wallet, w:null, acct:null, source:null, plan:null, choice:{}, busy:false});
-  if(SW.busy) return;
+  if(SW.dest!==S.wallet) Object.assign(SW,{dest:S.wallet, w:null, acct:null, source:null, plan:null, choice:{}, busy:false, ran:false});
+  if(SW.busy || SW.ran) return;     // a run's steps (and any error) stay on screen until you start again
   if(SW.plan) return drawSweepPlan();
   box.innerHTML=`<h3 class="ch-title">Bring an old wallet's leftovers here</h3>
     <p>Coins, deposits and SOL left in another wallet of yours can move into this one, <b>${short(SW.dest)}</b>. Only the old wallet signs, and nothing can go anywhere else.</p>
@@ -1839,7 +1839,7 @@ async function sweepConnect(w){
     a=(r?.accounts||w.accounts||[]).find(x=>x.address!==SW.dest);
   }catch(e){ $("sw-err").textContent=`${w.name} didn't connect.`; return; }
   if(!a){ $("sw-err").textContent=`${w.name} gave this same wallet. Switch to the old account in ${w.name}, then tap again.`; return; }
-  SW.w=w; SW.acct=a; SW.source=a.address;
+  SW.w=w; SW.acct=a; SW.source=a.address; SW.ran=false;
   $("sweep-box").innerHTML=`<p class="sub"><span class="spin" aria-hidden="true"></span> Reading ${short(a.address)}: its coins, deposits and SOL…</p>`;
   try{
     SW.plan=await api(`/api/sweep/${a.address}?to=${SW.dest}`);
@@ -1890,7 +1890,7 @@ async function sweepSign(b64, el, title){
 }
 async function runSweep(){
   const p=SW.plan, c=SW.choice, box=$("sweep-box");
-  SW.busy=true; $("sw-go").disabled=true; $("sw-cancel").hidden=true; box.querySelectorAll("select").forEach(s=>s.disabled=true);
+  SW.busy=true; SW.ran=true; $("sw-go").disabled=true; $("sw-cancel").hidden=true; box.querySelectorAll("select").forEach(s=>s.disabled=true);
   const log=$("sw-steps"), line=t=>{ const d=document.createElement("div"); d.className="sw-step"; d.innerHTML=t; log.appendChild(d); return d; };
   const move=new Set(p.items.filter(i=>c[i.mint]==="move").map(i=>i.mint)), burn=p.items.filter(i=>c[i.mint]==="burn").map(i=>i.mint);
   let finished=false;
@@ -1924,14 +1924,14 @@ async function runSweep(){
   }finally{
     SW.busy=false; refreshPortfolio();
     const again=document.createElement("button"); again.className="mini"; again.type="button"; again.textContent=finished?"Sweep another wallet":"Read it again";
-    again.addEventListener("click",()=>{ if(finished){ SW.plan=null; renderSweep(); } else sweepConnect(SW.w); });
+    again.addEventListener("click",()=>{ SW.ran=false; if(finished){ SW.plan=null; renderSweep(); } else sweepConnect(SW.w); });
     log.appendChild(again);
   }
 }
 document.addEventListener("click",e=>{
   const w=e.target.closest("[data-sw-w]"); if(w) return sweepConnect(WALLETS[+w.dataset.swW]);
   if(e.target.closest("#sw-go")) return runSweep();
-  if(e.target.closest("#sw-cancel")){ SW.plan=null; renderSweep(); }
+  if(e.target.closest("#sw-cancel")){ SW.plan=null; SW.ran=false; renderSweep(); }
 });
 document.addEventListener("change",e=>{ const s=e.target.closest("[data-sw-mint]"); if(s && !SW.busy){ SW.choice[s.dataset.swMint]=s.value; drawSweepPlan(); } });
 

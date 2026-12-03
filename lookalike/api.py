@@ -1,4 +1,5 @@
 """HTTP API and the web page. CoinGecko is called only from here, server-side."""
+import logging
 import os
 import pathlib
 import re
@@ -42,6 +43,9 @@ from .limits import RateLimiter, client_ip
 WEB = pathlib.Path(__file__).resolve().parent.parent / "web"
 B58 = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 SCAN_TTL = 300  # seconds a wallet's history is reused before reading CoinGecko again
+
+_log = logging.getLogger("lookalike")
+logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
 
 app = FastAPI(title="Lookalike")
 _cg = None
@@ -481,6 +485,7 @@ def tx_fresh(body: TxBody):
         # transaction that would fail (#36).
         sim = solana_tx.simulate_b64(fresh)
         if not sim["ok"]:
+            _log.warning("tx blocked at signing: %s | %s", sim["error"], " / ".join(sim.get("logs_tail") or [])[:400])
             return {"transaction": None,
                     "blocked": f"Checked again just now, and it would fail: {sim['error'] or 'the network rejects it'} "
                                "Nothing was signed. Run the check again."}
@@ -579,6 +584,8 @@ def tx_send(body: TxBody):
         raise HTTPException(400, str(e))
     except RuntimeError as e:
         msg = str(e)
+        # Why the network refused a signed transaction: the reason only, never the transaction or an address.
+        _log.warning("tx refused: %s", msg[:400])
         raise HTTPException(400, f"The network refused it: {solana_tx.explain(msg, [msg])}")
     threading.Thread(target=solana_tx.rebroadcast, args=(body.transaction, sig), daemon=True).start()
     return {"signature": sig}
