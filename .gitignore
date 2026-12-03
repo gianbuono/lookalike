@@ -19,3 +19,6 @@ node_modules/
 
 # Deployment setup and notes: server-specific, never in the public repo
 deploy/
+
+# Extension test output
+tools/e2e/out/

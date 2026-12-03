@@ -39,6 +39,8 @@ That pair cost someone **30,749.80 USDT** on 17 Nov 2025, 78 seconds after a $10
 | **Swap, checked** | Impersonator tokens, creator powers (mint, freeze), whether you could sell back, the rate against CoinGecko's price, and a simulation | To sign |
 | **Reclaim SOL** | Closes empty token accounts and returns their deposit in one tap | To sign |
 | **Clean up** | Burns fake tokens for their deposit back; lists and revokes who is allowed to move your tokens | To sign |
+| **[Check before you sign](https://lookalike.webuo.it/sign)** | Any transaction, Blink or Solana Pay link run as your wallet: what leaves and arrives in dollars, permissions it hands over (even inside unknown programs), the contract behind each program, tokens that are fakes or can't be sold, recipients through the Twin Score | No |
+| **[Browser extension](https://lookalike.webuo.it/extension)** | The same checks on every site, before your wallet's own prompt, plus every address you copy or paste, against all your wallets | No |
 | **[Live attacks](https://lookalike.webuo.it/attacks)** | A tracker follows the bots across Solana: every attempt, and whether anyone paid | No |
 | **[Case history](https://lookalike.webuo.it/cases)** | Two real Solana losses, verified transaction by transaction, with where Lookalike would have stopped them | No |
 
@@ -159,10 +161,12 @@ lives in a SQLite file (`data/lookalike.db`, or `LOOKALIKE_DB`).
 | `lookalike/tokens.py`, `portfolio.py` | Fake and impersonator tokens, the valued portfolio |
 | `lookalike/send.py`, `swap.py`, `jupiter.py`, `solana_tx.py` | Checked sends and swaps, transactions, simulation |
 | `lookalike/cleanup.py` | Burn fake tokens, close accounts, revoke delegates |
+| `lookalike/signcheck.py`, `contract.py` | Check before you sign: links resolved, simulation diff, instructions, the contract check |
+| `lookalike/guard.py`, `extension/` | The browser extension and the address check it asks for |
 | `lookalike/attacks.py` | The live attack tracker and its graph |
 | `lookalike/db.py`, `coingecko.py`, `limits.py` | Database and caches, CoinGecko client, rate limits and budget |
 | `lookalike/api.py`, `web/` | The HTTP API and the single-page app |
-| `tests/` | 87 tests, including the real wallet and both verified cases |
+| `tests/`, `tools/e2e/` | 147 tests, including the real wallet and both verified cases; the extension tested end to end in Chromium |
 
 ## Safety
 
@@ -170,6 +174,19 @@ Read-only by default: a scan needs only a public address. Lookalike never asks f
 never signs. It builds a transaction, shows what the simulation says, and your wallet asks you to sign. Clean-up only
 ever touches tokens Lookalike rates as fake. Per-visitor rate limits and a daily CoinGecko budget protect the shared
 key.
+
+## The browser extension
+
+Install from [lookalike.webuo.it/extension](https://lookalike.webuo.it/extension) (download, then *Load unpacked* in
+`chrome://extensions`). A page-level script wraps every Solana wallet a site can see (Wallet Standard wallets as they
+register, and the older `window.solana` providers) and asks Lookalike before the wallet's own prompt; a content script
+checks copied and pasted addresses; a background worker is the only part that talks to the API. The overlay lives in a
+closed shadow root created with methods captured before the site's scripts run, and only real clicks and key presses
+count, so a page can't press "Continue" for you.
+
+Limits, said plainly: a guard that lives in the page can in principle be bypassed by a site written specifically to
+defeat it (the only complete fix is inside the wallet); it protects against being tricked, not against a site that
+targets Lookalike itself. Wallets that freeze their provider objects are still covered through Wallet Standard.
 
 ## Roadmap
 

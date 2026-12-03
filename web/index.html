@@ -561,6 +561,13 @@ details.alert>summary:hover{background:var(--raised)}
 .sg-acts input{flex:1 1 9rem;min-width:0;padding:.45rem .6rem;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 @media (max-width:430px){.bar-in{gap:.35rem}.bar-in .navlink{padding:.4rem}#connect{padding-inline:.6rem;font-size:.78rem}.logo .wordmark{font-size:.9em}}
 .ctr{margin:.4rem 0;padding-left:1.1rem;font-size:.86rem} .ctr li{margin:.2rem 0}
+.ext{padding:1.1rem 1.2rem}
+.ext h3{margin:1.1rem 0 .4rem;font-size:1rem}
+.ext-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
+.ext-grid h3{margin-top:0}
+.ext-grid p{margin:0;color:var(--muted);font-size:.9rem}
+.ext-steps{margin:.3rem 0;padding-left:1.2rem;line-height:1.9}
+.ext code{font-size:.85rem;padding:.05rem .3rem;border-radius:5px;border:1px solid var(--line)}
 .sg-prog{padding:.55rem 1rem .8rem;font-size:.78rem;color:var(--muted);border-top:1px solid var(--line)}
 </style>
 </head>
@@ -640,9 +647,38 @@ details.alert>summary:hover{background:var(--raised)}
       <div class="field"><input id="sg-wallet" autocomplete="off" spellcheck="false" placeholder="The wallet that would sign: it's public, sharing it can't move money">
         <button class="btn" id="sg-btn" type="submit">Check it</button></div>
       <div class="err" id="sg-err" role="alert"></div>
+      <p class="sg-note"><b>Want this on every site, automatically?</b> <a href="/extension">Get the extension</a>: it checks what your wallet is asked to sign before the wallet opens.</p>
       <p class="sg-note">Checked: every balance change in your wallet, permissions and ownership changes (even inside other programs), programs we can't verify, transactions that can be held and sent later, and every wallet that receives your money, through the Twin Score.</p>
     </form>
     <div id="sg-result" aria-live="polite"></div>
+  </section>
+
+  <section id="ext-view" hidden aria-labelledby="ext-title">
+    <div class="atk-head">
+      <h1 id="ext-title">The Lookalike extension</h1>
+      <p class="sub">Protection you don't have to remember. Once it's installed, Lookalike works in the background on every site and only speaks up at risk.</p>
+    </div>
+    <div class="panel ext">
+      <div class="ext-grid">
+        <div><h3>Before your wallet signs</h3><p>On any site, when Phantom, Solflare, Backpack or another Solana wallet is asked to sign, Lookalike runs the transaction as your wallet first: what leaves and arrives (in dollars, CoinGecko prices), permissions it would hand over, programs nobody can verify, tokens that are fakes or can't be sold. Quiet when there's no known threat; at risk you choose: cancel, or continue to your wallet.</p></div>
+        <div><h3>Every address you copy or paste</h3><p>On exchanges, explorers and web wallets: a badge on the field, green for your own contacts, red for a twin of one of them, with which wallet it concerns. A warning as soon as you copy a twin, before it's pasted anywhere. Known twins from our live attack tracker are caught even before you add a wallet.</p></div>
+        <div><h3>All your wallets</h3><p>Up to five wallets per browser. Signing checks use the signing account's own history; copy and paste checks compare with all of them. Public addresses only: the extension never asks for keys.</p></div>
+      </div>
+      <h3>Install it (Chrome, Brave, Edge, Arc)</h3>
+      <ol class="ext-steps">
+        <li><a class="btn sm" href="/lookalike-extension.zip" download>Download the extension</a> and unzip it.</li>
+        <li>Open <code>chrome://extensions</code> and switch on <b>Developer mode</b> (top right).</li>
+        <li>Click <b>Load unpacked</b> and choose the <code>lookalike-extension</code> folder.</li>
+        <li>Come back to this page and protect your wallets below.</li>
+      </ol>
+      <p class="sub">It's in review for the Chrome Web Store; until then it installs like this. The code is in our repository.</p>
+      <h3>Protect this browser</h3>
+      <p id="ext-state" class="sub">Extension not detected yet. Install it, then reload this page.</p>
+      <div class="field"><input id="ext-wallet" autocomplete="off" spellcheck="false" placeholder="Your Solana wallet address (public, never keys)">
+        <button class="btn" id="ext-protect" type="button" disabled>Protect this wallet</button></div>
+      <div class="err" id="ext-err" role="alert"></div>
+      <p class="sub">The extension tells Lookalike only an address you copy or paste, or a transaction a site asks your wallet to sign, and only at that moment. Never your browsing. <a href="/privacy">Privacy</a></p>
+    </div>
   </section>
 
   <section id="privacy-view" hidden aria-labelledby="privacy-title">
@@ -653,6 +689,8 @@ details.alert>summary:hover{background:var(--raised)}
       <p>The address you paste goes to our server, which reads its <b>public</b> on-chain history from CoinGecko's API and the Solana network. The results are cached for about 5 minutes so a reload is fast, then discarded. Token and price data, which isn't about you, is cached for up to a day.</p>
       <h3>When you connect a wallet</h3>
       <p>Your wallet shares only your public address. Lookalike never sees your keys. Every action (send, swap, reclaim, clean-up) is built and simulated first, then approved by you in your wallet. A signed transaction passes through our server on its way to the Solana network, where it becomes public anyway.</p>
+      <h3>The browser extension</h3>
+      <p>The extension can read every site because a wallet can be asked to sign, or an address pasted, on any of them. It sends Lookalike only two things, and only when they happen: an address you copy or paste (with the public addresses of the wallets you asked it to protect, and their saved contacts, to compare with), and a transaction a site asks your wallet to sign (to simulate it as your wallet). Never your browsing, never keys. Its settings and the wallets it protects stay in the extension's own storage on your device.</p>
       <h3>Saved contacts and settings</h3>
       <p>Saved contacts and your light or dark choice stay in your browser's storage. Contacts are sent to our server only to check a send, and aren't kept. There are no cookies.</p>
       <h3>Live attacks and case history</h3>
@@ -790,7 +828,7 @@ details.alert>summary:hover{background:var(--raised)}
 
 <footer>
   <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Coingecko API</a>. CoinGecko's GT score is theirs; detection rules and verdicts are Lookalike's.</span>
-  <span><a href="/sign">Check before you sign</a> · <a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
+  <span><a href="/extension">Extension</a> · <a href="/sign">Check before you sign</a> · <a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
 </footer>
 
 <script>
@@ -1804,7 +1842,33 @@ $("sg-result").addEventListener("click",e=>{
   runSign(href);
 });
 
+/* ---------- the extension page (#19) ---------- */
+function showExt(){
+  document.title="Extension · Lookalike";
+  for(const id of ["scan-form","landing","stops","results"]) $(id).hidden=true;
+  $("ext-view").hidden=false;
+  if(S.wallet) $("ext-wallet").value=S.wallet;
+  const v=document.documentElement.dataset.lookalikeExtension;
+  if(v){ $("ext-state").textContent=`Extension installed (v${v}). Add the wallets it should protect: their saved contacts come too.`; $("ext-protect").disabled=false; }
+}
+// The content script marks the page when the extension is installed (it can arrive just after load).
+setTimeout(()=>{ if(!$("ext-view").hidden) showExt(); }, 600);
+$("ext-protect").addEventListener("click",()=>{
+  const w=$("ext-wallet").value.trim(); $("ext-err").textContent="";
+  if(!B58.test(w)){ $("ext-err").textContent="That doesn't look like a Solana address."; return; }
+  let contacts=[]; try{ contacts=JSON.parse(localStorage.getItem(CKEY(w))||"[]"); }catch(e){}
+  window.postMessage({ch:"lookalike-site", type:"protect", wallets:[w], contacts:{[w]:contacts}}, location.origin);
+});
+window.addEventListener("message",e=>{
+  const d=e.data; if(e.source!==window||!d||d.ch!=="lookalike-site"||d.type!=="protected") return;
+  const r=d.result||{};
+  if(r.error){ $("ext-err").textContent=r.error; return; }
+  $("ext-state").textContent=`Protected: ${r.wallets.length} wallet${r.wallets.length===1?"":"s"} on this browser. You can name or remove them from the extension's icon.`;
+  $("ext-wallet").value=""; track("ext_protect");
+});
+
 if(location.pathname==="/sign") showSign();
+else if(location.pathname==="/extension") showExt();
 else if(location.pathname==="/attacks") showAttacks();
 else if(location.pathname==="/cases") showCases();
 else if(location.pathname==="/privacy"){

@@ -1,0 +1,51 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Fake dApp for the Lookalike extension test</title></head>
+<body style="font:14px system-ui;padding:24px">
+<h1>Fake dApp</h1>
+<p>A Wallet Standard wallet and an older injected provider, both fake: they "sign" by echoing the transaction.</p>
+<label>Withdraw to <input id="to" style="width:420px"></label>
+<script>
+const W = "8N2ssXZGJbvVLszanERuCJpLZd2nuADgpZwLkDDxwNnS";
+const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+window.stdSigned = 0; window.legacySigned = 0;
+
+// --- the wallet side (as a wallet extension would inject it) ---
+const wallet = {
+  version: "1.0.0", name: "FakeWallet", icon: "data:,", chains: ["solana:mainnet"],
+  accounts: [{address: W, publicKey: new Uint8Array(32), chains: ["solana:mainnet"], features: []}],
+  get features() { return {
+    "standard:connect": {version: "1.0.0", connect: async () => ({accounts: this.accounts})},
+    "solana:signTransaction": {version: "1.0.0", supportedTransactionVersions: ["legacy", 0],
+      signTransaction: async (...inputs) => { window.stdSigned++; return inputs.map(i => ({signedTransaction: i.transaction})); }}
+  }; }
+};
+class RegisterWalletEvent extends Event {
+  #d; constructor(cb) { super("wallet-standard:register-wallet"); this.#d = cb; }
+  get detail() { return this.#d; } get type() { return "wallet-standard:register-wallet"; }
+}
+class AppReadyEvent extends Event {
+  #d; constructor(api) { super("wallet-standard:app-ready"); this.#d = api; }
+  get detail() { return this.#d; } get type() { return "wallet-standard:app-ready"; }
+}
+window.addEventListener("wallet-standard:app-ready", ({detail: api}) => api.register(wallet));
+window.dispatchEvent(new RegisterWalletEvent(({register}) => register(wallet)));   // nobody listening yet
+
+window.solana = {isPhantom: true, publicKey: {toString: () => W},
+  signTransaction: async tx => { window.legacySigned++; return tx; }};
+
+// --- the app side (as @wallet-standard/app does it): the wallet answers app-ready ---
+const registered = [];
+window.dispatchEvent(new AppReadyEvent({register: (...ws) => registered.push(...ws)}));
+
+window.signStd = b64 => registered[0].features["solana:signTransaction"]
+  .signTransaction({account: registered[0].accounts[0], transaction: bytes(b64), chain: "solana:mainnet"})
+  .then(() => "signed", e => "rejected: " + e.message);
+window.signLegacy = b64 => window.solana.signTransaction({serialize: () => bytes(b64)})
+  .then(() => "signed", e => "rejected: " + e.message);
+window.pasteInto = text => {
+  const el = document.getElementById("to"), dt = new DataTransfer();
+  dt.setData("text", text); el.focus(); el.value = text;
+  el.dispatchEvent(new ClipboardEvent("paste", {clipboardData: dt, bubbles: true}));
+};
+</script>
+</body></html>

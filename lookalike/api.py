@@ -19,6 +19,7 @@ from . import replay as replay_mod
 from . import inspect_tx
 from . import cleanup as cleanup_mod
 from . import contract as contract_mod
+from . import guard as guard_mod
 from . import db as dbmod
 from . import jupiter
 from . import portfolio as portfolio_mod
@@ -176,6 +177,36 @@ def contract(address: str):
         return _contract(_valid(address.strip()))
     except RuntimeError as e:
         raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+
+
+class GuardRequest(BaseModel):
+    address: str
+    wallets: list[str] = []
+    contacts: dict[str, list[str]] = {}
+    names: dict[str, str] = {}
+
+
+def _known_twin(address):
+    """A twin in the attack graph (the tracker's own table), or None. No CoinGecko call."""
+    try:
+        r = dbmod.get().one("SELECT imitates, (SELECT COUNT(*) FROM twin_targets WHERE twin=?) AS targets "
+                            "FROM twins WHERE address=?", (address, address))
+    except Exception:
+        return None
+    return dict(r) if r else None
+
+
+@app.post("/api/guard")
+def guard_address(req: GuardRequest):
+    """The browser extension's check of a copied or pasted address, against every wallet it protects (#19)."""
+    address = _valid(req.address.strip())
+    wallets = [w for w in req.wallets if B58.match(w)][:guard_mod.MAX_WALLETS]
+    contacts = {w: [c for c in v if B58.match(c)][:200] for w, v in req.contacts.items() if w in wallets}
+    names = {w: str(n)[:24] for w, n in req.names.items() if w in wallets}
+    return guard_mod.guard(address, wallets, contacts, names=names,
+                           history=lambda w: _history(w, 5)[0],
+                           check=lambda tr, a, saved: check_address(tr, a, saved_contacts=saved, graph=_graph()),
+                           known_twin=_known_twin, contract=_contract)
 
 
 @app.get("/api/check")
@@ -685,7 +716,7 @@ def balance(wallet: str, mint: str = "SOL"):
 
 
 # -- anonymous counters (#31) -------------------------------------------------------------------------------
-EVENTS = {"connect", "first_result", "signed_send", "signed_swap", "signed_reclaim", "signed_cleanup", "signed_revoke", "sign_checked"}
+EVENTS = {"connect", "first_result", "signed_send", "signed_swap", "signed_reclaim", "signed_cleanup", "signed_revoke", "sign_checked", "ext_protect"}
 
 
 class Event(BaseModel):
@@ -786,6 +817,33 @@ def case_replay(case_id: str):
     if not case:
         raise HTTPException(404, "No such case.")
     return replay_mod.replay(case)
+
+
+EXT_DIR = WEB.parent / "extension"
+_ext_zip = None
+
+
+@app.get("/extension")
+def extension_page():
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/lookalike-extension.zip")
+def extension_zip():
+    """The browser extension as a zip, built from the repo's extension/ folder (load unpacked in Chrome)."""
+    global _ext_zip
+    if _ext_zip is None:
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in sorted(EXT_DIR.rglob("*")):
+                if f.is_file():
+                    z.write(f, f"lookalike-extension/{f.relative_to(EXT_DIR)}")
+        _ext_zip = buf.getvalue()
+    from fastapi import Response
+    return Response(_ext_zip, media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="lookalike-extension.zip"'})
 
 
 @app.get("/sign")

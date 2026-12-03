@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  body{margin:0;width:340px;background:#0b0d14;color:#e9ecf5;font:13px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  header{display:flex;gap:8px;align-items:center;padding:12px 14px;border-bottom:1px solid #1e2333}
+  header img{width:22px;height:22px} header b{font-size:15px} header span{margin-left:auto;font-size:11px;color:#6f7891}
+  section{padding:10px 14px;border-bottom:1px solid #1e2333}
+  h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8f98b0;margin:0 0 6px}
+  .w{display:flex;gap:6px;align-items:center;padding:4px 0}
+  .w code{font:12px ui-monospace,Menlo,monospace;color:#c3cae0}
+  .w input{width:84px;padding:3px 6px;border-radius:6px;border:1px solid #2a3044;background:#10131c;color:#e9ecf5;font:12px system-ui}
+  .w button{margin-left:auto}
+  .add{display:flex;gap:6px;margin-top:6px}
+  .add input{flex:1;min-width:0;padding:6px 8px;border-radius:8px;border:1px solid #2a3044;background:#10131c;color:#e9ecf5;font:12px ui-monospace,monospace}
+  button{font:600 12px system-ui;border-radius:8px;padding:5px 9px;border:1px solid #2a3044;background:#1a1f2d;color:#e9ecf5;cursor:pointer}
+  button.primary{background:linear-gradient(90deg,#9945ff,#14f195);border:0;color:#0b0d14}
+  label.t{display:flex;gap:8px;align-items:center;padding:3px 0}
+  .muted{color:#8f98b0;font-size:12px;margin:4px 0 0}
+  .err{color:#ff8aa0;font-size:12px;min-height:1em;margin:4px 0 0}
+  .res{margin-top:6px;padding:6px 8px;border-radius:8px;border:1px solid #2a3044;font-size:12px}
+  .res.block{border-color:#ff4d6d;color:#ff8aa0}.res.warn{border-color:#ffb800;color:#ffc94d}.res.ok{border-color:rgba(20,241,149,.5);color:#4ef0b0}
+  a{color:#8f98b0}
+</style>
+</head>
+<body>
+<header><img src="icons/icon32.png" alt=""><b>Lookalike</b><span id="ver"></span></header>
+<section>
+  <h2>Wallets this browser protects</h2>
+  <div id="wallets"></div>
+  <div class="add"><input id="new" placeholder="Add a wallet address" spellcheck="false" autocomplete="off"><button id="add" class="primary">Add</button></div>
+  <p class="muted">Public addresses only: Lookalike never asks for keys. Or use “Protect this browser” on <a href="https://lookalike.webuo.it" target="_blank">lookalike.webuo.it</a> to bring your saved contacts too.</p>
+  <p class="err" id="err"></p>
+</section>
+<section>
+  <h2>Check</h2>
+  <label class="t"><input type="checkbox" id="signing"> What wallets are asked to sign, before they sign it</label>
+  <label class="t"><input type="checkbox" id="addresses"> Addresses you copy or paste</label>
+</section>
+<section>
+  <h2>Check an address</h2>
+  <div class="add"><input id="probe" placeholder="Paste any Solana address" spellcheck="false" autocomplete="off"><button id="go">Check</button></div>
+  <div id="res"></div>
+</section>
+<section><p class="muted">Lookalike only hears about an address when you copy or paste it, and a transaction when a site asks your wallet to sign it. <a href="https://lookalike.webuo.it/privacy" target="_blank">Privacy</a></p></section>
+<script src="shared.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
