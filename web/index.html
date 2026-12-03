@@ -657,6 +657,23 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 .py-ways h3{margin:0 0 .3rem;font-size:.95rem}
 .py-ways .qr{max-width:220px;background:#fff;border-radius:10px;padding:6px}
 @media (max-width:620px){.py-ways,.rq-row{grid-template-columns:1fr}}
+@media (max-width:560px){
+  .bar-in .cw-name{display:none}
+  .ack input{width:20px;height:20px;vertical-align:middle}
+  .actions .mini,#ack-btn,#swap-ack-btn{min-height:34px}
+  .theme-btn,#connect{flex:none}
+  .navlink{min-width:38px;min-height:38px;justify-content:center}
+  .theme-btn{width:38px;height:38px}
+  #connect{min-height:38px}
+  .verdict{white-space:normal;max-width:100%}
+  .actions .how .btn,.actions .how .pick{white-space:normal;max-width:100%;height:auto}
+  .actions .how{min-width:0}
+  #copy,.amt .maxbtn{min-height:30px;padding-left:.6rem;padding-right:.6rem}
+  .faq summary{padding:.45rem 0}
+  .seg button{min-height:36px}
+  .chip{min-height:36px}
+}
+@media (max-width:400px){ #nav-sign{display:none} }
 .sg-prog{padding:.55rem 1rem .8rem;font-size:.78rem;color:var(--muted);border-top:1px solid var(--line)}
 </style>
 </head>
@@ -673,7 +690,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
   <span class="pill">Beta</span>
   <button class="theme-btn" type="button" id="theme-btn" aria-label="Switch to light mode"></button>
   <div style="position:relative">
-    <button class="btn sm" type="button" id="connect">Connect wallet</button>
+    <button class="btn sm" type="button" id="connect">Connect<span class="cw-name"> wallet</span></button>
     <div id="wallet-pick" class="picker" role="menu" aria-label="Choose a wallet" hidden></div>
   </div>
 </div></header>
@@ -1762,7 +1779,7 @@ async function connectWith(w){
     const acct=(r?.accounts||w.accounts||[]).find(a=>(a.chains||[]).some(c=>c.startsWith("solana:")))||(r?.accounts||w.accounts)[0];
     if(!acct) throw new Error("no account");
     S.walletObj=w;
-    $("connect").textContent=`${w.name} · ${short(acct.address)}`; $("connect").classList.add("ghost"); track("connect");
+    $("connect").innerHTML=`<span class="cw-name">${esc(w.name)} · </span>${short(acct.address)}`; $("connect").classList.add("ghost"); track("connect");
     open(acct.address, true);
   }catch(e){ $("scan-err").textContent=`${w.name} didn't connect. If it's MetaMask, make sure a Solana account is enabled in it. You can also view any wallet read-only below.`; }
 }
@@ -1785,7 +1802,7 @@ async function getAppKit(){
   appKit.subscribeAccount(a=>{
     if(a?.isConnected && a.address && S.signerWaiting){ const w=S.signerWaiting; S.signerWaiting=null; w(a.address); return; }
     if(a?.isConnected && a.address && !(S.own && S.wallet===a.address)){
-      $("connect").textContent=`Connected · ${short(a.address)}`; $("connect").classList.add("ghost"); track("connect");
+      $("connect").innerHTML=`<span class="cw-name">Connected · </span>${short(a.address)}`; $("connect").classList.add("ghost"); track("connect");
       open(a.address, true);
     }
   });
@@ -1825,11 +1842,11 @@ async function connect(){
     return;
   }
   // 3. A computer with no extension: scan a QR with the phone wallet (WalletConnect).
-  const btn=$("connect"), label=btn.textContent;
+  const btn=$("connect"), label=btn.innerHTML;
   btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Opening…';
   let kit=null;
   try{ kit=await getAppKit(); }catch(e){ console.warn("WalletConnect unavailable", e); }
-  btn.disabled=false; btn.textContent=label;
+  btn.disabled=false; btn.innerHTML=label;
   if(kit){
     $("wallet-pick").innerHTML=CONNECT_WHY+`
       <button type="button" class="pick" id="pick-phone"><b>Phone wallet</b><span>Scan a QR code from your wallet app's scanner (not the phone camera). Works with Phantom, Solflare and Backpack.</span></button>
