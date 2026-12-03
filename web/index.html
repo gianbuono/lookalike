@@ -594,6 +594,18 @@ details.alert>summary:hover{background:var(--raised)}
 #port-list .v-REAL,.cl-list .v-REAL{color:var(--real);border-color:color-mix(in srgb,var(--real) 45%,var(--line-strong));animation:none}
 #port-list .v-IMPERSONATOR,#port-list .v-BAIT,.cl-list .v-IMPERSONATOR,.cl-list .v-BAIT{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))}
 #p-clean #reclaim{margin-bottom:.8rem}
+/* leftovers: small real coins worth swapping to SOL */
+#leftovers{background:var(--surface);border:1px solid color-mix(in srgb,var(--real) 30%,var(--line));border-radius:var(--r);margin-bottom:.8rem;overflow:hidden}
+#leftovers .rc{display:flex;align-items:center;gap:.9rem;flex-wrap:wrap;padding:.9rem 1rem .4rem}
+#leftovers .rc .ico{background:var(--real-soft);color:var(--real);flex:none}
+#leftovers .rc .txt{flex:1 1 240px;min-width:0}
+#leftovers .rc b{font-family:var(--display);font-size:.92rem}
+#leftovers .rc p{margin:.1rem 0 0;font-size:.84rem;color:var(--muted)}
+#leftovers .lo-list{padding:0 1rem .8rem}
+.lo-row{display:flex;align-items:center;gap:.7rem;padding:.45rem 0;border-top:1px solid var(--line)}
+.lo-row .lo-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.88rem}
+.lo-row .lo-v{flex:none;font-weight:600;font-size:.88rem}
+#leftovers .lo-more{margin:.3rem 0 0;font-size:.8rem;color:var(--muted)}
 @media (max-width:560px){.tabs .tab{padding-left:.5rem;padding-right:.5rem;font-size:.82rem}.tabs .tab .count{margin-left:.25rem}.seg button{padding:.35rem .55rem;font-size:.8rem}}
 
 /* case replay (#30) */
@@ -1233,6 +1245,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     <div id="p-prove" role="tabpanel" aria-labelledby="t-contacts" hidden></div>
     <div id="p-clean" role="tabpanel" aria-labelledby="t-clean" hidden>
       <div id="reclaim" hidden></div>
+      <div id="leftovers" hidden></div>
       <div class="panel" id="clean-box" aria-live="polite"></div>
       <div class="panel prot">
         <h3 class="ch-title">Protect this wallet on every site</h3>
@@ -1395,7 +1408,7 @@ function alerts(){
 }
 
 /* ---------- render ---------- */
-function renderAll(){ renderSummary(); renderPortfolio(); renderAlerts(); renderActivity(); renderSend(); renderSwap();
+function renderAll(){ renderSummary(); renderPortfolio(); renderLeftovers(); renderAlerts(); renderActivity(); renderSend(); renderSwap();
   if(!$("p-contacts").hidden) renderContacts(); }
 
 // One card on top: what's wrong, what you can get back, and the single most useful next step.
@@ -1406,12 +1419,13 @@ function renderSummary(){
   const nTok=S.tokens?fakeTokenCount():null, al=S.tokens?alerts().length:null;
   const backKnown=!!(S.reclaim&&S.clean), back=(S.reclaim?.lamports||0)/1e9+(S.clean?.deposits_sol||0);
   const bad=d.victim||d.fakes||nTok;
-  const pv=S.port?S.port.total_value_usd:null;
+  const pv=S.port?S.port.total_value_usd:null, lo=S.port?.leftovers;
   const stat=(v,l,c)=>`<div class="sm-stat ${c}"><b>${v}</b><span>${l}</span></div>`;
   let act;
   if(d.victim) act=`<button class="btn" type="button" data-go="t-alert">See what was paid</button>`;
   else if(d.fakes) act=`<button class="btn" type="button" data-go="t-alert">See the ${d.fakes} twin${d.fakes>1?"s":""}</button>`;
-  else if(backKnown && back>0.0005) act=`<button class="btn" type="button" data-go="t-clean">Get ${back.toFixed(4)} SOL back</button>`;
+  else if((backKnown && back>0.0005) || lo?.count) act=`<button class="btn" type="button" data-go="t-clean">${
+    backKnown && back>0.0005 && lo?.count ? `Get ${back.toFixed(4)} SOL and ${usd(lo.value_usd)} back` : lo?.count && !(backKnown && back>0.0005) ? `Collect ${usd(lo.value_usd)} of leftovers` : `Get ${back.toFixed(4)} SOL back`}</button>`;
   else if(nTok) act=`<button class="btn" type="button" data-go="t-clean">Clean up ${nTok} fake token${nTok>1?"s":""}</button>`;
   else act=`<button class="btn ghost" type="button" data-go="t-trade">Send safely</button>`;
   const ask=(d.findings||[]).filter(f=>f.verdict==="ask").length;
@@ -1422,7 +1436,7 @@ function renderSummary(){
     : `We checked the last ${d.transfers_read} transfers. A clean result isn't a guarantee: confirm any new address with the person directly.`;
   $("summary").className=`summary ${bad?"bad":"good"}`;
   $("summary").innerHTML=`<div class="sm-head"><b>${head}</b>${tip?`<span>${tip}</span>`:""}</div>
-    <div class="sm-stats">${stat(d.fakes,"twin address"+(d.fakes===1?"":"es"),d.fakes?"bad":"")}${ask?stat(ask,"to check","warn"):""}${stat(nTok??"…","fake token"+(nTok===1?"":"s"),nTok?"bad":"")}${stat(backKnown?back.toFixed(4):"…","SOL to get back",backKnown&&back>0.0005?"good":"")}${stat(S.port?usdShort(pv):"…","portfolio","")}</div>
+    <div class="sm-stats">${stat(d.fakes,"twin address"+(d.fakes===1?"":"es"),d.fakes?"bad":"")}${ask?stat(ask,"to check","warn"):""}${stat(nTok??"…","fake token"+(nTok===1?"":"s"),nTok?"bad":"")}${stat(backKnown?back.toFixed(4):"…","SOL to get back",backKnown&&back>0.0005?"good":"")}${lo?.count?stat(usdShort(lo.value_usd),"left over","good"):""}${stat(S.port?usdShort(pv):"…","portfolio","")}</div>
     <div class="sm-act">${act}</div>${CG("Wallet history, holdings and prices:")}`;
   $("c-alert").textContent=al??"…"; $("c-alert").classList.toggle("hot",!!al);
 }
@@ -1770,6 +1784,28 @@ async function prepareAction(prefix, url, steps, headOk, extra={}){
     if(d.transaction) $(prefix+"-sign").addEventListener("click",()=>signB64(d.transaction,$(prefix+"-note"),$(prefix+"-sign"),()=>{ setTimeout(loadCleanup,2500); refreshPortfolio(); }));
   }catch(e){ stop(); out.innerHTML=`<p class="err">${esc(e.message)}</p>`; btn.disabled=false; }
 }
+
+/* ---------- leftovers: small real coins, swapped to SOL, then their deposits reclaimed ---------- */
+function renderLeftovers(){
+  const box=$("leftovers"), lo=S.port?.leftovers;
+  if(!lo || !lo.count){ box.hidden=true; box.innerHTML=""; return; }
+  const n=lo.count, show=lo.tokens.slice(0,8);
+  box.innerHTML=`<div class="rc"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5h3.75a1.75 1.75 0 0 1 0 3.5h-2.5a1.75 1.75 0 0 0 0 3.5H15"/></svg></div>
+    <div class="txt"><b>${usd(lo.value_usd)} left over in ${n} small coin${n>1?"s":""}</b>
+    <p>Real coins worth under $${lo.under_usd} each, sitting unused. Swap them to SOL. Each swapped coin leaves an empty account, and closing it returns its deposit too: about ${lo.deposit_sol.toFixed(4)} SOL more for all ${n}.</p></div></div>
+    <div class="lo-list">${show.map(t=>`<div class="lo-row"><span class="lo-t"><b>${esc(t.symbol)}</b> <span class="sub">${amt(t.balance)}</span></span><span class="lo-v">${usd(t.value_usd)}</span>
+      <button class="mini" type="button" data-lo-swap="${esc(t.mint)}">${S.own?"Swap to SOL":"Connect to swap"}</button></div>`).join("")}
+    ${n>show.length?`<p class="lo-more">and ${n-show.length} more, in Pay › Swap.</p>`:""}
+    ${CG("Coins and values:")}</div>`;
+  box.hidden=false;
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-lo-swap]"); if(!b) return;
+  if(!S.own){ window.scrollTo({top:0,behavior:"smooth"}); connect(); return; }
+  select("t-swap"); renderSwap();
+  $("swap-in").value=b.dataset.loSwap; $("swap-out").value="SOL"; $("swap-result").innerHTML=""; $("swap-err").textContent="";
+  fillMax("swap"); $("swap-form").scrollIntoView({block:"start",behavior:"smooth"});
+});
 
 /* ---------- reclaim SOL (#5) ---------- */
 async function loadReclaim(){

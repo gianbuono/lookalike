@@ -59,7 +59,23 @@ def build(balances, received_by_mint, info_by_mint, listed_by_symbol, onchain=No
         "flagged_value_usd": round(sum(h["value_usd"] or 0 for h in flagged), 2),
         "unvalued": sum(h["value_usd"] is None for h in holdings),
         "total_holdings": (balances or {}).get("total_holdings"),
+        "leftovers": leftovers(holdings),
     }
+
+
+LEFTOVER_USD = 20.0                 # a real coin worth less than this is a leftover
+ACCOUNT_DEPOSIT_SOL = 0.00203928    # the rent deposit of a token account, back when it's emptied and closed
+
+
+def leftovers(holdings, under=LEFTOVER_USD):
+    """Real coins worth a little, sitting unused: swapped to SOL, each one's account can then be closed and its
+    deposit comes back too. Only coins CoinGecko lists: fake and bait tokens are for clean-up, never a swap."""
+    small = [h for h in holdings if h["verdict"] == "REAL" and not h["native"] and h["value_usd"] is not None
+             and 0 < h["value_usd"] < under]
+    small.sort(key=lambda h: -h["value_usd"])
+    return {"count": len(small), "under_usd": under, "value_usd": round(sum(h["value_usd"] for h in small), 2),
+            "deposit_sol": round(len(small) * ACCOUNT_DEPOSIT_SOL, 6),
+            "tokens": [{k: h[k] for k in ("mint", "symbol", "name", "balance", "value_usd")} for h in small]}
 
 
 MAX_UNLISTED = 25   # unlisted holdings checked per portfolio, most valuable first

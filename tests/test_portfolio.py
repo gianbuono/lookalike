@@ -51,3 +51,23 @@ def test_tokens_coingecko_wont_value_stay_unvalued_on_chain():
 def test_totals_and_unvalued():
     p = build(BALANCES, {}, {}, {})
     assert p["total_value_usd"] == 180.6 and p["unvalued"] == 1 and p["total_holdings"] == 3
+
+
+def _bal(addr, sym, value, coin_id="listed"):
+    return {"address": addr, "symbol": sym, "name": sym, "token_type": "spl", "coingecko_coin_id": coin_id,
+            "balance": "1", "price_usd": str(value), "value_usd": str(value)}
+
+
+def test_leftovers_are_small_real_coins_only():
+    bal = {"balances": [BALANCES["balances"][0],                       # SOL: never a leftover
+                        _bal("Bonk111", "BONK", 3.2), _bal("Wif111", "WIF", 0.45),
+                        _bal("Jup111", "JUP", 250.0),                  # worth keeping
+                        _bal("Fake111", "USDC", 4.0, coin_id=None)]}   # unlisted: clean-up, never a swap
+    lo = build(bal, {}, {}, {})["leftovers"]
+    assert [t["symbol"] for t in lo["tokens"]] == ["BONK", "WIF"]
+    assert lo["count"] == 2 and lo["value_usd"] == 3.65 and lo["deposit_sol"] == round(2 * 0.00203928, 6)
+
+
+def test_no_leftovers_when_nothing_small():
+    lo = build(BALANCES, {}, {}, {})["leftovers"]
+    assert lo == {"count": 0, "under_usd": 20.0, "value_usd": 0, "deposit_sol": 0, "tokens": []}
