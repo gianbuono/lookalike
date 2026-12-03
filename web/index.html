@@ -2242,7 +2242,7 @@ function renderSendResult(d){
 
 async function drawQR(text, id="pay-qr"){
   try{
-    const {default:qrcode}=await import("https://esm.sh/qrcode-generator@2.0.4");
+    const {default:qrcode}=await import("/static/vendor/qrcode.js");
     const q=qrcode(0,"M"); q.addData(text); q.make();
     $(id).innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});
   }catch(e){ $(id).innerHTML=`<span class="note">QR unavailable</span>`; }
@@ -2299,7 +2299,7 @@ async function signB64(b64, note, btn, after){
       const [res]=await f["solana:signAndSendTransaction"].signAndSendTransaction({account:acct, transaction:bytes, chain:"solana:mainnet"});
       sig=b58(res.signature);
     }else if(appKit || S.legacy){
-      const {VersionedTransaction}=await import("https://esm.sh/@solana/web3.js@1.99.0");
+      const {VersionedTransaction}=await import("/static/vendor/web3.js");
       const provider=S.legacy || appKit.getProvider("solana");
       const tx=VersionedTransaction.deserialize(bytes);
       if(provider.signTransaction){ sig=await submit((await provider.signTransaction(tx)).serialize()); }
@@ -2413,13 +2413,13 @@ async function connectWith(w){
 }
 
 /* WalletConnect (Reown AppKit): connect a phone wallet by QR, no extension needed. Also lists extensions. */
-const APPKIT="https://esm.sh/@reown/appkit@2.0.0", ADAPTER="https://esm.sh/@reown/appkit-adapter-solana@2.0.0";
+const VENDOR_APPKIT="/static/vendor/appkit.js";     // bundled at exact versions, served from here (web/vendor/README.md)
 let appKit=null;
 async function getAppKit(){
   if(appKit) return appKit;
   const cfg=await getJSON("/api/config");
   if(!cfg.walletconnect_project_id) return null;
-  const [{createAppKit},{SolanaAdapter},{solana}]=await Promise.all([import(APPKIT), import(ADAPTER), import(`${APPKIT}/networks`)]);
+  const {createAppKit, SolanaAdapter, solana}=await import(VENDOR_APPKIT);
   appKit=createAppKit({
     adapters:[new SolanaAdapter()], networks:[solana], projectId:cfg.walletconnect_project_id,
     metadata:{name:"Lookalike", description:"Your Solana wallet, with protection on by default", url:location.origin, icons:[`${location.origin}/static/icon.svg`]},
