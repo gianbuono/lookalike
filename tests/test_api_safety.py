@@ -52,3 +52,37 @@ def test_clean_up_never_burns_a_fake_rated_token_that_still_sells(monkeypatch):
     burn, kept = api._unsellable(accts)
     assert [a["mint"] for a in burn] == ["Junk", "Empty"] and [a["mint"] for a in kept] == ["Sells"]
     assert "can still be sold" in kept[0]["reason"]
+
+
+def test_large_bodies_are_refused_and_pages_cannot_be_framed():
+    from fastapi.testclient import TestClient
+    from lookalike import api
+    c = TestClient(api.app)
+    assert c.post("/api/tx/send", content=b"x" * (api.MAX_BODY + 1),
+                  headers={"content-type": "application/json"}).status_code == 413
+    r = c.get("/api/config")
+    assert r.headers["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in r.headers["content-security-policy"]
+
+
+def test_a_transaction_with_too_many_lookup_tables_is_not_read():
+    import base64
+    import pytest
+    from solders.address_lookup_table_account import AddressLookupTableAccount
+    from solders.hash import Hash
+    from solders.instruction import AccountMeta, Instruction
+    from solders.keypair import Keypair
+    from solders.message import MessageV0
+    from solders.pubkey import Pubkey
+    from solders.signature import Signature
+    from solders.transaction import VersionedTransaction
+    from lookalike import signcheck
+    payer, prog = Keypair().pubkey(), Pubkey.new_unique()
+    keys = [Pubkey.new_unique() for _ in range(signcheck.MAX_LOOKUP_TABLES + 1)]
+    tables = [AddressLookupTableAccount(Pubkey.new_unique(), [k]) for k in keys]
+    ix = Instruction(prog, b"", [AccountMeta(k, False, True) for k in keys])
+    msg = MessageV0.try_compile(payer, [ix], tables, Hash.default())
+    tx = base64.b64encode(bytes(VersionedTransaction.populate(msg, [Signature.default()]))).decode()
+    reads = []
+    with pytest.raises(ValueError):
+        signcheck.decode(tx, lambda k: reads.append(k) or [])
+    assert reads == []                         # refused before a single node read

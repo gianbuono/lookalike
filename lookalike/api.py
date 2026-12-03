@@ -71,6 +71,26 @@ def _too_fast(limiter, ip):
                         status_code=429, headers={"Retry-After": str(limiter.retry_after(ip))})
 
 
+MAX_BODY = 64 * 1024        # the largest real request (a transaction, a guard check) is a few KB
+
+
+@app.middleware("http")
+async def guard_rails(request: Request, call_next):
+    """Small bodies only (a few huge JSON posts could exhaust memory), and pages that can't be framed by another
+    site (clickjacking a 'Pay' or 'Sign' button)."""
+    if request.method in ("POST", "PUT", "PATCH"):
+        n = request.headers.get("content-length")
+        if n is None or not n.isdigit():
+            return JSONResponse({"detail": "Send the request with its length."}, status_code=411)
+        if int(n) > MAX_BODY:
+            return JSONResponse({"detail": "That request is too large."}, status_code=413)
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'self'")
+    resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    return resp
+
+
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
     path = request.url.path

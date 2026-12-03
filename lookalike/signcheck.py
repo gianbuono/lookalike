@@ -16,6 +16,8 @@ at most three redirects (each checked again) and reads at most 512 KB.
 import base64
 import ipaddress
 import json
+import time
+import threading
 import socket
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
@@ -42,7 +44,10 @@ KNOWN = {**BASE_NAMES,
          "Stake11111111111111111111111111111111111111": "Stake",
          "AddressLookupTab1e1111111111111111111111111": "Address lookup table"}
 MAX_WATCH = 40                 # accounts compared before and after (signer, then the signer's token accounts first)
-MAX_WRITABLE = 128             # writable accounts read before simulating (a real transaction has far fewer)
+MAX_WRITABLE = 128
+MAX_LOOKUP_TABLES = 4          # real transactions use 1-3; each one is a node read
+FETCH_DEADLINE_S = 10          # a link's whole answer, redirects included
+_FETCHES = threading.BoundedSemaphore(4)             # writable accounts read before simulating (a real transaction has far fewer)
 
 
 class _TooMany(Exception):
@@ -97,7 +102,19 @@ def _public_ip(host):
 
 
 def fetch(method, url, body=None):
-    """JSON from a link a stranger chose: https to public addresses only, address pinned, small, bounded."""
+    """JSON from a link a stranger chose: https to public addresses only, address pinned, small, bounded: a total
+    deadline (a server dripping one byte at a time can't hold a worker), no compressed answers (no gzip bomb),
+    and only a few fetches at once."""
+    if not _FETCHES.acquire(timeout=5):
+        raise LinkError("Too many links are being checked right now. Try again in a moment.")
+    try:
+        return _fetch_json(url, method, body)
+    finally:
+        _FETCHES.release()
+
+
+def _fetch_json(url, method, body):
+    deadline = time.monotonic() + FETCH_DEADLINE_S
     for _ in range(4):
         u = urlsplit(url)
         if u.scheme != "https" or not u.hostname:
@@ -106,13 +123,14 @@ def fetch(method, url, body=None):
             raise LinkError("Only links on the standard https port can be checked.")
         ip = _public_ip(u.hostname)
         target = f"https://{'[' + ip + ']' if ':' in ip else ip}{u.path or '/'}" + (f"?{u.query}" if u.query else "")
-        headers = {"Host": u.hostname, "Accept": "application/json", "User-Agent": "Lookalike-signcheck"}
+        headers = {"Host": u.hostname, "Accept": "application/json", "User-Agent": "Lookalike-signcheck",
+                   "Accept-Encoding": "identity"}
         content = None
         if body is not None:
             headers["Content-Type"] = "application/json"
             content = json.dumps(body)
         try:
-            with httpx.Client(timeout=8, follow_redirects=False) as c:
+            with httpx.Client(timeout=min(8, max(1, deadline - time.monotonic())), follow_redirects=False) as c:
                 req = c.build_request(method, target, headers=headers, content=content,
                                       extensions={"sni_hostname": u.hostname})
                 r = c.send(req, stream=True)
@@ -122,11 +140,15 @@ def fetch(method, url, body=None):
                         if r.status_code == 303:
                             method, body = "GET", None
                         continue
+                    if r.headers.get("content-encoding", "identity").lower() != "identity":
+                        raise LinkError("The link answered in a compressed form we don't read.")
                     data = b""
-                    for chunk in r.iter_bytes():
+                    for chunk in r.iter_raw():
                         data += chunk
                         if len(data) > MAX_BYTES:
                             raise LinkError("The link's answer is too large to check.")
+                        if time.monotonic() > deadline:
+                            raise LinkError("The link took too long to answer.")
                 finally:
                     r.close()
         except httpx.HTTPError as e:
@@ -187,8 +209,13 @@ def decode(tx_b64, fetch_lookup_table):
     n_sig, ro_sig, ro_unsig = h.num_required_signatures, h.num_readonly_signed_accounts, h.num_readonly_unsigned_accounts
     writable = static[:n_sig - ro_sig] + static[n_sig:len(static) - ro_unsig]
     lw, lr = [], []
-    for lk in getattr(msg, "address_table_lookups", None) or []:
-        table = fetch_lookup_table(str(lk.account_key))
+    lookups = getattr(msg, "address_table_lookups", None) or []
+    if len(lookups) > MAX_LOOKUP_TABLES:
+        raise ValueError("too many lookup tables")
+    tables = {}
+    for lk in lookups:
+        key = str(lk.account_key)
+        table = tables[key] = tables.get(key) or fetch_lookup_table(key)
         lw += [table[i] for i in lk.writable_indexes]
         lr += [table[i] for i in lk.readonly_indexes]
     return msg, static + lw + lr, static[:n_sig], writable + lw
