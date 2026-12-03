@@ -102,7 +102,7 @@ def main():
         pg.wait_for_selector("#sweep-box .sw-sel", timeout=120000)
         text = pg.inner_text("#sweep-box")
         assert f"Sweep {OLD[:4]}" in text and "This wallet gets" in text and "ends at zero SOL" in text, text
-        assert "unlisted token" in text
+        assert "not listed on CoinGecko" in text and "not listed" in pg.inner_text("#sweep-box .sw-list")
         n_swap = pg.evaluate("Object.values(SW.choice).filter(a => a === 'swap').length")
         assert n_swap > 0
         first = pg.locator("#sweep-box .sw-sel").first
