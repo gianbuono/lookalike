@@ -68,6 +68,11 @@ def cg():
     return _cg
 
 
+def _net(e, what="Couldn't reach the Solana network. Try again in a moment."):
+    """A node error in words: 'busy' on its own when the node rate-limited us, else what failed."""
+    return str(e) if str(e) == solana_tx.BUSY_MSG else f"{what} ({e})"
+
+
 def _valid(addr):
     if not B58.match(addr or ""):
         raise HTTPException(400, "That doesn't look like a Solana address.")
@@ -179,7 +184,7 @@ def contract(address: str):
     try:
         return _contract(_valid(address.strip()))
     except RuntimeError as e:
-        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+        raise HTTPException(502, _net(e))
 
 
 class GuardRequest(BaseModel):
@@ -342,7 +347,7 @@ def send_prepare(req: SendRequest):
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
-        raise HTTPException(502, f"Couldn't reach the Solana network to simulate this. Try again in a moment. ({e})")
+        raise HTTPException(502, _net(e, "Couldn't reach the Solana network to simulate this. Try again in a moment."))
 
 
 class SwapRequest(BaseModel):
@@ -429,7 +434,7 @@ def swap_prepare(req: SwapRequest):
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
-        raise HTTPException(502, f"Couldn't reach the Solana network to check this. Try again in a moment. ({e})")
+        raise HTTPException(502, _net(e, "Couldn't reach the Solana network to check this. Try again in a moment."))
 
 
 SIG = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{64,90}$")
@@ -458,7 +463,7 @@ def tx_fresh(body: TxBody):
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
-        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+        raise HTTPException(502, _net(e))
 
 
 class InspectRequest(BaseModel):
@@ -588,7 +593,7 @@ def reclaim_list(wallet: str):
     try:
         accts = _empty_accounts(_valid(wallet))
     except RuntimeError as e:
-        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+        raise HTTPException(502, _net(e))
     return {"wallet": wallet, "count": len(accts), "lamports": sum(a["lamports"] for a in accts),
             "accounts": [{k: a[k] for k in ("address", "mint", "symbol", "program", "lamports")} for a in accts]}
 
@@ -611,7 +616,7 @@ def reclaim_prepare(req: ReclaimRequest):
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
-        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+        raise HTTPException(502, _net(e))
     closing = min(len(accts), solana_tx.MAX_CLOSES_PER_TX)
     if not sim["ok"]:
         return {"status": "blocked", "closing": closing, "remaining": len(accts) - closing, "transaction": None,
@@ -657,7 +662,7 @@ def cleanup_list(wallet: str):
         clean, skipped = cleanup_mod.plan_cleanup(accts, verdicts, owner)
         perm = cleanup_mod.permanent_delegates(accts)
     except RuntimeError as e:
-        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+        raise HTTPException(502, _net(e))
     pick = lambda a: {k: a.get(k) for k in ("address", "mint", "symbol", "verdict", "ui_amount", "lamports", "reason")}
     return {
         "wallet": owner,
@@ -715,7 +720,7 @@ def cleanup_prepare(req: OwnerRequest):
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
-        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+        raise HTTPException(502, _net(e))
     return {"status": "ok" if net is not None else "blocked", "cleaning": n, "remaining": len(clean) - n,
             "symbols": [a["symbol"] for a in clean[:n]], "reclaimed_sol": round(net or 0, 9),
             "transaction": solana_tx.tx_base64(tx) if net is not None else None, "checks": checks}
@@ -737,7 +742,7 @@ def permissions_revoke(req: OwnerRequest):
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
-        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+        raise HTTPException(502, _net(e))
     return {"status": "ok" if net is not None else "blocked", "revoking": n,
             "transaction": solana_tx.tx_base64(tx) if net is not None else None, "checks": checks}
 
@@ -757,7 +762,7 @@ def balance(wallet: str, mint: str = "SOL"):
         return {"mint": mint, "amount": format((Decimal(raw) / Decimal(10 ** dec)).normalize(), "f") if raw else "0",
                 "decimals": dec}
     except RuntimeError as e:
-        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+        raise HTTPException(502, _net(e))
 
 
 # -- anonymous counters (#31) -------------------------------------------------------------------------------

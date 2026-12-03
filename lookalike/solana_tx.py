@@ -8,6 +8,8 @@
 """
 import base64
 import os
+import threading
+import time
 from decimal import ROUND_DOWN, Decimal
 
 import httpx
@@ -130,8 +132,26 @@ MAX_CLOSES_PER_TX = 20       # keeps the transaction well under Solana's 1232-by
 CU_PER_CLOSE = 4_000
 
 
+_ta_cache, _ta_lock = {}, threading.Lock()
+TA_TTL = 5.0        # seconds: one page load asks for the same wallet's accounts from several places at once
+
+
 def token_accounts(owner, url=None):
-    """Every token account the owner has, in both token programs, as plain dicts."""
+    """Every token account the owner has, in both token programs, as plain dicts. Concurrent asks for the same
+    wallet share one answer for a few seconds: it's the node's most limited call."""
+    key = (owner, url)
+    with _ta_lock:
+        hit = _ta_cache.get(key)
+        if hit and time.monotonic() - hit[0] < TA_TTL:
+            return [dict(a) for a in hit[1]]
+        out = _token_accounts(owner, url)
+        _ta_cache[key] = (time.monotonic(), out)
+        if len(_ta_cache) > 500:
+            _ta_cache.clear()
+        return [dict(a) for a in out]
+
+
+def _token_accounts(owner, url=None):
     out = []
     for program in (TOKEN_PROGRAM, TOKEN_2022_PROGRAM):
         res = rpc("getTokenAccountsByOwner", [owner, {"programId": str(program)}, {"encoding": "jsonParsed"}], url)
@@ -231,12 +251,38 @@ def rebroadcast(tx_b64, signature, seconds=75, every=2.0, url=None):
 
 # -- RPC ------------------------------------------------------------------------------------------------------
 
+BUSY_MSG = "The Solana network is busy right now. Try again in a few seconds."
+RPC_RETRIES = 3
+
+
+def _busy(r, body):
+    msg = str(((body or {}).get("error") or {}).get("message") or "").lower()
+    return r.status_code == 429 or "too many requests" in msg or "rate limit" in msg
+
+
 def rpc(method, params, url=None):
-    r = httpx.post(url or RPC_URL, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, timeout=30)
-    body = r.json()
-    if "error" in body:
-        raise RuntimeError(f"Solana RPC {method}: {body['error'].get('message')}")
-    return body["result"]
+    """One JSON-RPC call. The public node limits each IP (and the twin watch shares ours): when it says it's busy,
+    wait as it asks (or 0.6, 1.2, 2.4 s) and try again, a few times, before giving up."""
+    for attempt in range(RPC_RETRIES + 1):
+        r = httpx.post(url or RPC_URL, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, timeout=30)
+        try:
+            body = r.json()
+        except ValueError:
+            body = None
+        if _busy(r, body) and attempt < RPC_RETRIES:
+            try:
+                wait = min(float(r.headers.get("retry-after") or 0), 5.0)
+            except ValueError:
+                wait = 0
+            time.sleep(wait or 0.6 * 2 ** attempt)
+            continue
+        if _busy(r, body):
+            raise RuntimeError(BUSY_MSG)
+        if body is None:
+            raise RuntimeError(f"Solana RPC {method}: HTTP {r.status_code}")
+        if "error" in body:
+            raise RuntimeError(f"Solana RPC {method}: {body['error'].get('message')}")
+        return body["result"]
 
 
 def mint_info(mint, url=None):

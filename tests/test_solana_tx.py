@@ -125,3 +125,42 @@ def test_errors_are_explained():
     assert "Not enough of this token" in explain({"InstructionError": [1, {"Custom": 1}]},
                                                  ["Program log: Error: insufficient funds"])
     assert explain(None, []) is None
+
+
+def test_a_busy_node_is_retried_then_answered(monkeypatch):
+    import lookalike.solana_tx as st
+
+    class R:
+        def __init__(self, code, body):
+            self.status_code, self._b, self.headers = code, body, {}
+        def json(self):
+            return self._b
+    replies = [R(429, {"jsonrpc": "2.0", "error": {"code": 429, "message": "Too many requests for a specific RPC call"}}),
+               R(200, {"jsonrpc": "2.0", "result": 42})]
+    monkeypatch.setattr(st.httpx, "post", lambda *a, **k: replies.pop(0))
+    monkeypatch.setattr(st.time, "sleep", lambda s: None)
+    assert st.rpc("getSlot", []) == 42 and replies == []
+
+
+def test_a_node_that_stays_busy_says_so_in_plain_words(monkeypatch):
+    import pytest
+    import lookalike.solana_tx as st
+
+    class R:
+        status_code, headers = 429, {}
+        def json(self):
+            return {"error": {"message": "Too many requests"}}
+    monkeypatch.setattr(st.httpx, "post", lambda *a, **k: R())
+    monkeypatch.setattr(st.time, "sleep", lambda s: None)
+    with pytest.raises(RuntimeError, match="busy"):
+        st.rpc("getSlot", [])
+
+
+def test_token_accounts_are_shared_for_a_few_seconds(monkeypatch):
+    import lookalike.solana_tx as st
+    calls = []
+    monkeypatch.setattr(st, "rpc", lambda m, p, url=None: calls.append(m) or {"value": []})
+    st._ta_cache.clear()
+    st.token_accounts("Owner1111111111111111111111111111111111111")
+    st.token_accounts("Owner1111111111111111111111111111111111111")
+    assert calls == ["getTokenAccountsByOwner", "getTokenAccountsByOwner"]     # two programs, asked once
