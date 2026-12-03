@@ -576,6 +576,18 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 .evid b{font:700 1rem var(--display);margin-left:.3rem}
 .evid .livedot{display:inline-block;vertical-align:middle;margin:0 .1rem .15rem .1rem}
 .evid a>span:last-child{display:block;font-size:.86rem;color:var(--muted);margin-top:.25rem}
+.lead-free{margin:-.3rem 0 .9rem;color:var(--muted);font-size:.92rem} .lead-free b{color:var(--ink)}
+.levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.lv{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:.95rem 1.05rem}
+.lv-top{display:flex;align-items:center;gap:.55rem;margin-bottom:.35rem}
+.lv-top b{font:700 .98rem var(--display)}
+.lv-n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 .8rem var(--body);flex:none}
+.lv0 .lv-n{background:var(--real-soft);color:var(--real)}
+.lv1 .lv-n{background:color-mix(in srgb,#7d6bff 18%,transparent);color:#7d6bff}
+.lv2 .lv-n{background:var(--warn-soft);color:var(--warn)}
+.lv>p{margin:0 0 .5rem;font-size:.86rem;color:var(--muted)}
+.lv ul{margin:0;padding-left:1.05rem;font-size:.86rem;display:grid;gap:.28rem}
+@media (max-width:900px){.levels{grid-template-columns:1fr}}
 .newhere{margin-top:1rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:.9rem 1.05rem}
 .newhere>b{font:700 .98rem var(--display)}
 .newhere ol{list-style:none;margin:.55rem 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;font-size:.87rem;color:var(--muted)}
@@ -670,9 +682,9 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     <p class="sub">Scammers copy the addresses you send money to and slip the copies into your wallet's history. Some websites ask your wallet to approve far more than they show. Lookalike checks who you're paying and what you're approving, before you confirm. It never touches your keys, and you don't need an account.</p>
     <div class="field">
       <input id="wallet" aria-label="Solana wallet address" autocomplete="off" spellcheck="false" placeholder="Paste your Solana address: no connecting needed">
-      <button class="btn" id="scan-btn" type="submit">Free scan</button>
+      <button class="btn" id="scan-btn" type="submit">Scan wallet</button>
     </div>
-    <div class="freecheck"><b>Start with a free scan, nothing to connect:</b> paste your wallet's address (it's public, like a bank account number) and see what scammers have already planted.</div>
+    <div class="freecheck"><b>Start with a scan, nothing to connect:</b> paste your wallet's address (it's public, like a bank account number) and see what scammers have already planted. Everything on Lookalike is free.</div>
     <details class="howscan"><summary>Where do I find my address? What does the scan do?</summary>
       <p><b>Your address:</b> in your wallet app, tap your account name or <i>Receive</i>, and copy it. It's public: sharing it can't move your money.</p>
       <p><b>What we check:</b> the wallet's recent public transfers, read from CoinGecko's on-chain data, for look-alike addresses planted next to your contacts, fake and bait tokens, and SOL stuck in empty accounts. It takes 10 to 30 seconds. Nothing is signed and nothing is stored about you.</p>
@@ -854,36 +866,68 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     <div class="newhere">
       <b>New to crypto wallets? Start here.</b>
       <ol><li><span>1</span><div>Copy your wallet's address (in your wallet app: tap your account name or <i>Receive</i>).</div></li>
-        <li><span>2</span><div>Paste it above and press <b>Free scan</b>. Nothing is connected and nothing can move.</div></li>
+        <li><span>2</span><div>Paste it above and press <b>Scan wallet</b>. Nothing is connected and nothing can move.</div></li>
         <li><span>3</span><div>Before you pay someone or approve something on a website, <a href="/sign">check it here</a>, or let <a href="/extension">the extension</a> do it for you.</div></li></ol>
     </div>
 
     <h2 class="sec">Three ways to use it</h2>
     <div class="ways">
       <article class="way">
-        <div class="way-top"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span><span class="tag">Free · no wallet</span></div>
+        <div class="way-top"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span><span class="tag">No wallet needed</span></div>
         <h3>Scan a wallet</h3>
         <p>See what scammers have already planted in your wallet, in under a minute.</p>
         <ul><li>Fake copies of addresses you've paid, so you never copy the wrong one</li><li>Fake coins sent to lure you, next to your real ones, valued with CoinGecko</li><li>Small SOL deposits stuck in your wallet, returned in one tap</li></ul>
         <button class="btn sm" type="button" id="way-scan">Scan a wallet</button>
       </article>
       <article class="way">
-        <div class="way-top"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="tag">Free · no wallet</span></div>
+        <div class="way-top"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="tag">No wallet needed</span></div>
         <h3>Check before you sign</h3>
         <p>Got a payment link, or a website asking your wallet to approve something? Paste it first.</p>
         <ul><li>What would leave your wallet and what you'd get, in dollars</li><li>Whether it gives anyone the right to take your coins later</li><li>Whether the app and the coin can be trusted, in plain words</li></ul>
         <a class="btn sm" href="/sign">Check a link</a>
       </article>
       <article class="way hi">
-        <div class="way-top"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/><circle cx="6.5" cy="6.5" r=".6" fill="currentColor"/></svg></span><span class="tag">Always on</span></div>
+        <div class="way-top"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/><circle cx="6.5" cy="6.5" r=".6" fill="currentColor"/></svg></span><span class="tag">Always on · no connecting</span></div>
         <h3>The browser extension</h3>
         <p>The same checks, automatically, so you don't have to remember. For Chrome and similar browsers.</p>
         <ul><li>Steps in before Phantom, Solflare or Backpack asks you to approve</li><li>Warns the moment you copy or paste a fake address</li><li>Marks fake addresses on any page in red, when you ask</li></ul>
         <a class="btn sm" href="/extension">Get the extension</a>
       </article>
     </div>
-    <p class="also"><b>Paying someone new?</b> <a href="/prove">Ask them to prove the address is theirs</a>: they sign a short message, and a copy can't. <b>Getting paid?</b> <a href="/request">Send a payment link</a> signed by your wallet instead of an address.</p>
-    <p class="also"><b>Connect your wallet</b> when you want Lookalike to act: <span>send, checked</span><span>buy a coin, checked</span><span>remove fake coins</span><span>take back permissions</span><span>get stuck SOL back</span></p>
+    <h2 class="sec">What needs your wallet</h2>
+    <p class="lead-free"><b>Everything on Lookalike is free.</b> What changes is how much of your wallet a feature needs, and Lookalike never needs your keys.</p>
+    <div class="levels">
+      <div class="lv lv0">
+        <div class="lv-top"><span class="lv-n">1</span><b>Nothing to connect</b></div>
+        <p>Paste an address or a link. Nothing can move.</p>
+        <ul>
+          <li>Scan any wallet: planted copies, fake coins, portfolio, stuck SOL</li>
+          <li>Check an address before you pay it</li>
+          <li><a href="/sign">Check a link or transaction</a> before you sign</li>
+          <li><a href="/prove">Ask someone to prove</a> an address is theirs</li>
+          <li>Pay a <a href="/request">payment request</a> from your phone (QR)</li>
+          <li>The <a href="/extension">browser extension</a>, <a href="/attacks">live attacks</a>, <a href="/cases">case history</a></li>
+        </ul>
+      </div>
+      <div class="lv lv1">
+        <div class="lv-top"><span class="lv-n">2</span><b>Your wallet signs a message</b></div>
+        <p>A note your wallet signs to prove the address is yours. It isn't a transaction: it can't move money.</p>
+        <ul>
+          <li>Prove your wallet, when someone sends you a link</li>
+          <li><a href="/request">Request a payment</a> to your own address</li>
+        </ul>
+      </div>
+      <div class="lv lv2">
+        <div class="lv-top"><span class="lv-n">3</span><b>Your wallet approves a transaction</b></div>
+        <p>Connect your wallet. Lookalike prepares and checks the transaction; your wallet asks you to approve each one.</p>
+        <ul>
+          <li>Send, checked against your contacts and simulated</li>
+          <li>Buy a coin, checked for fakes and coins you can't sell</li>
+          <li>Get stuck SOL back</li>
+          <li>Remove fake coins, take back permissions</li>
+        </ul>
+      </div>
+    </div>
   </section>
 
   <section class="stops" id="stops" aria-labelledby="stops-title">
@@ -927,10 +971,10 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     <h2 class="sec">Common questions</h2>
     <div class="faq">
       <details><summary>Can Lookalike move my money?</summary><p>No. It never has your keys. When you use it to send or swap, it prepares the transaction and your own wallet asks you to approve it.</p></details>
-      <details><summary>Do I need to connect my wallet?</summary><p>No, not for the scan, the link check or the extension. Connect only if you want Lookalike to prepare a send, a swap or a clean-up for you.</p></details>
+      <details><summary>Do I need to connect my wallet?</summary><p>Not to check anything: the scan, address and link checks, the extension and proof requests work with nothing connected. Your wallet signs a message only to prove an address is yours or to request a payment (that can't move money), and you connect it only when you want Lookalike to prepare a send, a swap or a clean-up, which your wallet then asks you to approve.</p></details>
       <details><summary>Does a green result mean it's safe?</summary><p>It means no known threat in the checks we ran, and the result says which checks those were. Nobody can promise "safe"; we tell you what we checked.</p></details>
       <details><summary>Someone sent me a tiny amount I don't recognise. What do I do?</summary><p>Nothing: don't send it back and don't copy that address. It's usually a scammer planting a twin. Scan your wallet to see which contact it copies.</p></details>
-      <details><summary>Is it free?</summary><p>Yes. Lookalike's data comes from CoinGecko and the Solana network.</p></details>
+      <details><summary>Is it free?</summary><p>Yes, all of it, connected or not. You only pay Solana's usual network fee (a fraction of a cent) on transactions you approve yourself. Lookalike's data comes from CoinGecko and the Solana network.</p></details>
     </div>
 
     <div class="evid">
@@ -1102,7 +1146,7 @@ async function api(url, opts){
 }
 async function getJSON(url){ return api(url); }
 
-function setBusy(b){ const btn=$("scan-btn"); btn.disabled=b; btn.innerHTML=b?'<span class="spin" aria-hidden="true"></span>Reading the wallet…':"Free scan"; }
+function setBusy(b){ const btn=$("scan-btn"); btn.disabled=b; btn.innerHTML=b?'<span class="spin" aria-hidden="true"></span>Reading the wallet…':"Scan wallet"; }
 
 // Anonymous daily counters (#31): an event name from a fixed list, never an address. Fire and forget.
 function track(name, extra){ try{ fetch("/api/event",{method:"POST",headers:{"content-type":"application/json"},
