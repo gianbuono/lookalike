@@ -150,3 +150,11 @@ def test_a_fake_that_still_sells_defaults_to_swap_not_burn():
     it = sweep.plan(SRC, [f], {f["mint"]: {"symbol": "X", "value_usd": None, "verdict": "BAIT"}}, {f["mint"]}, set(), 0,
                     sells=lambda m, raw: True)["items"][0]
     assert it["action"] == "swap" and "burn" in it["options"]
+
+
+
+def test_sweep_amounts_come_from_raw_units_not_the_display_string():
+    a = acct(amount="1234567", decimals=6)
+    a["ui_amount"] = "1.30000"                 # a Token-2022 multiplier: the display string isn't raw / 10^6
+    it = sweep.plan(SRC, [a], {a["mint"]: {"symbol": "X", "value_usd": 5.0, "verdict": "REAL"}}, set(), set(), 0)["items"][0]
+    assert it["ui_amount"] == "1.234567"

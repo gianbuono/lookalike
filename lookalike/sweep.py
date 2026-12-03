@@ -38,6 +38,13 @@ KEEP_LAMPORTS = 1_000_000      # left when the wallet may change the fee: rent m
                                # (Phantom adds ~300-500 lamports and its Lighthouse checks as it signs)
 
 
+def _ui(a):
+    """The balance in whole tokens, from the raw amount and decimals: never the node's display string, which for a
+    Token-2022 coin with an interest or scaled-amount multiplier isn't raw / 10^decimals."""
+    from decimal import Decimal
+    return format((Decimal(a["amount"]) / (Decimal(10) ** int(a["decimals"]))).normalize(), "f")
+
+
 def _stuck(a, owner):
     if a["state"] == "frozen":
         return "its creator froze it in that wallet, so it can't move or be closed"
@@ -58,7 +65,7 @@ def plan(source, accounts, holdings, fake, dest_mints, sol_lamports, under=LEFTO
             continue
         h = holdings.get(a["mint"]) or {}
         it = {"account": a["address"], "mint": a["mint"], "symbol": h.get("symbol") or a.get("symbol") or "token",
-              "ui_amount": a["ui_amount"], "value_usd": h.get("value_usd"), "verdict": h.get("verdict") or "UNKNOWN",
+              "ui_amount": _ui(a), "value_usd": h.get("value_usd"), "verdict": h.get("verdict") or "UNKNOWN",
               "deposit_lamports": a["lamports"]}
         if why:
             stuck.append(dict(it, reason=why))

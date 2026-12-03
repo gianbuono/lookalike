@@ -614,6 +614,15 @@ details.alert>summary:hover{background:var(--raised)}
 .lo-row .lo-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.88rem}
 .lo-row .lo-v{flex:none;font-weight:600;font-size:.88rem}
 #sweep-box .sw-list{margin:.6rem 0}
+@media (pointer:coarse),(max-width:560px){
+  .mini,.chip,.maxbtn,.contact,.sw-sel,.linkbtn{min-height:36px}
+  button.mini,.amt .maxbtn,#send-result button,#swap-result button{min-height:36px}
+  .whead .addr #copy{min-height:36px}
+  a.logo{min-height:36px;display:inline-flex;align-items:center}
+  input[type=checkbox]{width:20px;height:20px}
+  summary{min-height:36px;display:flex;align-items:center}
+}
+select:focus-visible,textarea:focus-visible,.sw-sel:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #sweep-box .sw-sel{flex:none;max-width:9.5rem;font:inherit;font-size:.8rem;padding:.3rem .4rem;border-radius:8px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
 #sweep-box .sw-sum{font-size:.9rem;margin:.6rem 0}
 #sweep-box .sw-step{font-size:.86rem;padding:.4rem 0;border-top:1px solid var(--line)}
@@ -777,7 +786,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
   .verdict{white-space:normal;max-width:100%}
   .actions .how .btn,.actions .how .pick{white-space:normal;max-width:100%;height:auto}
   .actions .how{min-width:0}
-  #copy,.amt .maxbtn{min-height:30px;padding-left:.6rem;padding-right:.6rem}
+  #copy,.amt .maxbtn{min-height:36px;padding-left:.6rem;padding-right:.6rem}
   .faq summary{padding:.45rem 0}
   .seg button{min-height:36px}
   .chip{min-height:36px}
@@ -2752,7 +2761,7 @@ async function runSign(action){
   const body={signer, saved_contacts:saved};
   if(action) body.action=action; else if(isLink) body.link=raw; else body.transaction=raw.replace(/\s+/g,"");
   btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Running it as your wallet…';
-  $("sg-result").innerHTML="";
+  const releaseSg=hold($("sg-result")); $("sg-result").innerHTML=""; setTimeout(releaseSg, 0);
   try{ renderSign(await api("/api/inspect",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)})); track("sign_checked"); }
   catch(e){ $("sg-err").textContent=e.message; }
   finally{ btn.disabled=false; btn.textContent="Check it"; }

@@ -141,7 +141,7 @@ MAX_CLOSES_PER_TX = 20       # keeps the transaction well under Solana's 1232-by
 CU_PER_CLOSE = 4_000
 
 
-_ta_cache, _ta_lock = {}, threading.Lock()
+_ta_cache, _ta_lock, _ta_locks = {}, threading.Lock(), {}
 TA_TTL = 5.0        # seconds: one page load asks for the same wallet's accounts from several places at once
 
 
@@ -149,7 +149,12 @@ def token_accounts(owner, url=None):
     """Every token account the owner has, in both token programs, as plain dicts. Concurrent asks for the same
     wallet share one answer for a few seconds: it's the node's most limited call."""
     key = (owner, url)
-    with _ta_lock:
+    with _ta_lock:                       # held only to find this wallet's own lock: never during a node read
+        lock = _ta_locks.setdefault(key, threading.Lock())
+        if len(_ta_locks) > 2000:
+            _ta_locks.clear()
+            _ta_locks[key] = lock
+    with lock:
         hit = _ta_cache.get(key)
         if hit and time.monotonic() - hit[0] < TA_TTL:
             return [dict(a) for a in hit[1]]
