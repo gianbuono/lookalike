@@ -495,6 +495,15 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .pm-addr{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere;margin:.15rem 0}
 .pm-who{font-size:.83rem;color:var(--muted)} .pm.block .pm-who b{color:var(--fake)} .pm.ok .pm-who b{color:var(--real)} .pm.warn .pm-who b{color:var(--warn)}
 .pm .btn{flex:none}
+.more{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:10px;align-items:stretch;margin-top:.9rem}
+.more>b{align-self:center;font:700 .9rem var(--display);padding-right:.4rem}
+.more a{display:grid;gap:.15rem;padding:.6rem .8rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-decoration:none}
+.more a:hover{border-color:var(--line-strong)}
+.more a span{font-weight:600;font-size:.9rem} .more a small{color:var(--muted);font-size:.8rem}
+@media (max-width:760px){.more{grid-template-columns:1fr}}
+.notcov{margin:.8rem 0;font-size:.86rem;color:var(--muted)}
+.notcov summary{cursor:pointer;font-weight:600;color:var(--ink);padding:.3rem 0}
+.notcov ul{margin:.3rem 0 0;padding-left:1.1rem;display:grid;gap:.25rem}
 .cg-src{font-size:.75rem;color:var(--faint);margin:0;padding:.55rem 1rem .7rem}
 .cg-src a{color:inherit}
 .list .cg-src{border-top:1px solid var(--line)}
@@ -712,6 +721,11 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 </div></header>
 
 <main id="app">
+  <noscript><div class="panel" style="padding:1rem 1.1rem;margin-bottom:1rem">
+    <b>Lookalike's live pages need JavaScript.</b> Scans, checks, <a href="/attacks">live attacks</a> and <a href="/cases">case history</a> load in your browser.
+    On 3 Dec 2026 the live tracker had seen 37,856 poisoning attempts by 1,550 twin addresses on about 8,400 Solana wallets (0 paid victims caught live);
+    the case history has two real losses, $194,000 between them, verified transaction by transaction. Data by CoinGecko API.
+  </div></noscript>
   <form class="search" id="scan-form" novalidate>
     <canvas class="hero-rosette" id="hero-rosette" aria-hidden="true"></canvas>
     <h1>A <span class="holo-text">shield</span> for your Solana wallet.</h1>
@@ -723,7 +737,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     <div class="freecheck"><b>Start with a scan, nothing to connect:</b> paste your wallet's address (it's public, like a bank account number) and see what scammers have already planted. Everything on Lookalike is free.</div>
     <details class="howscan"><summary>Where do I find my address? What does the scan do?</summary>
       <p><b>Your address:</b> in your wallet app, tap your account name or <i>Receive</i>, and copy it. It's public: sharing it can't move your money.</p>
-      <p><b>What we check:</b> the wallet's recent public transfers, read from CoinGecko's on-chain data, for look-alike addresses planted next to your contacts, fake and bait tokens, and SOL stuck in empty accounts. It takes 10 to 30 seconds. Nothing is signed and nothing is stored about you.</p>
+      <p><b>What we check:</b> the wallet's recent public transfers, read from CoinGecko's on-chain data, for look-alike addresses planted next to your contacts, fake and bait tokens, and SOL stuck in empty accounts. It takes 10 to 30 seconds. Nothing is signed, and nothing that identifies you is kept: results are cached for a few minutes, then discarded.</p>
     </details>
     <div class="err" id="scan-err" role="alert"></div>
     <div class="samples">Try a real wallet:
@@ -771,8 +785,14 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
         <button class="btn" id="sg-btn" type="submit">Check it</button></div>
       <div class="err" id="sg-err" role="alert"></div>
       <p class="sg-note"><b>Want this on every site, automatically?</b> <a href="/extension">Get the extension</a>: it checks what your wallet is asked to sign before the wallet opens.</p>
-      <p class="sg-note">Checked: every balance change in your wallet, permissions and ownership changes (even inside other programs), programs we can't verify, transactions that can be held and sent later, and every wallet that receives your money, through the Twin Score.</p>
+      <p class="sg-note">Checked: the balance changes in your wallet, compared account by account (up to 40 accounts the transaction writes), token approvals and ownership changes, even when another program makes them, programs we can't verify, transactions that can be held and sent later, and the wallets that receive your money, through the Twin Score.</p>
     </form>
+    <details class="notcov"><summary>What these checks don't cover</summary><ul>
+        <li>Permissions that live inside one app's own accounts (for example a lending app's internal rules), and staking or nonce-account authorities.</li>
+        <li>Messages a site asks you to sign (sign-in); only transactions are checked.</li>
+        <li>Transactions that write more than 40 accounts: the first 40 are compared.</li>
+        <li>Anything that happens after you sign, and a site built specifically to get around the extension.</li>
+        <li>A green result means no known threat in the checks performed, never "safe".</li></ul></details>
     <div id="sg-result" aria-live="polite"></div>
   </section>
 
@@ -783,10 +803,16 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     </div>
     <div class="panel ext">
       <div class="ext-grid">
-        <div><h3>Before your wallet signs</h3><p>On any site, when Phantom, Solflare, Backpack or another Solana wallet is asked to sign, Lookalike runs the transaction as your wallet first: what leaves and arrives (in dollars, CoinGecko prices), permissions it would hand over, programs nobody can verify, tokens that are fakes or can't be sold. Quiet when there's no known threat; at risk you choose: cancel, or continue to your wallet.</p></div>
+        <div><h3>Before your wallet signs</h3><p>On any site, when Phantom, Solflare, Backpack or another Solana wallet is asked to sign, Lookalike runs the transaction as your wallet first: what leaves and arrives (in dollars, CoinGecko prices), token approvals and ownership changes it would make, programs nobody can verify, tokens that are fakes or can't be sold. Quiet when there's no known threat; at risk you choose: cancel, or continue to your wallet.</p></div>
         <div><h3>Every address you copy or paste</h3><p>On exchanges, explorers and web wallets: a badge on the field, green for your own contacts, red for a twin of one of them, with which wallet it concerns. A warning as soon as you copy a twin, before it's pasted anywhere. Known twins from our live attack tracker are caught even before you add a wallet. And when you want it, <b>Check this page</b> (in the extension's menu or by right-click) marks every twin on the page in red and your contacts in green, matched on your device.</p></div>
         <div><h3>All your wallets</h3><p>Up to five wallets per browser. Signing checks use the signing account's own history; copy and paste checks compare with all of them. Public addresses only: the extension never asks for keys.</p></div>
       </div>
+      <details class="notcov"><summary>What these checks don't cover</summary><ul>
+        <li>Permissions that live inside one app's own accounts (for example a lending app's internal rules), and staking or nonce-account authorities.</li>
+        <li>Messages a site asks you to sign (sign-in); only transactions are checked.</li>
+        <li>Transactions that write more than 40 accounts: the first 40 are compared.</li>
+        <li>Anything that happens after you sign, and a site built specifically to get around the extension.</li>
+        <li>A green result means no known threat in the checks performed, never "safe".</li></ul></details>
       <h3>Install it (Chrome, Brave, Edge, Arc)</h3>
       <ol class="ext-steps">
         <li><a class="btn sm" href="/lookalike-extension.zip" download>Download the extension</a> and unzip it.</li>
@@ -875,7 +901,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     <div class="sec-grid">
       <div class="panel sec">
         <h2><span class="lv-n sec-n">1</span>Who can move your tokens</h2>
-        <p>Apps sometimes ask for permission to move your tokens later (an order, a recurring buy). Drainers ask for the same thing. See every permission, who holds it, and revoke one or all.</p>
+        <p>Apps sometimes ask for permission to move your tokens later (an order, a recurring buy). Drainers ask for the same thing. See every token permission, who holds it, and revoke one or all.</p>
         <div class="field"><input id="sec-wallet" autocomplete="off" spellcheck="false" placeholder="Your wallet address (public)"><button class="btn" type="button" id="sec-go">Run the checkup</button></div>
         <div class="err" id="sec-err" role="alert"></div>
         <p class="sub">It also lists fake coins you can burn (getting their deposit back) and powers you can't revoke. Seeing is free with no wallet; revoking and burning need your wallet's approval.</p>
@@ -930,7 +956,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <div><b id="pf-att">36,000+</b><span>poisoning attempts tracked live since 2 Dec</span></div>
       <div><b id="pf-twins">1,500+</b><span>twin addresses caught by our tracker</span></div>
       <div><b id="pf-targets">8,000+</b><span>wallets they targeted</span></div>
-      <div><b>99.7%</b><span>Twin Score precision, measured on 60 attacked wallets</span></div>
+      <div><b>99.7%</b><span>Twin Score precision in our internal test: 310 twins, 786 real contacts, 1 false alarm. <a href="https://github.com/gianbuono/lookalike#how-well-it-works-measured" target="_blank" rel="noopener">Method and limits</a></span></div>
     </div>
     <p class="cg-src" style="padding:.4rem 0 0">Live from our tracker, which reads Solana through the CoinGecko API. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>.</p>
 
@@ -965,6 +991,13 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
         <a class="btn sm" href="/extension">Get the extension</a>
       </article>
     </div>
+    <div class="more">
+      <b>More tools</b>
+      <a href="/prove"><span>Prove it's their wallet</span><small>Before paying someone new: they sign, a copy can't</small></a>
+      <a href="/request"><span>Request a payment</span><small>A link signed by your wallet, not an address</small></a>
+      <a href="/security"><span>Security checkup</span><small>Who can move your tokens; revoke one or all</small></a>
+    </div>
+
     <h2 class="sec">What needs your wallet</h2>
     <p class="lead-free"><b>Everything on Lookalike is free.</b> What changes is how much of your wallet a feature needs, and Lookalike never needs your keys.</p>
     <div class="levels">
@@ -1013,7 +1046,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 
     <h2 class="sec">What it stops</h2>
     <div class="grid6">
-      <div><b>Look-alike addresses</b><p>A fake copy of someone you've paid, planted in your history.</p><em>Blocked, and the real address offered instead.</em></div>
+      <div><b>Look-alike addresses</b><p>A fake copy of someone you've paid, planted in your history.</p><em>Blocked when you send through Lookalike, with the real address offered; a warning everywhere else.</em></div>
       <div><b>Fake coins</b><p>“USDC” with the real name and logo, worth nothing.</p><em>Real only if CoinGecko lists that exact coin.</em></div>
       <div><b>Hidden permissions</b><p>An approval that quietly lets someone take your coins later (a “drainer”).</p><em>Caught by running it as your wallet first.</em></div>
       <div><b>Coins you can't sell</b><p>Buying works; selling never will.</p><em>A real way to sell checked with CoinGecko and Jupiter.</em></div>
@@ -1023,7 +1056,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 
     <h2 class="sec">How it decides</h2>
     <div class="how4">
-      <div><b>The Twin Score</b><p>Five clues (how alike, how soon after your payment, what it ever sent you, faked history, links to known scammers) in one score. On 60 attacked wallets it was right 99.7% of the time it flagged a twin.</p></div>
+      <div><b>The Twin Score</b><p>Five clues (how alike, how soon after your payment, what it ever sent you, faked history, links to known scammers) in one score. In our internal test (310 twins and 786 real contacts from 60 attacked wallets) it was right 99.7% of the time it flagged a twin, with 1 false alarm. <a href="https://github.com/gianbuono/lookalike#how-well-it-works-measured" target="_blank" rel="noopener">Method and limits</a>.</p></div>
       <div><b>A dry run as your wallet</b><p>Before you approve, the transaction is tried on Solana as your wallet, without sending it, to see exactly what would change.</p></div>
       <div><b>CoinGecko's data</b><p>Wallet histories, which coins are real, prices and markets: the facts each check stands on.</p></div>
       <div><b>A live scam tracker</b><p>We follow the bots across Solana. Every fake address it catches protects everyone who uses Lookalike.</p></div>

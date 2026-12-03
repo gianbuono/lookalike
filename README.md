@@ -42,7 +42,7 @@ Everything is free. What changes is how much of your wallet a feature needs:
 | **Scan a wallet** | Any address: the twins planted in its history, fake tokens, the portfolio valued with CoinGecko, SOL stuck in empty accounts | Nothing |
 | **Alerts and Activity** | Each time a bot copied a contact or sent a fake token, with when and how | Nothing |
 | **Check an address** | Against the wallet's real contacts; a program address gets its contract check instead | Nothing |
-| **[Check before you sign](https://lookalike.webuo.it/sign)** | Any transaction, Blink or Solana Pay link run as your wallet: what leaves and arrives in dollars, permissions it hands over (even inside unknown programs), who can change each program, tokens that are fakes or can't be sold, recipients through the Twin Score | Nothing |
+| **[Check before you sign](https://lookalike.webuo.it/sign)** | Any transaction, Blink or Solana Pay link run as your wallet: what leaves and arrives in dollars, token approvals and ownership changes (even when another program makes them), who can change each program, tokens that are fakes or can't be sold, recipients through the Twin Score | Nothing |
 | **[Browser extension](https://lookalike.webuo.it/extension)** | The same checks on every site, before your wallet's own prompt; every address you copy or paste, against all your wallets; "Check this page" on request | Nothing |
 | **[Prove it's their wallet](https://lookalike.webuo.it/prove)** | Before paying someone new, send a link: they sign a message, and you know the address is theirs (and whether it matches the one you were given) | Their signed message |
 | **[Request a payment](https://lookalike.webuo.it/request)** | A payment link signed by the receiving wallet, so nobody pays a copy; paid from a browser or by Solana Pay QR, marked paid by itself | Your signed message |
@@ -87,7 +87,8 @@ attack graph grows with every scan.
 
 ## How well it works (measured)
 
-[`tools/eval_twinscore.py`](tools/eval_twinscore.py) scores real wallets against labels the score doesn't use:
+This is our own internal evaluation, not an independent audit. [`tools/eval_twinscore.py`](tools/eval_twinscore.py)
+scores real wallets against labels the score doesn't use:
 **twins** are addresses the attack graph saw baiting 3 or more different wallets; **real contacts** exchanged real
 value with the wallet and are unknown to the graph. "Real value" means the wallet sent it SOL above dust or any token,
 or it sent the wallet SOL above dust or at least a cent in USDC/USDT. An address that only sent tokens of unknown
@@ -224,6 +225,12 @@ count, so a page can't press "Continue" for you.
 Limits, said plainly: a guard that lives in the page can in principle be bypassed by a site written specifically to
 defeat it (the only complete fix is inside the wallet); it protects against being tricked, not against a site that
 targets Lookalike itself. Wallets that freeze their provider objects are still covered through Wallet Standard.
+
+What the signing checks (on `/sign` and in the extension) don't cover: permissions that live inside one app's own
+accounts (a lending app's internal rules), staking and nonce-account authorities, messages a site asks you to sign
+(only transactions are checked), accounts beyond the first 40 a transaction writes, and anything after you sign. In
+Send and Swap, Lookalike blocks a flagged transaction unless you override it on purpose; in the extension and on
+`/sign` it warns and you decide. A green result means no known threat in the checks performed, never "safe".
 
 ## Roadmap
 
