@@ -102,7 +102,7 @@ def find_payment(db, code, rpc, now=None, every=10):
     for s in sigs:
         if s.get("err"):
             continue
-        tx = rpc("getTransaction", [s["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0}])
+        tx = rpc("getTransaction", [s["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1}])
         payer = tx and _paid_by(tx, r["address"], r["mint"], r["amount"])
         if payer:
             db.run("UPDATE pay_requests SET paid_tx=?, paid_by=?, paid_at=? WHERE code=?",

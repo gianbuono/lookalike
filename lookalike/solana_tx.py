@@ -285,6 +285,31 @@ def rpc(method, params, url=None):
         return body["result"]
 
 
+def rpc_batch(method, params_list, url=None):
+    """Several calls of one method in one JSON-RPC batch: the public node answers a batch of 10 transactions in
+    about the time of two single calls. Results in order; None for any call that failed."""
+    if not params_list:
+        return []
+    payload = [{"jsonrpc": "2.0", "id": i, "method": method, "params": p} for i, p in enumerate(params_list)]
+    for attempt in range(RPC_RETRIES + 1):
+        r = httpx.post(url or RPC_URL, json=payload, timeout=60)
+        try:
+            body = r.json()
+        except ValueError:
+            body = None
+        busy = r.status_code == 429 or (isinstance(body, dict) and _busy(r, body)) or \
+            (isinstance(body, list) and any(_busy(r, b) for b in body if isinstance(b, dict) and "error" in b))
+        if busy and attempt < RPC_RETRIES:
+            time.sleep(0.6 * 2 ** attempt)
+            continue
+        if busy:
+            raise RuntimeError(BUSY_MSG)
+        if not isinstance(body, list):
+            raise RuntimeError(f"Solana RPC {method}: unexpected answer to a batch")
+        by_id = {b.get("id"): b.get("result") for b in body if isinstance(b, dict)}
+        return [by_id.get(i) for i in range(len(params_list))]
+
+
 def mint_info(mint, url=None):
     """(decimals, token_program) for a mint, read from the chain."""
     acc = rpc("getAccountInfo", [mint, {"encoding": "jsonParsed"}], url)["value"]

@@ -506,6 +506,13 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
   .wgrid>.tabs .tab{text-align:left;width:100%;display:flex;align-items:center;justify-content:space-between}
   .wgrid>.tabs .tab[aria-selected="true"]::after{left:6px;right:auto;top:22%;bottom:22%;width:3px;height:auto}
 }
+.hist-bar{flex-wrap:wrap}
+.hist-spam{margin-left:auto;font-size:.82rem;color:var(--muted);display:flex;gap:.35rem;align-items:center}
+.hist .nm{font-weight:500}
+.hist.bad .nm{color:var(--fake)} .hist.ok .nm{color:var(--real)} .hist.muted .nm{color:var(--muted)}
+.h-bad{color:var(--fake)} .h-ok{color:var(--real);font-size:.78rem;font-weight:600}
+.hist-hidden{padding:.7rem 1rem;font-size:.84rem;color:var(--muted);border-top:1px solid var(--line)}
+.hist-more{padding:.6rem 1rem}
 .ct-box{padding:.9rem 1rem}
 .ct-row{display:flex;gap:.8rem;align-items:center;justify-content:space-between;padding:.6rem 0;border-top:1px solid var(--line)}
 .ct-row:first-of-type{border-top:0}
@@ -1144,7 +1151,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <button class="tab" role="tab" id="t-clean" aria-controls="p-clean">Protect</button>
     </div>
     <div class="wmain">
-    <div class="seg" id="seg-alert" role="group" aria-label="What to show" hidden><button type="button" id="s-alert">Alerts</button><button type="button" id="t-act">All activity</button></div>
+    <div class="seg" id="seg-alert" role="group" aria-label="What to show" hidden><button type="button" id="s-alert">Alerts</button><button type="button" id="t-act">History</button></div>
     <div class="seg" id="seg-trade" role="group" aria-label="Pay" hidden><button type="button" id="t-send">Send</button><button type="button" id="t-swap">Swap</button><button type="button" id="t-req">Request a payment</button></div>
     <div class="seg" id="seg-contacts" role="group" aria-label="Contacts" hidden><button type="button" id="s-contacts">Contacts</button><button type="button" id="t-chk">Check an address</button><button type="button" id="t-prove">Ask to prove</button></div>
 
@@ -1154,12 +1161,16 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 
     <div id="p-act" role="tabpanel" aria-labelledby="t-alert" hidden>
       <div class="list">
-        <div class="toolbar">Show:
-          <button class="chip" type="button" data-f="all" aria-pressed="true">All</button>
-          <button class="chip" type="button" data-f="flag" aria-pressed="false">Only fakes</button>
-          <button class="chip" type="button" data-f="real" aria-pressed="false">Hide fakes</button>
+        <div class="toolbar hist-bar">Show:
+          <button class="chip" type="button" data-hf="all" aria-pressed="true">All</button>
+          <button class="chip" type="button" data-hf="money" aria-pressed="false">Money</button>
+          <button class="chip" type="button" data-hf="perm" aria-pressed="false">Permissions</button>
+          <button class="chip" type="button" data-hf="apps" aria-pressed="false">Apps</button>
+          <label class="hist-spam"><input type="checkbox" id="hist-spam"> Show spam</label>
         </div>
         <div id="act-list"></div>
+        <div class="hist-more"><button class="btn sm ghost" type="button" id="hist-more" hidden>Load more</button></div>
+        <p class="cg-src">What each transaction did to this wallet, read from the Solana network; token names from <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a>. The plain words are Lookalike's.</p>
       </div>
     </div>
 
@@ -1345,7 +1356,7 @@ async function open(wallet, own=false){
   const w=wallet;
   getJSON(`/api/portfolio/${w}`).then(d=>{ if(S.wallet===w){ S.port=d; renderAll(); } }).catch(e=>{ $("port-list").innerHTML=`<div class="empty">${esc(e.message)}</div>`; });
   getJSON(`/api/tokens/${w}`).then(d=>{ if(S.wallet===w){ S.tokens=d; renderAll(); } }).catch(()=>{ if(S.wallet===w){ S.tokens={tokens:[],counts:{IMPERSONATOR:0,BAIT:0}}; renderAll(); } });
-  getJSON(`/api/history/${w}?limit=300`).then(d=>{ if(S.wallet===w){ S.hist=d; renderAll(); } }).catch(e=>{ $("act-list").innerHTML=`<div class="empty">${esc(e.message)}</div>`; });
+  getJSON(`/api/history/${w}?limit=300`).then(d=>{ if(S.wallet===w){ S.hist=d; renderAll(); } }).catch(()=>{});   // used for contacts; History reads the chain itself
   loadReclaim();
   loadCleanup();
 }
@@ -1460,21 +1471,67 @@ function renderAlerts(){
   }).join("")+CG("Wallet transfers and token listings:") : `<div class="empty">No one has targeted this wallet in the recent history. We'll keep watching.</div>`;
 }
 
+// History (#53): each transaction in plain words, a page at a time, spam hidden.
+const SOLM="11111111111111111111111111111111", STABLE_NAMES={"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v":"USDC","Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB":"USDT"};
+const H={wallet:null, entries:[], next:null, names:{}, filter:"all", busy:false, err:""};
+const histSym=m=>m===SOLM?"SOL":STABLE_NAMES[m]||H.names[m]||short(m);
+const histAmt=xs=>xs.map(x=>`${amt(x.amount)} ${esc(histSym(x.mint))}`).join(" + ");
+function histWho(a){
+  if(!a) return "someone";
+  if(a===S.wallet) return "your own wallet";
+  const twin=(S.scan?.findings||[]).flatMap(f=>f.fakes.map(x=>[x.address,f.original?.address])).find(([x])=>x===a);
+  if(twin) return `<b class="h-bad">a twin of ${safe(twin[1]||"")}</b>`;
+  const v=verifiedMap()[a]; if(v) return `${safe(a)} <span class="h-ok">verified${v.name?" · "+esc(v.name):""}</span>`;
+  if(rawSaved().includes(a)) return `${safe(a)} <span class="h-ok">saved</span>`;
+  return safe(a);
+}
+function histSpam(e){
+  if(e.spam) return true;
+  if(e.kind!=="receive") return false;
+  const fakes=new Set((S.scan?.findings||[]).flatMap(f=>f.fakes.map(x=>x.address))), ft=S.tokens?fakeTokenSet():new Map();
+  return e.in.every(x=>fakes.has(x.from)||ft.has(x.mint));
+}
+function histLine(e){
+  const ps=e.programs.length?e.programs.map(p=>p.length>30?`an unknown program ${short(p)}`:esc(p)).join(", "):"";
+  switch(e.kind){
+    case "send": return [e.out.some(x=>histWho(x.to).includes("h-bad"))?"bad":"", `Sent ${histAmt(e.out)} to ${histWho(e.out[0].to)}`];
+    case "receive": return ["", `Received ${histAmt(e.in)} from ${histWho(e.in[0].from)}`];
+    case "swap": return ["", `Swapped ${histAmt(e.out.filter(x=>x.mint!==SOLM||e.out.length===1))||histAmt(e.out)} for ${histAmt(e.in)}${ps?` on ${ps}`:""}`];
+    case "approve": return ["bad", `Gave ${e.approvals.map(a=>safe(a.delegate)).join(", ")} permission to move your tokens <button class="linkbtn" type="button" data-go-protect>Review in Protect</button>`];
+    case "revoke": return ["ok", `Took back ${e.revokes} permission${e.revokes>1?"s":""} to move your tokens`];
+    case "cleanup": return ["", [e.closed?`Closed ${e.closed} empty account${e.closed>1?"s":""}`:"", e.burned.length?`burned ${histAmt(e.burned)}`:""].filter(Boolean).join(", ")];
+    case "danger": return ["bad", e.handed.map(h=>h.what==="wallet"?`Your wallet was handed to the program ${safe(h.to)}`:`Control of ${safe(h.account)} was handed to ${safe(h.to)}`).join("; ")];
+    case "app": return ["", `Used ${ps}`];
+    case "failed": return ["muted", "A failed transaction: nothing moved"];
+    default: return ["muted", "A transaction"];
+  }
+}
+const HF={all:()=>true, money:e=>["send","receive","swap"].includes(e.kind), perm:e=>["approve","revoke","danger"].includes(e.kind), apps:e=>["app","swap","cleanup"].includes(e.kind)};
 function renderActivity(){
-  if(!S.hist) return;
-  const ft=S.tokens?fakeTokenSet():new Map();
-  let rows=S.hist.transfers.map(t=>({...t, ftok:ft.get(t.token)}));
-  if(S.actFilter==="flag") rows=rows.filter(t=>t.fake_of||t.ftok);
-  if(S.actFilter==="real") rows=rows.filter(t=>!t.fake_of&&!t.ftok);
-  $("act-list").innerHTML = rows.length ? rows.slice(0,200).map(t=>{
-    const flag=t.fake_of||t.ftok;
-    const who = t.fake_of ? `<span class="addr-t fake">${ends(t.counterparty,t.fake_of)}</span>` : `<span class="addr-t">${long(t.counterparty)}</span>`;
-    const badges=[t.fake_of?`<span class="verdict v-FAKE">Fake address · copies ${safe(t.fake_of)}</span>`:"", t.ftok?`<span class="verdict v-${t.ftok.verdict}">${LABEL[t.ftok.verdict]} token</span>`:"", t.dust&&!t.fake_of?`<span class="verdict v-UNKNOWN">Dust</span>`:""].join(" ");
-    return `<div class="item">
-      <div class="dir ${flag?"flag":""}">${t.direction==="in"?ICON.in:ICON.out}</div>
-      <div><div class="nm">${t.direction==="in"?"Received":"Sent"} ${amt(t.amount)} ${esc(t.symbol)}</div>
-        <div class="sub">${t.direction==="in"?"from":"to"} ${who}</div>${badges?`<div>${badges}</div>`:""}</div>
-      <div class="num sub">${when(t.at)}</div></div>`;}).join("")+CG("Transfers read from on-chain data.") : `<div class="empty">Nothing to show with this filter.</div>`;
+  if(H.wallet!==S.wallet) return;
+  const spam=$("hist-spam").checked, shown=H.entries.filter(e=>HF[H.filter](e) && (spam||!histSpam(e)));
+  const hidden=H.entries.filter(e=>!spam && histSpam(e)).length;
+  $("act-list").innerHTML=(shown.map(e=>{ const [cls,text]=histLine(e);
+      return `<div class="item hist ${cls}"><div class="dir ${cls==="bad"?"flag":""}">${e.kind==="receive"?ICON.in:ICON.out}</div>
+        <div><div class="nm">${text}</div><div class="sub">${e.signed?"":"Not signed by this wallet · "}${e.nonce?"<b class=\"h-bad\">could be held and sent later</b> · ":""}<a href="https://solscan.io/tx/${esc(e.sig)}" target="_blank" rel="noopener">transaction</a></div></div>
+        <div class="num sub">${e.at?when(new Date(e.at*1000).toISOString()):""}</div></div>`; }).join("")
+    ||(H.busy?"":`<div class="empty">Nothing to show with this filter${hidden?"":" yet"}.</div>`))
+    +(hidden?`<div class="hist-hidden">${hidden} spam transfer${hidden>1?"s":""} hidden (dust and bait). <button class="linkbtn" type="button" data-show-spam>Show them</button></div>`:"")
+    +(H.busy?`<div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Reading this wallet's transactions from the Solana network… a few seconds a page.</span></div>`:"")
+    +(H.err?`<p class="err" style="padding:0 1rem">${esc(H.err)} <button class="linkbtn" type="button" data-hist-retry>Try again</button></p>`:"");
+  $("hist-more").hidden=!H.next || H.busy;
+}
+async function loadHistory(more=false){
+  if(H.busy) return;
+  if(!more || H.wallet!==S.wallet) Object.assign(H,{wallet:S.wallet, entries:[], next:null, names:{}, err:""});
+  H.busy=true; renderActivity();
+  const w=S.wallet;
+  try{
+    const d=await api(`/api/txhistory/${w}?limit=5${more&&H.next?`&before=${H.next}`:""}`);
+    if(H.wallet!==w) return;
+    H.entries.push(...d.entries); H.next=d.next; Object.assign(H.names, d.names||{});
+  }catch(e){ H.err=e.message; }
+  finally{ if(H.wallet===w){ H.busy=false; renderActivity(); } }
 }
 
 // The wallet page: five sections (a sidebar on computers, tabs on phones); three have a small switch.
@@ -1492,6 +1549,7 @@ function select(id){
   $("seg-alert").hidden = top!=="t-alert"; $("seg-trade").hidden = top!=="t-trade"; $("seg-contacts").hidden = top!=="t-contacts";
   for(const b of ["s-alert","t-act","t-send","t-swap","t-req","s-contacts","t-chk","t-prove"]) $(b).setAttribute("aria-pressed", PANEL[b]===panel);
   if(panel==="p-contacts") renderContacts();
+  if(panel==="p-act" && H.wallet!==S.wallet) loadHistory();
   if(panel==="p-req"){ drawReqs(); pollReqs(); }
   if(panel==="p-prove"){ drawProofs(); pollProofs(); }
   if(location.pathname.startsWith("/wallet/")) history.replaceState(null,"",location.pathname+"#"+SECTION[top]);
@@ -2141,7 +2199,15 @@ for(const id of ["swap-out","swap-amount","swap-in"]) $(id).addEventListener("in
 for(const id of ["send-to","send-amount","send-token"]) $(id).addEventListener("input",()=>{ $("send-err").textContent=""; });
 $("connect").addEventListener("click",connect);
 document.querySelectorAll("[data-sample]").forEach(b=>b.addEventListener("click",()=>{ $("wallet").value=b.dataset.sample; open(b.dataset.sample); }));
-document.querySelectorAll("[data-f]").forEach(b=>b.addEventListener("click",()=>{ S.actFilter=b.dataset.f; document.querySelectorAll("[data-f]").forEach(x=>x.setAttribute("aria-pressed",x===b)); renderActivity(); }));
+document.querySelectorAll("[data-hf]").forEach(b=>b.addEventListener("click",()=>{ H.filter=b.dataset.hf;
+  document.querySelectorAll("[data-hf]").forEach(x=>x.setAttribute("aria-pressed", x===b)); renderActivity(); }));
+$("hist-spam").addEventListener("change",renderActivity);
+$("hist-more").addEventListener("click",()=>loadHistory(true));
+$("act-list").addEventListener("click",e=>{
+  if(e.target.closest("[data-show-spam]")){ $("hist-spam").checked=true; renderActivity(); }
+  if(e.target.closest("[data-go-protect]")) select("t-clean");
+  if(e.target.closest("[data-hist-retry]")){ H.err=""; loadHistory(H.entries.length>0); }
+});
 for(const id of Object.keys(PANEL)) $(id).addEventListener("click",()=>select(id));
 $("rescan").addEventListener("click",()=>open(S.wallet,S.own));
 $("copy").addEventListener("click",async()=>{ try{ await navigator.clipboard.writeText(S.wallet); $("copy").textContent="Copied"; }catch(e){ $("copy").textContent="Copy failed"; } setTimeout(()=>$("copy").textContent="Copy",1500); });

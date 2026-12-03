@@ -23,6 +23,7 @@ from . import guard as guard_mod
 from . import delegates as delegates_mod
 from . import prove as prove_mod
 from . import payreq as payreq_mod
+from . import history as history_mod
 from . import db as dbmod
 from . import jupiter
 from . import portfolio as portfolio_mod
@@ -284,6 +285,29 @@ def portfolio(wallet: str, fresh: bool = False):
     p["source"] = "Data by Coingecko API (wallet balances, token info, listings). Verdicts are Lookalike's."
     db.cache_put(f"port:{wallet}", SCAN_TTL, p)
     return p
+
+
+@app.get("/api/txhistory/{wallet}")
+def tx_history(wallet: str, before: str | None = None, limit: int = Query(5, ge=1, le=10)):
+    """This wallet's history in plain words (#53), a page at a time: what each transaction did to it. From the
+    Solana node, each parsed transaction cached for good; token names from CoinGecko."""
+    wallet = _valid(wallet)
+    if before and not SIG.match(before):
+        raise HTTPException(400, "That isn't a transaction signature.")
+    db = dbmod.get()
+    try:
+        out = history_mod.page(wallet, solana_tx.rpc, before=before, limit=limit, cache=(db.cache_get, db.cache_put),
+                               batch=solana_tx.rpc_batch)
+    except RuntimeError as e:
+        raise HTTPException(502, _net(e))
+    names = {}
+    for m in history_mod.symbols(out["entries"])[:8]:
+        try:
+            names[m] = (cg().token_info(m) or {}).get("symbol")
+        except Exception:
+            pass
+    out["names"] = {m: n for m, n in names.items() if n}
+    return out
 
 
 @app.get("/api/history/{wallet}")

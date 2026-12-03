@@ -123,7 +123,7 @@ class Watcher:
         for s in reversed(sigs):                         # oldest first
             if s.get("err"):
                 continue
-            tx = self.rpc("getTransaction", [s["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0}])
+            tx = self.rpc("getTransaction", [s["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1}])
             if not tx:
                 continue
             p = parse_tx(tx, twin["address"])
