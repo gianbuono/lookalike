@@ -77,11 +77,13 @@ def main():
         print("ok  the link can't be used twice")
 
         # A link where the expected address is a copy: Ana proves her real one, the requester is warned.
-        req.click("[data-pv-new]")                                # the form comes back for another link
+        assert req.is_visible("#pv-form"), "once verified, the form comes back by itself"
         req.fill("#pv-name", "Ana again")
         req.fill("#pv-expected", str(Keypair().pubkey()))
         req.click("#pv-create")
-        link2 = req.locator("#pv-done .pv-link code").first.inner_text(timeout=10000)
+        req.wait_for_selector("#pv-done:not([hidden]) .pv-link code", timeout=10000)
+        link2 = req.locator("#pv-done .pv-link code").first.inner_text()
+        assert link2 != link
         assert "Your links" in req.inner_text("#pv-list")       # the first one moved below
         sp.goto(link2)
         sp.click("#pf-go")
@@ -90,6 +92,10 @@ def main():
         assert "different address" in req.inner_text(".pv-req.bad h3")
         req.screenshot(path=str(OUT / "8-prove-mismatch.png"))
         print("ok  a mismatch with the address you were given is flagged in red")
+        n = req.locator("#pv-list .pv-req").count()
+        req.locator("#pv-list [data-pv-del]").first.click()
+        assert req.locator("#pv-list .pv-req").count() == n - 1
+        print("ok  finished links return the form by themselves and can be dismissed")
         b.close()
     print("prove e2e: all passed")
 

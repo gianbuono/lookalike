@@ -517,6 +517,10 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .prot{padding:1rem 1.1rem;margin-top:12px}
 .prot p{font-size:.88rem;margin:.2rem 0 .5rem}
 .prot-act{display:flex;gap:.5rem;flex-wrap:wrap}
+.pv-req{position:relative}
+.pv-req .dismiss{position:absolute;top:.6rem;right:.6rem}
+.pv-req.flash{animation:flash 2.4s ease-out 1}
+@keyframes flash{0%{box-shadow:0 0 0 4px color-mix(in srgb,var(--real) 55%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
 .ready{border:2px solid var(--real);border-radius:14px;padding:1rem 1.1rem;background:var(--surface);margin:.2rem 0 .7rem}
 .ready h3{margin:0 0 .35rem;font:700 1.08rem var(--display);color:var(--real)}
 .ready p{margin:.25rem 0;font-size:.9rem}
@@ -2396,7 +2400,15 @@ function showProve(){
   document.title="Prove it's their wallet · Lookalike"; hideMain(); placeTools(false); $("prove-view").hidden=false;
   drawProofs(); pollProofs();
 }
-function proofCard(p){
+function proofCard(p){ return finished(proofCard0(p), p.status!=="waiting", p.code, "pv", S.pvJustDone); }
+function reqCard(r){ return finished(reqCard0(r), r.status!=="open", r.code, "rq", S.rqJustDone); }
+// A finished link (verified, paid, expired) can be dismissed; the one that just finished is highlighted once.
+function finished(html, done, code, kind, just){
+  if(!done) return html;
+  const btn=`<button class="mini dismiss" type="button" data-${kind}-del="${esc(code)}">Dismiss</button>`;
+  return html.replace(/^<div class="pv-req([^"]*)">/, (m,c)=>`<div class="pv-req${c}${code===just?" flash":""}">${btn}`);
+}
+function proofCard0(p){
   const link=`${location.origin}/p/${p.code}`, who=p.name?esc(p.name):"They";
   if(p.status==="verified"){
     const bad=p.matches===false;
@@ -2417,8 +2429,9 @@ function linkBox(link){
   return `<div class="pv-link big"><code>${esc(link)}</code><button class="btn" type="button" data-copy="${esc(link)}">Copy link</button>${navigator.share?`<button class="btn ghost" type="button" data-share="${esc(link)}">Share</button>`:""}</div>`;
 }
 function drawProofs(){
-  const l=proofList(), cur=l.find(p=>p.code===S.pvCurrent);
-  $("pv-form").hidden=!!cur; $("pv-done").hidden=!cur;
+  const l=proofList(); let cur=l.find(p=>p.code===S.pvCurrent);
+  if(cur && cur.status!=="waiting"){ S.pvJustDone=cur.code; S.pvCurrent=null; cur=null; }
+  $("pv-form").hidden=!!cur; $("pv-done").hidden=!cur; if(!cur) $("pv-done").innerHTML="";
   if(cur){
     const who=cur.name?esc(cur.name):"them";
     $("pv-done").innerHTML=(cur.status==="waiting"
@@ -2458,6 +2471,8 @@ $("pv-form").addEventListener("submit",async e=>{
 document.addEventListener("click",e=>{
   if(e.target.closest("[data-pv-new]")){ S.pvCurrent=null; drawProofs(); $("pv-name").focus(); return; }
   if(e.target.closest("[data-rq-new]")){ S.rqCurrent=null; drawReqs(); $("rq-amount").focus(); return; }
+  const pd=e.target.closest("[data-pv-del]"); if(pd){ saveProofs(proofList().filter(p=>p.code!==pd.dataset.pvDel)); drawProofs(); return; }
+  const rd=e.target.closest("[data-rq-del]"); if(rd){ saveReqs(reqList().filter(r=>r.code!==rd.dataset.rqDel)); drawReqs(); return; }
 }, true);
 document.addEventListener("click",e=>{
   const c=e.target.closest("[data-copy]"); if(c){ navigator.clipboard?.writeText(c.dataset.copy); c.textContent="Copied"; setTimeout(()=>c.textContent=c.dataset.copy.startsWith("http")?"Copy link":"Copy address",1500); }
@@ -2549,7 +2564,7 @@ function payUrl(r){
 function showRequest(){
   document.title="Request a payment · Lookalike"; hideMain(); placeTools(false); $("req-view").hidden=false; drawReqs(); pollReqs();
 }
-function reqCard(r){
+function reqCard0(r){
   const link=`${location.origin}/r/${r.code}`;
   const head=`${esc(r.amount)} ${esc(r.symbol)}${r.label?` · ${esc(r.label)}`:""}`;
   if(r.status==="paid") return `<div class="pv-req ok"><h3>Paid: ${head}</h3><p>From ${esc(short(r.paid_by))} on ${new Date(r.paid_at*1000).toLocaleString()} · <a href="https://solscan.io/tx/${esc(r.paid_tx)}" target="_blank" rel="noopener">transaction</a></p></div>`;
@@ -2560,8 +2575,9 @@ function reqCard(r){
     <p class="sub">It turns to "Paid" here by itself once the payment lands.</p></div>`;
 }
 function drawReqs(){
-  const l=reqList(), cur=l.find(r=>r.code===S.rqCurrent);
-  $("rq-form").hidden=!!cur; $("rq-done").hidden=!cur;
+  const l=reqList(); let cur=l.find(r=>r.code===S.rqCurrent);
+  if(cur && cur.status!=="open"){ S.rqJustDone=cur.code; S.rqCurrent=null; cur=null; }
+  $("rq-form").hidden=!!cur; $("rq-done").hidden=!cur; if(!cur) $("rq-done").innerHTML="";
   if(cur){
     const what=`${esc(cur.amount)} ${esc(cur.symbol)}${cur.label?` for ${esc(cur.label)}`:""}`;
     $("rq-done").innerHTML=(cur.status==="open"
