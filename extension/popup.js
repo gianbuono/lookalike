@@ -21,7 +21,21 @@ $("add").addEventListener("click", async () => {
   if (s.wallets.length >= 5) { $("err").textContent = "Up to 5 wallets."; return; }
   await chrome.storage.local.set({wallets: [...new Set([...s.wallets, a])]});
   $("new").value = "";
-  load();
+  $("page").addEventListener("click", async () => {
+  $("page-res").textContent = "Checking…";
+  const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
+  let r = null;
+  try { r = await chrome.tabs.sendMessage(tab.id, {kind: "checkPage"}); } catch (e) {}
+  if (!r) { $("page-res").textContent = "This page can't be checked (browser pages and the extension store are off limits). Reload it if you just installed Lookalike."; return; }
+  const parts = [];
+  if (r.twins) parts.push(`${r.twins} twin${r.twins > 1 ? "s" : ""} (red)`);
+  if (r.contacts) parts.push(`${r.contacts} of your contacts`);
+  if (r.own) parts.push(`${r.own} of your wallets`);
+  $("page-res").textContent = parts.length ? `Marked: ${parts.join(", ")}.` :
+    (r.lists ? "Nothing on this page matches a known twin or your contacts." : "Add a wallet above first, so there's something to match against.");
+});
+
+load();
 });
 
 $("wallets").addEventListener("click", async e => {

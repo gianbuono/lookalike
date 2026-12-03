@@ -30,7 +30,7 @@ from . import swap as swap_mod
 from . import tokens as token_check
 from .check import check_address
 from .coingecko import CoinGecko
-from .detect import find_lookalikes, is_dust, transfers_from_coingecko
+from .detect import build_contacts, find_lookalikes, is_dust, transfers_from_coingecko
 from .twinscore import Graph, score_address
 from .limits import RateLimiter, client_ip
 
@@ -41,7 +41,7 @@ SCAN_TTL = 300  # seconds a wallet's history is reused before reading CoinGecko 
 app = FastAPI(title="Lookalike")
 _cg = None
 _limits = RateLimiter()
-UNLIMITED = {"/api/config", "/api/usage", "/api/attacks", "/api/cases"}   # none of these call CoinGecko
+UNLIMITED = {"/api/config", "/api/usage", "/api/attacks", "/api/cases", "/api/known-twins"}   # none of these call CoinGecko
 
 
 @app.middleware("http")
@@ -207,6 +207,29 @@ def guard_address(req: GuardRequest):
                            history=lambda w: _history(w, 5)[0],
                            check=lambda tr, a, saved: check_address(tr, a, saved_contacts=saved, graph=_graph()),
                            known_twin=_known_twin, contract=_contract)
+
+
+@app.get("/api/known-twins")
+def known_twins():
+    """Every twin in the attack graph with the address it copies, for the extension to mark on pages locally:
+    the page's addresses never leave the browser. Read from the tracker's table; no CoinGecko call."""
+    try:
+        rows = dbmod.get().all("SELECT address, imitates FROM twins")
+    except Exception:
+        rows = []
+    return {"at": int(time.time()), "twins": [[r["address"], r["imitates"]] for r in rows]}
+
+
+@app.get("/api/marks/{wallet}")
+def marks(wallet: str):
+    """One wallet's contacts and the twins planted next to them: the extension keeps this list on the device and
+    marks matching addresses on any page itself."""
+    tr, _ = _history(_valid(wallet), 5)
+    twins = [[x.address, f.original.address] for f in find_lookalikes(tr) if f.verdict == "fake" for x in f.fakes]
+    fake = {t for t, _ in twins}
+    contacts = [c.address for c in build_contacts(tr).values()
+                if c.moved_value and not c.only_dust_in and c.address not in fake]
+    return {"wallet": wallet, "twins": twins, "contacts": contacts[:500]}
 
 
 @app.get("/api/check")

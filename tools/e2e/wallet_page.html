@@ -4,6 +4,12 @@
 <h1>Fake dApp</h1>
 <p>A Wallet Standard wallet and an older injected provider, both fake: they "sign" by echoing the transaction.</p>
 <label>Withdraw to <input id="to" style="width:420px"></label>
+<h2>Recent activity (as an explorer shows it)</h2>
+<ul>
+  <li>Received 0.00001 SOL from <a href="/account/3iAqabkBrNd9pNzGei89F182okpYkdriJNEzkpWBjbVK">3iAq…jbVK</a></li>
+  <li>Sent 12 USDC to 3iAqDuNqJNxrapmdwiUtsM9jrgaiBLCFNzFeCA57jbVK</li>
+  <li>Signature 5njTA5sJ1RzVFGZWbXTkHoYfgMPS5JmdrNLmzcqAxaBjRL1vJz8VdMB7r3Xmv4ZLWUjsS3wP7tYH7dCqyALXfYkh (not an address)</li>
+</ul>
 <script>
 const W = "8N2ssXZGJbvVLszanERuCJpLZd2nuADgpZwLkDDxwNnS";
 const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));

@@ -72,6 +72,15 @@ def main():
         page.wait_for_timeout(1500)
         page.screenshot(path=str(OUT / "4-paste-twin.png"))
         print("ok  pasting a twin into a field shows the badge and the warning")
+        # Nothing is marked until the person asks ("Check this page" in the menu or the right-click menu).
+        assert page.locator("lookalike-mark").count() == 0
+        r = sw.evaluate("""async () => { const [t] = await chrome.tabs.query({active: true});
+                                          return chrome.tabs.sendMessage(t.id, {kind: 'checkPage'}); }""")
+        page.wait_for_timeout(800)
+        assert r["twins"] == 1 and r["contacts"] == 1, r
+        assert page.locator('lookalike-mark[data-kind="twin"]').count() == 1
+        page.screenshot(path=str(OUT / "5-check-page.png"))
+        print("ok  'Check this page' marks the twin (by its link) and the real contact, only when asked")
         ctx.close()
     print("extension e2e: all passed")
 

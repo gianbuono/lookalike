@@ -8,6 +8,35 @@ const DEFAULTS = {
   signing: true,        // check signing requests
   addresses: true       // check copied and pasted addresses
 };
+const MARKS_TTL = 12 * 60 * 60 * 1000;
+
+// The lists the content script marks pages with, kept on this device: every known twin from Lookalike's attack
+// tracker, and each protected wallet's contacts with the twins planted next to them. Pages are matched against
+// these locally; no address on a page is ever sent anywhere.
+async function get(api, path) {
+  const r = await fetch(api + path);
+  if (!r.ok) throw new Error(`Lookalike answered ${r.status}`);
+  return r.json();
+}
+async function refreshMarks() {
+  const s = await settings();
+  const map = {};
+  try {
+    for (const [twin, real] of (await get(s.api, "/api/known-twins")).twins || []) map[twin] = ["known", real || null, null];
+  } catch (e) {}
+  for (const w of s.wallets) {
+    try {
+      const m = await get(s.api, `/api/marks/${w}`);
+      for (const c of m.contacts || []) if (!map[c]) map[c] = ["contact", null, w];
+      for (const [twin, real] of m.twins || []) map[twin] = ["twin", real, w];
+    } catch (e) {}
+    for (const c of s.contacts[w] || []) if (!map[c] || map[c][0] === "contact") map[c] = ["contact", null, w];
+  }
+  for (const w of s.wallets) map[w] = ["own", null, w];
+  const marks = {at: Date.now(), wallets: s.wallets.join(","), map};
+  await chrome.storage.local.set({marks});
+  return marks;
+}
 const GUARD_TTL = 10 * 60 * 1000;
 const guardCache = new Map();   // address -> {at, result}
 
@@ -51,6 +80,12 @@ async function handle(msg, sender) {
     guardCache.clear();
     return {ok: true, wallets};
   }
+  if (msg.kind === "marks") {            // the content script found the lists missing or stale
+    const m = (await chrome.storage.local.get("marks")).marks;
+    if (!msg.force && m && Date.now() - m.at < MARKS_TTL && m.wallets === s.wallets.join(",")) return {ok: true};
+    await refreshMarks();
+    return {ok: true};
+  }
   if (msg.kind === "status") {
     return {wallets: s.wallets, names: s.names, signing: s.signing, addresses: s.addresses, api: s.api,
             version: chrome.runtime.getManifest().version};
@@ -63,4 +98,19 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return true;   // answer asynchronously
 });
 
-chrome.storage.onChanged.addListener(() => guardCache.clear());
+chrome.storage.onChanged.addListener(changes => {
+  guardCache.clear();
+  if (changes.wallets || changes.contacts) refreshMarks();
+});
+chrome.runtime.onInstalled.addListener(() => {
+  refreshMarks();
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({id: "lookalike-page", title: "Lookalike: check this page", contexts: ["page", "link"]});
+    chrome.contextMenus.create({id: "lookalike-selection", title: "Lookalike: check this address", contexts: ["selection"]});
+  });
+});
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (!tab || tab.id == null) return;
+  if (info.menuItemId === "lookalike-page") chrome.tabs.sendMessage(tab.id, {kind: "checkPage"});
+  if (info.menuItemId === "lookalike-selection") chrome.tabs.sendMessage(tab.id, {kind: "checkSelection", text: info.selectionText || ""});
+});
