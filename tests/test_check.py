@@ -1,5 +1,5 @@
 from lookalike.check import check_address
-from tests.test_detect import FAKE, REAL, dust, load_real, t
+from tests.test_detect import FAKE, REAL, SOL, dust, load_real, t
 
 
 def test_known_contact():
@@ -67,3 +67,13 @@ def test_a_dust_only_sender_whose_contact_is_older_than_the_history_is_flagged()
     from lookalike.send import recipient_check
     r = recipient_check([dust(FAKE, 2)], FAKE, ())
     assert r["level"] == "warn" and r["title"] == "It only ever sent you dust"
+
+
+
+def test_a_twin_that_sends_a_little_more_than_dust_is_never_a_known_contact():
+    # Claims review (medium): 0.0002 SOL is above the dust line, so both looked like contacts and the twin was "known"
+    from lookalike.send import recipient_check
+    hist = [t("out", REAL), t("in", FAKE, token=SOL, amount="0.0002", minutes=2, symbol="SOL")]
+    r = check_address(hist, FAKE)
+    assert r["verdict"] == "unknown" and r["lookalike_of"] == [REAL]
+    assert recipient_check(hist, FAKE, ())["level"] == "warn"

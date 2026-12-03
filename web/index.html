@@ -1132,7 +1132,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <div><b>Hidden permissions</b><p>An approval that quietly lets someone take your coins later (a “drainer”).</p><em>Caught by running it as your wallet first.</em></div>
       <div><b>Coins you can't sell</b><p>Buying works; selling never will.</p><em>A real way to sell checked with CoinGecko and Jupiter.</em></div>
       <div><b>Unfair trades</b><p>A price far from the market, or a link that gives back a fraction of what it takes.</p><em>Every amount priced with CoinGecko before you approve.</em></div>
-      <div><b>Apps that can change</b><p>A brand-new app one person can rewrite at any time.</p><em>Who controls it, and since when, read from Solana.</em></div>
+      <div><b>Apps that can change</b><p>An app one person can rewrite at any time, changed in the last few days.</p><em>Who controls it, and since when, read from Solana.</em></div>
     </div>
 
     <h2 class="sec">How it decides</h2>
@@ -1716,7 +1716,7 @@ async function check(address){
 // Contract check (#38): a program address gets what it is and who can change it, not a Twin Score.
 function contractBox(c){
   const cls=c.level==="clear"?"known":c.level==="suspicious"?"fake":"unknown";
-  const head=c.level==="suspicious"?"Careful: a brand-new program one key can change.":c.level==="clear"?`A program: ${esc(c.name||"built into Solana")}.`:"A program Lookalike doesn't know.";
+  const head=c.level==="suspicious"?"Careful: a program one key can change, updated in the last few days.":c.level==="clear"?`A program: ${esc(c.name||"built into Solana")}.`:"A program Lookalike doesn't know.";
   return `<div class="answer ${cls}"><h3>${head}</h3><p>This address is a program (a smart contract), not a person's wallet. Don't send money to it directly: what it does with it is up to its code.</p>
     <ul class="ctr">${c.reasons.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>
     <p class="sub"><a href="https://solscan.io/account/${esc(c.address)}" target="_blank" rel="noopener">See it on Solscan</a>${c.repo?` · <a href="${esc(c.repo)}" target="_blank" rel="noopener">source</a>`:""}</p></div>`;

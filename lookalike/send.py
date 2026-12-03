@@ -48,6 +48,11 @@ def _recipient(r, to):
             how = f"a known contact: it has sent this wallet {r['received_from']}×"
         return {"name": "recipient", "level": "ok", "title": "Known recipient",
                 "detail": f"{_short(to)} is {how}."}
+    if r.get("lookalike_of"):
+        o = r["lookalike_of"][0]
+        return {"name": "recipient", "level": "warn", "title": f"It looks like {_short(o)}, another address you deal with",
+                "detail": f"Same start and end as {_short(o)}. One of them may be a planted copy. Confirm with the person "
+                          "which one is theirs before sending.", "imitates": o}
     if r.get("dust_only"):
         return {"name": "recipient", "level": "warn", "title": "It only ever sent you dust",
                 "detail": "That's how twins are planted. It doesn't copy any contact in the transfers we read, but "

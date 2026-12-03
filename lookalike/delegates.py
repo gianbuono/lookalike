@@ -52,7 +52,7 @@ def who(delegate, rpc, known_twin=None, contract=None):
         extra = " ".join((c or {}).get("reasons") or [])
         risky = (c or {}).get("level") == "suspicious"
         return {"kind": "program", "level": "block" if risky else "warn",
-                "label": "A brand-new program one key can change" if risky else "A program Lookalike doesn't know",
+                "label": "A recently updated program one key can change" if risky else "A program Lookalike doesn't know",
                 "detail": f"Controlled by the program {_short(owner)}. {extra} Revoke it unless you know this app."}
     return {"kind": "unknown", "level": "warn", "label": "An address controlled by a program",
             "detail": "No program could be identified behind it. Revoke it unless you know why it's there."}

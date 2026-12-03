@@ -73,6 +73,12 @@ def guard(address, wallets, contacts, *, history, check, known_twin=None, contra
                     "detail": f"It imitates {_short(r['imitates'])}: it {r.get('reason', 'only ever sent dust')}. "
                               "Use the real contact, and never copy addresses from your history.",
                     "imitates": r["imitates"], "wallet": w, "twin_score": s}
+        if r["verdict"] == "unknown" and r.get("lookalike_of") and (best is None or best["level"] == "ok"):
+            o = r["lookalike_of"][0]
+            best = {"address": address, "kind": "suspicious", "level": "warn",
+                    "label": f"Looks like {_short(o)}", "imitates": o,
+                    "detail": f"Same start and end as {_short(o)}, an address your {wname(w)} deals with. One of them "
+                              "may be a planted copy: confirm which one is theirs.", "wallet": w, "twin_score": s}
         if r["verdict"] == "unknown" and r.get("dust_only") and best is None:
             best = {"address": address, "kind": "suspicious", "level": "warn",
                     "label": "Only ever sent you dust",

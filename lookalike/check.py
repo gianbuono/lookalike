@@ -39,6 +39,15 @@ def _rule_verdict(transfers, address, saved_contacts, bait_tokens):
                     "delay_s": f.delays_s.get(address), "paid_before": bool(fake.sent_to_it),
                     "reason": "only ever sent dust, appeared after the contact it copies"}
 
+    # Two addresses with the same start and end that both moved value: a twin sending a little more than dust
+    # can look like a contact. Never "known": the person is told it looks like another address they deal with.
+    # (An address this wallet has paid stays known: the copy is the one it never paid.)
+    for f in findings:
+        me = next((x for x in f.members if x.address == address), None)
+        if f.verdict == "ask" and me and not me.n_out and address not in saved_contacts:
+            others = [x.address for x in f.members if x.address != address]
+            return {"verdict": "unknown", "lookalike_of": others, "confidence": f.confidence}
+
     c = contacts.get(address)
     if address in saved_contacts and c and c.only_dust_in and not c.moved_value:
         # Saved (or "verified" by a signature, which a twin's owner can give) yet it only ever sent dust, and it

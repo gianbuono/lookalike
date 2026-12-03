@@ -42,7 +42,7 @@ def test_a_new_unknown_program_one_key_can_change_is_suspicious():
     assert c["level"] == "suspicious" and c["authority_kind"] == "key"
     assert any("One key can change it" in r for r in c["reasons"]) and any("2 days ago" in r for r in c["reasons"])
     row = as_check(c)
-    assert row["level"] == "warn" and "brand-new program" in row["title"]
+    assert row["level"] == "warn" and "updated in the last 7 days" in row["title"]
 
 
 def test_an_unknown_program_held_by_a_multisig_is_unknown_not_suspicious():

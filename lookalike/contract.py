@@ -39,6 +39,19 @@ MORE_KNOWN = {
     "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy": "Stake pool",
     "DCA265Vj8a9CEuX1eb1LWRnDT7uK6q1xMipnNyatn23M": "Jupiter DCA",
     "jupoNjAxXgZ4rjzxzPMP4oxduvQsQtZzyknqvzYNrNu": "Jupiter limit order",
+    # common apps that used to get a needless "couldn't verify" (QA round)
+    "M2mx93ekt1fmXSVkTrUL9xVFHkmME8HTUi5Cyc5aF7K": "Magic Eden",
+    "TSWAPaqyCSx2KABk68Shruf4rp7CxcNi8hAsbdwmHbN": "Tensor swap",
+    "TCMPhJdwDryooaGtiocG1u3xcYbRpiJzb283XfCZsDp": "Tensor marketplace",
+    "T1pyyaTNZsKv2WcRAB8oVnk93mLJw2XzjtVYqCsaHqt": "Jito tips",
+    "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s": "Metaplex token metadata",
+    "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK": "Raydium CLMM",
+    "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C": "Raydium CPMM",
+    "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc": "Orca Whirlpools",
+    "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo": "Meteora DLMM",
+    "Eo7WjKq67rjJQSZxS6z3YkapzY3eMj6Xy8X5EQVn5UaB": "Meteora pools",
+    "opnb2LAfJYbRMAHHvqjCwQxanZn7ReEHp1k81EohpZb": "OpenBook v2",
+    "So1endDq2YkqhipRh3WViPa8hdiSpxWy6z3Z6tMCpAo": "Solend",
 }
 NAMES = {**KNOWN, **MORE_KNOWN}
 
@@ -134,7 +147,7 @@ def inspect(address, rpc, verified=None, now=None):
     known = out["name"] is not None or acc["owner"] == NATIVE
     new = out.get("deployed_days") is not None and out["deployed_days"] < NEW_DAYS
     if not known and out["authority_kind"] == "key" and new and not out["verified"]:
-        level, title = "suspicious", "A brand-new program one key can change"
+        level, title = "suspicious", f"A program one key can change, updated in the last {NEW_DAYS} days"
     elif not known:
         level, title = "unknown", "A program Lookalike doesn't know"
     else:
