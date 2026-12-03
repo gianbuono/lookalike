@@ -49,6 +49,7 @@ Everything is free. What changes is how much of your wallet a feature needs:
 | **Send, checked** | The recipient against your history, the token against CoinGecko, the exact transfer simulated as your wallet; offers the real contact in one tap | A transaction |
 | **Swap, checked** | Impersonator tokens, creator powers, whether you could sell back, the rate against CoinGecko's price, and a simulation | A transaction |
 | **Reclaim SOL, Clean up** | Close empty token accounts; burn fake tokens; list and revoke who can move your tokens | A transaction |
+| **Leftovers and sweep** | Small real coins (under $20) found by the scan, one tap to swap each to SOL; bring an old wallet's coins, deposits and SOL into the one you're logged in with: only the old wallet signs, coins can only go to yours, fakes are burned, the old wallet ends at zero | A transaction per step, from the old wallet |
 | **[Live attacks](https://lookalike.webuo.it/attacks)** | A tracker follows the bots across Solana: every attempt, and whether anyone paid | Nothing |
 | **[Case history](https://lookalike.webuo.it/cases)** | Two real Solana losses, verified transaction by transaction, with where Lookalike would have stopped them | Nothing |
 

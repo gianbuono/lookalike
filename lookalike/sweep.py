@@ -1,0 +1,146 @@
+"""Sweep (#55): bring what's left in another wallet you own into the wallet you're logged in with.
+
+The destination is always the logged-in wallet, taken from the session and never pasted, so a poisoned address can't
+redirect it. Only the old wallet signs (the main one doesn't need to, to receive). It runs in steps, each prepared
+from the chain as it is right then:
+
+  1. swaps:    small real coins to SOL (Lookalike's checked swap, as the old wallet), chosen per coin
+  2. accounts: real coins moved to the main wallet; fake ones burned; every emptied account closed, its deposit
+               back to the old wallet so it can pay the next fees (a few transactions if there are many)
+  3. sol:      all the SOL left, minus the exact network fee, to the main wallet: the old wallet ends at zero
+
+Coins are never sent anywhere but the main wallet, and only tokens Lookalike rates as fake are ever burned.
+"""
+from solders.compute_budget import set_compute_unit_limit, set_compute_unit_price
+from solders.hash import Hash
+from solders.message import MessageV0
+from solders.pubkey import Pubkey
+from solders.signature import Signature
+from solders.system_program import TransferParams, transfer
+from solders.transaction import VersionedTransaction
+
+from .cleanup import FAKE_VERDICTS, burn_checked_ix
+from .portfolio import LEFTOVER_USD
+from .solana_tx import (SendError, close_account_ix, create_ata_idempotent, transfer_checked)
+
+MAX_TX_BYTES = 1232
+CU_MOVE, CU_BURN, CU_CLOSE = 45_000, 12_000, 4_000
+CU_SOL = 2_000                 # a plain SOL transfer with the two budget instructions
+BASE_FEE = 5_000               # lamports per signature
+
+
+def _stuck(a, owner):
+    if a["state"] == "frozen":
+        return "its creator froze it in that wallet, so it can't move or be closed"
+    if a["close_authority"] not in (None, owner):
+        return "someone else controls closing this account"
+    if a["withheld"]:
+        return "it holds transfer fees its creator must collect first"
+    return None
+
+
+def plan(source, accounts, holdings, fake, dest_mints, sol_lamports, under=LEFTOVER_USD):
+    """What a sweep would do, before anything is signed. `holdings` = {mint: portfolio holding}, `fake` = mints
+    Lookalike rates as fake, `dest_mints` = mints the main wallet already holds (moving those is free)."""
+    items, empties, stuck = [], [], []
+    for a in accounts:
+        why = _stuck(a, source)
+        if a["amount"] == "0":
+            (stuck if why else empties).append(a if not why else dict(a, reason=why))
+            continue
+        h = holdings.get(a["mint"]) or {}
+        it = {"account": a["address"], "mint": a["mint"], "symbol": h.get("symbol") or a.get("symbol") or "token",
+              "ui_amount": a["ui_amount"], "value_usd": h.get("value_usd"), "verdict": h.get("verdict") or "UNKNOWN",
+              "deposit_lamports": a["lamports"]}
+        if why:
+            stuck.append(dict(it, reason=why))
+            continue
+        if a["mint"] in fake or it["verdict"] in FAKE_VERDICTS:
+            it.update(verdict=it["verdict"] if it["verdict"] in FAKE_VERDICTS else "BAIT", action="burn",
+                      options=["burn", "leave"])
+        elif it["verdict"] == "REAL":
+            small = it["value_usd"] is not None and it["value_usd"] < under
+            it.update(action="move" if a["mint"] in dest_mints or not small else "swap",
+                      options=["swap", "move", "leave"])
+        else:                    # unlisted and not rated fake: moving it would plant an unknown token in the main wallet
+            it.update(action="leave", options=["move", "leave"])
+        items.append(it)
+    items.sort(key=lambda i: (["swap", "move", "burn", "leave"].index(i["action"]), -(i["value_usd"] or 0)))
+    return {"source": source, "sol_lamports": sol_lamports,
+            "empties": {"count": len(empties), "lamports": sum(a["lamports"] for a in empties)},
+            "items": items, "stuck": [{k: s.get(k) for k in ("account", "address", "mint", "symbol", "reason")}
+                                      for s in stuck]}
+
+
+def _tx(payer, ixs, cu, cu_price, blockhash):
+    if cu_price:
+        ixs = [set_compute_unit_limit(min(cu, 1_400_000)), set_compute_unit_price(int(cu_price))] + ixs
+    bh = Hash.from_string(blockhash) if blockhash else Hash.default()
+    msg = MessageV0.try_compile(Pubkey.from_string(payer), ixs, [], bh)
+    return VersionedTransaction.populate(msg, [Signature.default()])
+
+
+def _ops(source, dest, a, op):
+    s, d = Pubkey.from_string(source), Pubkey.from_string(dest)
+    m, prog = Pubkey.from_string(a["mint"]), Pubkey.from_string(a["program"])
+    close = close_account_ix(a["address"], source, a["program"])
+    if op == "close":
+        return [close], CU_CLOSE
+    if op == "burn":
+        return [burn_checked_ix(a["address"], a["mint"], source, a["amount"], a["decimals"], a["program"]), close], CU_BURN
+    # move: the main wallet's account for this coin (made if missing, paid by the old wallet), all of it, then close
+    return [create_ata_idempotent(s, d, m, prog), transfer_checked(s, d, m, int(a["amount"]), int(a["decimals"]), prog),
+            close], CU_MOVE
+
+
+def build_accounts_step(source, dest, accounts, fake, move=(), burn=(), cu_price=None, blockhash=None):
+    """One transaction doing as much of the accounts step as fits in Solana's size limit. Returns (tx, done, left):
+    `done` lists {"op", "mint"} for what it does, `left` how many accounts still need a transaction after it.
+    Nothing is assumed: only coins in `move` move, only fakes in `burn` are burned, every empty account is closed,
+    and everything else stays. Only the old wallet's own associated accounts are moved."""
+    if source == dest:
+        raise SendError("That's the wallet you're logged in with: pick another one to sweep.")
+    from .solana_tx import ata
+    work = []
+    for a in accounts:
+        if _stuck(a, source):
+            continue
+        if a["amount"] == "0":
+            work.append((a, "close"))
+        elif a["mint"] in burn and a["mint"] in fake:
+            work.append((a, "burn"))
+        elif a["mint"] in move and a["mint"] not in fake and str(ata(
+                Pubkey.from_string(source), Pubkey.from_string(a["mint"]), Pubkey.from_string(a["program"]))) == a["address"]:
+            work.append((a, "move"))
+    if not work:
+        return None, [], 0
+    ixs, cu, done, tx = [], 2_000, [], None
+    for a, op in work:
+        more, c = _ops(source, dest, a, op)
+        trial = _tx(source, ixs + more, cu + c, cu_price, blockhash)
+        if len(bytes(trial)) > MAX_TX_BYTES or cu + c > 1_400_000:
+            break
+        ixs, cu, tx = ixs + more, cu + c, trial
+        done.append({"op": op, "mint": a["mint"], "account": a["address"]})
+    if tx is None:
+        raise SendError("This account can't fit in a transaction.")
+    return tx, done, len(work) - len(done)
+
+
+def sol_fee(cu_price):
+    """The exact fee of the final SOL transfer: one signature plus the priority fee (rounded up, as Solana does)."""
+    return BASE_FEE + (-(-CU_SOL * int(cu_price or 0) // 1_000_000))
+
+
+def build_sol_step(source, dest, lamports, cu_price=None, blockhash=None):
+    """All the old wallet's SOL to the main wallet, minus the exact fee, so it ends at exactly zero (an account
+    may hold zero, never an amount below the rent minimum). Returns (tx, amount_lamports, fee_lamports)."""
+    if source == dest:
+        raise SendError("That's the wallet you're logged in with: pick another one to sweep.")
+    fee = sol_fee(cu_price)
+    amount = int(lamports) - fee
+    if amount <= 0:
+        return None, 0, fee
+    ix = transfer(TransferParams(from_pubkey=Pubkey.from_string(source), to_pubkey=Pubkey.from_string(dest),
+                                 lamports=amount))
+    return _tx(source, [ix], CU_SOL, cu_price, blockhash), amount, fee

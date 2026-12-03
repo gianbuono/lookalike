@@ -28,6 +28,7 @@ from . import db as dbmod
 from . import jupiter
 from . import portfolio as portfolio_mod
 from . import send as send_mod
+from . import sweep as sweep_mod
 from . import signcheck
 from . import solana_tx
 from . import swap as swap_mod
@@ -771,6 +772,91 @@ def permissions_revoke(req: OwnerRequest):
             "transaction": solana_tx.tx_base64(tx) if net is not None else None, "checks": checks}
 
 
+# -- sweep another wallet into the logged-in one (#55) ----------------------------------------------------------
+def _sweep_pair(source, to):
+    source, to = _valid(source), _valid(to)
+    if source == to:
+        raise HTTPException(400, "That's the wallet you're logged in with: connect the other one to sweep it.")
+    return source, to
+
+
+def _fake_mints(owner):
+    return {m for m, v in _fake_verdicts(owner).items() if v.get("verdict") in cleanup_mod.FAKE_VERDICTS}
+
+
+@app.get("/api/sweep/{source}")
+def sweep_plan(source: str, to: str):
+    """What sweeping `source` into `to` (the logged-in wallet) would do, per coin, before anything is signed."""
+    source, to = _sweep_pair(source, to)
+    try:
+        accts = solana_tx.token_accounts(source)
+        holdings = {h["mint"]: h for h in portfolio(source).get("holdings", [])}
+        dest = solana_tx.Pubkey.from_string(to)
+        dest_mints = {a["mint"] for a in solana_tx.token_accounts(to)
+                      if a["address"] == str(solana_tx.ata(dest, solana_tx.Pubkey.from_string(a["mint"]),
+                                                           solana_tx.Pubkey.from_string(a["program"])))}
+        lamports = solana_tx.rpc("getBalance", [source])["value"]
+        p = sweep_mod.plan(source, accts, holdings, _fake_mints(source), dest_mints, lamports)
+    except RuntimeError as e:
+        raise HTTPException(502, _net(e))
+    for it in p["items"]:
+        it["dest_has"] = it["mint"] in dest_mints
+    p.update(to=to, source_note="Data by Coingecko API (holdings, values, listings). Verdicts are Lookalike's.")
+    return p
+
+
+class SweepRequest(BaseModel):
+    source: str
+    to: str
+    step: str                              # "accounts" or "sol"
+    move: list[str] = []                   # coins to move to the logged-in wallet (nothing else moves)
+    burn: list[str] = []                   # fake tokens to burn (only ones Lookalike rates as fake)
+
+
+@app.post("/api/sweep/prepare")
+def sweep_prepare(req: SweepRequest):
+    """Build and simulate the next transaction of the sweep, from the chain as it is now. Swaps go through
+    /api/swap/prepare first; then the accounts step (repeat until it says done); then the SOL step."""
+    source, to = _sweep_pair(req.source, req.to)
+    if req.step not in ("accounts", "sol"):
+        raise HTTPException(400, "Unknown step.")
+    try:
+        price, bh = solana_tx.priority_price([source]), _fresh_blockhash()
+        if req.step == "accounts":
+            # straight from the chain at "confirmed": the step before this one has just landed
+            accts = solana_tx._token_accounts(source, commitment="confirmed")
+            tx, done, left = sweep_mod.build_accounts_step(source, to, accts,
+                                                           _fake_mints(source), set(req.move), set(req.burn),
+                                                           price, bh)
+            if tx is None:
+                return {"status": "done", "transaction": None, "done": [], "left": 0}
+            n = {op: sum(d["op"] == op for d in done) for op in ("move", "burn", "close")}
+            what = ", ".join(f"{v} {k}" for k, v in (("moved to your wallet", n["move"]), ("burned (fake)", n["burn"]),
+                                                     ("emptied account closed", n["close"])) if v)
+            net, checks = _simulated(source, tx, lambda net: (
+                f"We ran this exact transaction as the old wallet: {what}. Coins go only to {to[:4]}…{to[-4:]}; "
+                f"the deposits come back to the old wallet ({net:+.6f} SOL there), and move with the last step."))
+            return {"status": "ok" if net is not None else "blocked", "done": done, "left": left,
+                    "transaction": solana_tx.tx_base64(tx) if net is not None else None, "checks": checks}
+        lamports = solana_tx.rpc("getBalance", [source, {"commitment": "confirmed"}])["value"]
+        tx, amount, fee = sweep_mod.build_sol_step(source, to, lamports, price, bh)
+        if tx is None:
+            return {"status": "done", "transaction": None, "amount_sol": 0, "fee_sol": fee / 1e9}
+        sim = solana_tx.simulate(tx, watch=[source, to])
+        if not sim["ok"]:
+            return {"status": "blocked", "transaction": None, "checks": [
+                {"name": "simulation", "level": "block", "title": "Simulated: it would fail", "detail": sim["error"]}]}
+        return {"status": "ok", "transaction": solana_tx.tx_base64(tx), "amount_sol": amount / 1e9, "fee_sol": fee / 1e9,
+                "checks": [{"name": "simulation", "level": "ok", "title": "Simulated: it goes through",
+                            "detail": f"We ran this exact transaction as the old wallet: {amount / 1e9:.6f} SOL goes to "
+                                      f"{to[:4]}…{to[-4:]}, {fee / 1e9:.6f} SOL is the network fee, and the old wallet "
+                                      "ends at zero."}]}
+    except solana_tx.SendError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, _net(e))
+
+
 @app.get("/api/balance/{wallet}")
 def balance(wallet: str, mint: str = "SOL"):
     """The exact on-chain balance of SOL or a token (CoinGecko's balance view can lag)."""
@@ -790,7 +876,7 @@ def balance(wallet: str, mint: str = "SOL"):
 
 
 # -- anonymous counters (#31) -------------------------------------------------------------------------------
-EVENTS = {"connect", "first_result", "signed_send", "signed_swap", "signed_reclaim", "signed_cleanup", "signed_revoke", "sign_checked", "ext_protect", "prove_link", "prove_signed", "request_created", "request_paid"}
+EVENTS = {"connect", "first_result", "signed_send", "signed_swap", "signed_reclaim", "signed_cleanup", "signed_revoke", "sign_checked", "ext_protect", "prove_link", "prove_signed", "request_created", "request_paid", "signed_sweep"}
 
 
 class Event(BaseModel):

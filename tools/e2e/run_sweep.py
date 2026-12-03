@@ -1,0 +1,84 @@
+"""Sweep (#55): logged in with a main wallet, connect an old one (an account switch, as in Phantom), see what would
+move, change a choice, start. The fake wallet can't really sign, so the run stops at the first approval: what's
+checked is that the first step is prepared and handed to the OLD account, never the main one.
+
+    docker compose up -d web
+    docker run --rm --network host -v "$PWD:/w" -w /w/tools/e2e lk-pw sh -c 'pip install -q solders; python run_sweep.py'
+"""
+import pathlib
+
+from playwright.sync_api import sync_playwright
+from solders.keypair import Keypair
+
+from phone_pass import W as OLD
+
+OUT = pathlib.Path(__file__).resolve().parent / "out"
+BASE = "http://localhost:8000"
+MAIN = str(Keypair().pubkey())          # a fresh, empty wallet: the one you're logged in with
+WALLET = """
+(() => {
+  window.__acct = "%s"; window.__signs = [];
+  const wallet = {
+    version: "1.0.0", name: "Phantom", icon: "data:,", chains: ["solana:mainnet"],
+    get accounts() { return [{address: window.__acct, publicKey: new Uint8Array(32), chains: ["solana:mainnet"], features: []}]; },
+    get features() { return {
+      "standard:connect": {version: "1.0.0", connect: async () => ({accounts: this.accounts})},
+      "solana:signTransaction": {version: "1.0.0", signTransaction: async ({account, transaction}) => {
+        window.__signs.push(account.address); return [{signedTransaction: transaction}]; }}
+    }; }
+  };
+  class E extends Event { #d; constructor(cb){ super("wallet-standard:register-wallet"); this.#d = cb; }
+    get detail(){ return this.#d; } get type(){ return "wallet-standard:register-wallet"; } }
+  window.addEventListener("wallet-standard:app-ready", ({detail: api}) => api.register(wallet));
+  window.dispatchEvent(new E(({register}) => register(wallet)));
+})();
+""" % MAIN
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        ctx = b.new_context(viewport={"width": 1200, "height": 1000}, color_scheme="dark")
+        ctx.add_init_script(WALLET)
+        pg = ctx.new_page()
+        pg.goto(BASE + "/")
+        pg.click("#connect")
+        pg.wait_for_function("typeof S !== 'undefined' && S.own && S.port", timeout=90000)
+        pg.evaluate("document.getElementById('t-clean').click()")
+        pg.wait_for_selector("#sweep-box:not([hidden]) [data-sw-w]")
+        assert MAIN[:4] in pg.inner_text("#sweep-box")
+        print("ok  logged in: Protect offers to bring an old wallet's leftovers here")
+
+        pg.click("[data-sw-w]")
+        pg.wait_for_function("document.getElementById('sw-err').textContent.length > 0")
+        assert "same wallet" in pg.inner_text("#sw-err")
+        print("ok  connecting without switching accounts is caught: 'gave this same wallet'")
+
+        pg.evaluate(f"window.__acct = '{OLD}'")
+        pg.click("[data-sw-w]")
+        pg.wait_for_selector("#sweep-box .sw-sel", timeout=120000)
+        text = pg.inner_text("#sweep-box")
+        assert f"Sweep {OLD[:4]}" in text and "This wallet gets" in text and "ends at zero SOL" in text, text
+        assert "unlisted token" in text
+        n_swap = pg.evaluate("Object.values(SW.choice).filter(a => a === 'swap').length")
+        assert n_swap > 0
+        first = pg.locator("#sweep-box .sw-sel").first
+        first.select_option("leave")
+        assert pg.evaluate("Object.values(SW.choice).filter(a => a === 'swap').length") == n_swap - 1
+        pg.screenshot(path=str(OUT / "sweep-plan.png"), full_page=True)
+        print(f"ok  old wallet read: {n_swap} coins to swap by default, unlisted tokens left; a choice can change")
+
+        pg.click("#sw-go")
+        pg.wait_for_function("window.__signs.length > 0", timeout=120000)
+        assert set(pg.evaluate("window.__signs")) == {OLD}, "only the old wallet is ever asked to sign"
+        pg.wait_for_selector("#sw-steps .sw-step.bad", timeout=60000)
+        assert "nothing else was signed" in pg.inner_text("#sw-steps") or "Stopped" in pg.inner_text("#sw-steps")
+        pg.screenshot(path=str(OUT / "sweep-run.png"), full_page=True)
+        print("ok  start: the first step is prepared and handed to the old account; an unsigned one is refused, and it stops")
+        b.close()
+    print("sweep e2e: all passed")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,84 @@
+import pytest
+from solders.keypair import Keypair
+from solders.pubkey import Pubkey
+from solders.transaction import VersionedTransaction
+
+from lookalike import sweep
+from lookalike.solana_tx import TOKEN_PROGRAM, SendError, ata
+
+SRC, DEST = str(Keypair().pubkey()), str(Keypair().pubkey())
+
+
+def acct(mint=None, amount="0", decimals=6, state="initialized", close_authority=None, withheld=0, own=True):
+    mint = mint or str(Keypair().pubkey())
+    addr = str(ata(Pubkey.from_string(SRC), Pubkey.from_string(mint))) if own else str(Keypair().pubkey())
+    return {"address": addr, "mint": mint, "program": str(TOKEN_PROGRAM), "amount": amount,
+            "ui_amount": str(int(amount) / 10 ** decimals), "decimals": decimals, "lamports": 2_039_280,
+            "state": state, "close_authority": close_authority, "withheld": withheld}
+
+
+def test_plan_picks_a_sensible_default_per_coin():
+    small, big, held, unlisted, fake = (acct(amount="5000000") for _ in range(5))
+    empty, frozen = acct(), acct(amount="1", state="frozen")
+    holdings = {small["mint"]: {"symbol": "WIF", "value_usd": 3.2, "verdict": "REAL"},
+                big["mint"]: {"symbol": "JUP", "value_usd": 250.0, "verdict": "REAL"},
+                held["mint"]: {"symbol": "BONK", "value_usd": 0.4, "verdict": "REAL"},
+                unlisted["mint"]: {"symbol": "ZZZ", "value_usd": None, "verdict": "UNKNOWN"},
+                fake["mint"]: {"symbol": "USDC", "value_usd": None, "verdict": "IMPERSONATOR"}}
+    p = sweep.plan(SRC, [small, big, held, unlisted, fake, empty, frozen], holdings, {fake["mint"]},
+                   {held["mint"]}, 10_000_000)
+    act = {i["symbol"]: i["action"] for i in p["items"]}
+    assert act == {"WIF": "swap", "JUP": "move", "BONK": "move", "ZZZ": "leave", "USDC": "burn"}
+    assert [i["symbol"] for i in p["items"]][0] == "WIF"                       # swaps first
+    assert p["empties"] == {"count": 1, "lamports": 2_039_280}
+    assert len(p["stuck"]) == 1 and "froze" in p["stuck"][0]["reason"]
+    assert next(i for i in p["items"] if i["symbol"] == "USDC")["options"] == ["burn", "leave"]   # fakes never move
+
+
+def test_accounts_step_moves_burns_and_closes_to_the_right_places():
+    coin, fake, empty = acct(amount="7000000"), acct(amount="1"), acct()
+    tx, done, left = sweep.build_accounts_step(SRC, DEST, [coin, fake, empty], {fake["mint"]}, move={coin["mint"]},
+                                               burn={fake["mint"]}, cu_price=100_000)
+    assert left == 0 and sorted(d["op"] for d in done) == ["burn", "close", "move"]
+    keys = [str(k) for k in tx.message.account_keys]
+    assert keys[0] == SRC                                                       # the old wallet pays and signs
+    assert str(ata(Pubkey.from_string(DEST), Pubkey.from_string(coin["mint"]))) in keys   # the coin goes to main
+    assert len(bytes(tx)) <= sweep.MAX_TX_BYTES
+    VersionedTransaction.from_bytes(bytes(tx))
+
+
+def test_accounts_step_splits_when_too_big_and_respects_leave():
+    many = [acct(amount="1000") for _ in range(30)]
+    tx, done, left = sweep.build_accounts_step(SRC, DEST, many, set(), move={a["mint"] for a in many}, cu_price=100_000)
+    assert 0 < len(done) < 30 and left == 30 - len(done) and len(bytes(tx)) <= sweep.MAX_TX_BYTES
+
+
+def test_accounts_step_moves_and_burns_only_what_was_chosen():
+    chosen, other, fake, empty = acct(amount="5"), acct(amount="5"), acct(amount="5"), acct()
+    tx, done, left = sweep.build_accounts_step(SRC, DEST, [chosen, other, fake, empty], {fake["mint"]},
+                                               move={chosen["mint"], fake["mint"]}, burn={other["mint"]})
+    # the unchosen coin stays, a fake is never moved, a real coin is never burned; empties always close
+    assert sorted((d["op"], d["mint"]) for d in done) == sorted([("move", chosen["mint"]), ("close", empty["mint"])])
+
+
+def test_accounts_step_skips_stuck_and_non_associated_accounts():
+    tx, done, left = sweep.build_accounts_step(
+        SRC, DEST, [acct(amount="5", state="frozen"), acct(amount="5", own=False), acct(withheld=3)], set())
+    assert tx is None and done == [] and left == 0
+
+
+def test_sol_step_leaves_exactly_zero():
+    price = 150_000
+    fee = sweep.sol_fee(price)
+    assert fee == 5_000 + 300                                                   # 2,000 CU x 0.15 lamports
+    tx, amount, f = sweep.build_sol_step(SRC, DEST, 12_345_678, cu_price=price)
+    assert f == fee and amount + fee == 12_345_678
+    assert sweep.sol_fee(1) == 5_001                                            # the priority fee rounds up
+    assert sweep.build_sol_step(SRC, DEST, 4_000, cu_price=price)[0] is None    # not enough for the fee
+
+
+def test_never_sweeps_into_itself():
+    with pytest.raises(SendError):
+        sweep.build_sol_step(SRC, SRC, 10_000_000)
+    with pytest.raises(SendError):
+        sweep.build_accounts_step(SRC, SRC, [acct()], set())

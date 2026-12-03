@@ -605,6 +605,12 @@ details.alert>summary:hover{background:var(--raised)}
 .lo-row{display:flex;align-items:center;gap:.7rem;padding:.45rem 0;border-top:1px solid var(--line)}
 .lo-row .lo-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.88rem}
 .lo-row .lo-v{flex:none;font-weight:600;font-size:.88rem}
+#sweep-box .sw-list{margin:.6rem 0}
+#sweep-box .sw-sel{flex:none;max-width:9.5rem;font:inherit;font-size:.8rem;padding:.3rem .4rem;border-radius:8px;border:1px solid var(--line);background:var(--raised);color:var(--text)}
+#sweep-box .sw-sum{font-size:.9rem;margin:.6rem 0}
+#sweep-box .sw-step{font-size:.86rem;padding:.4rem 0;border-top:1px solid var(--line)}
+#sweep-box .sw-step.ok{color:var(--real)} #sweep-box .sw-step.bad{color:var(--fake)}
+#sweep-box #sw-steps{margin-top:.6rem}
 #leftovers .lo-more{margin:.3rem 0 0;font-size:.8rem;color:var(--muted)}
 @media (max-width:560px){.tabs .tab{padding-left:.5rem;padding-right:.5rem;font-size:.82rem}.tabs .tab .count{margin-left:.25rem}.seg button{padding:.35rem .55rem;font-size:.8rem}}
 
@@ -1246,6 +1252,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     <div id="p-clean" role="tabpanel" aria-labelledby="t-clean" hidden>
       <div id="reclaim" hidden></div>
       <div id="leftovers" hidden></div>
+      <div class="panel" id="sweep-box" hidden></div>
       <div class="panel" id="clean-box" aria-live="polite"></div>
       <div class="panel prot">
         <h3 class="ch-title">Protect this wallet on every site</h3>
@@ -1408,7 +1415,7 @@ function alerts(){
 }
 
 /* ---------- render ---------- */
-function renderAll(){ renderSummary(); renderPortfolio(); renderLeftovers(); renderAlerts(); renderActivity(); renderSend(); renderSwap();
+function renderAll(){ renderSummary(); renderPortfolio(); renderLeftovers(); renderSweep(); renderAlerts(); renderActivity(); renderSend(); renderSwap();
   if(!$("p-contacts").hidden) renderContacts(); }
 
 // One card on top: what's wrong, what you can get back, and the single most useful next step.
@@ -1806,6 +1813,127 @@ document.addEventListener("click",e=>{
   $("swap-in").value=b.dataset.loSwap; $("swap-out").value="SOL"; $("swap-result").innerHTML=""; $("swap-err").textContent="";
   fillMax("swap"); $("swap-form").scrollIntoView({block:"start",behavior:"smooth"});
 });
+
+/* ---------- sweep an old wallet into this one (#55): only the old wallet signs, everything lands here ---------- */
+const SW={dest:null, w:null, acct:null, source:null, plan:null, choice:{}, busy:false};
+const SW_LABEL={swap:"Swap to SOL", move:"Move as it is", burn:"Burn (fake)", leave:"Leave it"};
+function renderSweep(){
+  const box=$("sweep-box");
+  if(!S.own){ box.hidden=true; return; }
+  box.hidden=false;
+  if(SW.dest!==S.wallet) Object.assign(SW,{dest:S.wallet, w:null, acct:null, source:null, plan:null, choice:{}, busy:false});
+  if(SW.busy) return;
+  if(SW.plan) return drawSweepPlan();
+  box.innerHTML=`<h3 class="ch-title">Bring an old wallet's leftovers here</h3>
+    <p>Coins, deposits and SOL left in another wallet of yours can move into this one, <b>${short(SW.dest)}</b>. Only the old wallet signs, and nothing can go anywhere else.</p>
+    <p class="sub">In Phantom or Solflare, switch to the old account first, then connect it here. Or pick another wallet app.</p>
+    <div class="prot-act">${WALLETS.length?WALLETS.map((w,i)=>`<button class="btn sm${i?" ghost":""}" type="button" data-sw-w="${i}">Connect the old wallet${WALLETS.length>1?` · ${esc(w.name)}`:""}</button>`).join("")
+      :`<span class="sub">This needs a wallet extension, or this page open in your wallet app's browser.</span>`}</div>
+    <div class="err" id="sw-err" role="alert"></div>`;
+}
+async function sweepConnect(w){
+  $("sw-err").textContent="";
+  let a=null;
+  try{
+    const r=await w.features["standard:connect"].connect();
+    a=(r?.accounts||w.accounts||[]).find(x=>x.address!==SW.dest);
+  }catch(e){ $("sw-err").textContent=`${w.name} didn't connect.`; return; }
+  if(!a){ $("sw-err").textContent=`${w.name} gave this same wallet. Switch to the old account in ${w.name}, then tap again.`; return; }
+  SW.w=w; SW.acct=a; SW.source=a.address;
+  $("sweep-box").innerHTML=`<p class="sub"><span class="spin" aria-hidden="true"></span> Reading ${short(a.address)}: its coins, deposits and SOL…</p>`;
+  try{
+    SW.plan=await api(`/api/sweep/${a.address}?to=${SW.dest}`);
+    SW.choice=Object.fromEntries(SW.plan.items.map(i=>[i.mint,i.action]));
+    drawSweepPlan();
+  }catch(e){ SW.plan=null; renderSweep(); $("sw-err").textContent=e.message; }
+}
+function drawSweepPlan(){
+  const p=SW.plan, c=SW.choice;
+  const of=act=>p.items.filter(i=>c[i.mint]===act), val=l=>l.reduce((s,i)=>s+(i.value_usd||0),0);
+  const shown=p.items.filter(i=>!(i.verdict==="UNKNOWN" && c[i.mint]==="leave")).slice(0,40);
+  const quiet=p.items.length-shown.length, swaps=of("swap"), moves=of("move"), burns=of("burn");
+  const closing=p.empties.count+swaps.length+moves.length+burns.length;
+  const steps=swaps.length+Math.max(1,Math.ceil(closing/6))+1;
+  const parts=[`<b>${(p.sol_lamports/1e9).toFixed(4)} SOL</b> it holds`];
+  if(swaps.length) parts.push(`${usd(val(swaps))} of coins swapped to SOL`);
+  if(moves.length) parts.push(`${moves.length} coin${moves.length>1?"s":""} as they are (${usd(val(moves))})`);
+  if(closing) parts.push(`the deposits of ${closing} account${closing>1?"s":""} it closes`);
+  $("sweep-box").innerHTML=`<h3 class="ch-title">Sweep ${short(p.source)} into this wallet</h3>
+    <p>Everything goes to <b>${short(SW.dest)}</b>, the wallet you're logged in with. ${esc(SW.w.name)} asks you to approve each step as ${short(p.source)}; each one is checked and simulated first.</p>
+    ${shown.length?`<div class="sw-list">${shown.map(i=>`<div class="lo-row"><span class="lo-t"><b>${esc(i.symbol)}</b> <span class="sub">${amt(i.ui_amount)}${i.verdict==="REAL"?"":i.verdict==="UNKNOWN"?" · not listed":" · fake"}</span></span><span class="lo-v">${i.value_usd!=null?usd(i.value_usd):""}</span>
+      <select class="sw-sel" data-sw-mint="${esc(i.mint)}" aria-label="What to do with ${esc(i.symbol)}">${i.options.map(o=>`<option value="${o}"${c[i.mint]===o?" selected":""}>${SW_LABEL[o]}</option>`).join("")}</select></div>`).join("")}</div>`:""}
+    ${quiet?`<p class="sub">${quiet} unlisted token${quiet>1?"s stay":" stays"} in the old wallet: moving ${quiet>1?"them":"it"} would plant unknown tokens in this one.</p>`:""}
+    ${p.stuck.length?`<p class="sub">${p.stuck.length} account${p.stuck.length>1?"s":""} can't be touched: frozen by the coin's creator, or controlled by someone else.</p>`:""}
+    <p class="sw-sum">This wallet gets: ${parts.join(", ")}. The old wallet pays the network fees and ends at zero SOL.</p>
+    <div class="prot-act"><button class="btn" type="button" id="sw-go">Start: about ${steps} approval${steps>1?"s":""} in ${esc(SW.w.name)}</button><button class="mini" type="button" id="sw-cancel">Cancel</button></div>
+    <div id="sw-steps" aria-live="polite"></div>`;
+}
+async function sweepSign(b64, el, title){
+  el.innerHTML=`${title}: approve it in ${esc(SW.w.name)} as ${short(SW.source)}…`;
+  try{ const r=await api("/api/tx/fresh", POST({transaction:b64}));
+       if(r.blocked){ el.innerHTML=`${title}: ${esc(r.blocked)}`; el.classList.add("bad"); return false; }
+       b64=r.transaction; }catch(e){}
+  const bytes=Uint8Array.from(atob(b64),ch=>ch.charCodeAt(0)), f=SW.w.features||{};
+  let sig;
+  if(f["solana:signTransaction"]){
+    const [res]=await f["solana:signTransaction"].signTransaction({account:SW.acct, transaction:bytes, chain:"solana:mainnet"});
+    sig=(await api("/api/tx/send", POST({transaction:toB64(res.signedTransaction)}))).signature;
+  }else if(f["solana:signAndSendTransaction"]){
+    const [res]=await f["solana:signAndSendTransaction"].signAndSendTransaction({account:SW.acct, transaction:bytes, chain:"solana:mainnet"});
+    sig=b58(res.signature);
+  }else throw new Error(`${SW.w.name} can't sign transactions here.`);
+  el.innerHTML=`${title}: confirming on Solana…`;
+  const res=await confirmTx(sig), link=`<a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener">Solscan</a>`;
+  if(res.status==="confirmed"||res.status==="finalized"){ el.innerHTML=`✓ ${title} · ${link}`; el.classList.add("ok"); track("signed_sweep"); return true; }
+  el.innerHTML=`${title}: ${res.status==="failed"?`failed on-chain, ${esc(res.error||"")}`:"the network didn't confirm it"} · ${link}`; el.classList.add("bad");
+  return false;
+}
+async function runSweep(){
+  const p=SW.plan, c=SW.choice, box=$("sweep-box");
+  SW.busy=true; $("sw-go").disabled=true; $("sw-cancel").hidden=true; box.querySelectorAll("select").forEach(s=>s.disabled=true);
+  const log=$("sw-steps"), line=t=>{ const d=document.createElement("div"); d.className="sw-step"; d.innerHTML=t; log.appendChild(d); return d; };
+  const move=new Set(p.items.filter(i=>c[i.mint]==="move").map(i=>i.mint)), burn=p.items.filter(i=>c[i.mint]==="burn").map(i=>i.mint);
+  let finished=false;
+  try{
+    for(const i of p.items.filter(i=>c[i.mint]==="swap")){
+      const el=line(`Swap ${esc(i.symbol)} to SOL: checking…`);
+      let d=null; try{ d=await api("/api/swap/prepare", POST({sender:p.source, input_mint:i.mint, output_mint:"SOL", amount:i.ui_amount, acknowledge:false})); }catch(e){}
+      if(!d?.transaction){ move.add(i.mint); el.innerHTML=`${esc(i.symbol)} can't be swapped right now: it moves as it is instead.`; continue; }
+      if(!await sweepSign(d.transaction, el, `Swap ${esc(i.symbol)} to SOL`)) throw new Error("step");
+    }
+    for(let k=0; k<15; k++){
+      const d=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"accounts", move:[...move], burn}));
+      if(d.status==="done") break;
+      const n=op=>d.done.filter(x=>x.op===op).length, what=[n("move")&&`move ${n("move")} coin${n("move")>1?"s":""}`, n("burn")&&`burn ${n("burn")} fake`, n("close")&&`close ${n("close")} empty account${n("close")>1?"s":""}`].filter(Boolean).join(", ");
+      const el=line(`Accounts: ${what}…`);
+      if(!d.transaction){ el.innerHTML=`Accounts: ${esc(d.checks?.[0]?.detail||"it would fail")}`; el.classList.add("bad"); throw new Error("step"); }
+      if(!await sweepSign(d.transaction, el, `Accounts: ${what}`)) throw new Error("step");
+      if(!d.left) break;
+    }
+    const d=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"sol"}));
+    if(d.transaction){
+      const el=line(`Send ${d.amount_sol.toFixed(6)} SOL here…`);
+      if(!await sweepSign(d.transaction, el, `Send ${d.amount_sol.toFixed(6)} SOL to ${short(SW.dest)}`)) throw new Error("step");
+    }
+    finished=true;
+    line(`<b>Done.</b> ${short(p.source)} is swept into this wallet. Switch ${esc(SW.w.name)} back to ${short(SW.dest)} before you sign anything else here.`).classList.add("ok");
+  }catch(e){
+    if(e.message!=="step") line(/reject|denied|cancel/i.test(String(e.message||e))?"Stopped: you declined in the wallet. What's done stays done; nothing else was signed."
+      :`Stopped: ${esc(String(e.message||e).replace(/\.+$/,""))}. What's done stays done; nothing else was signed.`).classList.add("bad");
+    else line("Stopped here. What's done stays done; run the sweep again to finish.").classList.add("bad");
+  }finally{
+    SW.busy=false; refreshPortfolio();
+    const again=document.createElement("button"); again.className="mini"; again.type="button"; again.textContent=finished?"Sweep another wallet":"Read it again";
+    again.addEventListener("click",()=>{ if(finished){ SW.plan=null; renderSweep(); } else sweepConnect(SW.w); });
+    log.appendChild(again);
+  }
+}
+document.addEventListener("click",e=>{
+  const w=e.target.closest("[data-sw-w]"); if(w) return sweepConnect(WALLETS[+w.dataset.swW]);
+  if(e.target.closest("#sw-go")) return runSweep();
+  if(e.target.closest("#sw-cancel")){ SW.plan=null; renderSweep(); }
+});
+document.addEventListener("change",e=>{ const s=e.target.closest("[data-sw-mint]"); if(s && !SW.busy){ SW.choice[s.dataset.swMint]=s.value; drawSweepPlan(); } });
 
 /* ---------- reclaim SOL (#5) ---------- */
 async function loadReclaim(){

@@ -156,10 +156,11 @@ def token_accounts(owner, url=None):
         return [dict(a) for a in out]
 
 
-def _token_accounts(owner, url=None):
+def _token_accounts(owner, url=None, commitment=None):
     out = []
+    opts = {"encoding": "jsonParsed", **({"commitment": commitment} if commitment else {})}
     for program in (TOKEN_PROGRAM, TOKEN_2022_PROGRAM):
-        res = rpc("getTokenAccountsByOwner", [owner, {"programId": str(program)}, {"encoding": "jsonParsed"}], url)
+        res = rpc("getTokenAccountsByOwner", [owner, {"programId": str(program)}, opts], url)
         for a in res["value"]:
             info = a["account"]["data"]["parsed"]["info"]
             out.append({"address": a["pubkey"], "mint": info["mint"], "program": str(program),
@@ -417,7 +418,7 @@ def token_balance_raw(owner, mint, program, url=None):
 
 def simulate_b64(tx_b64, watch=(), url=None):
     res = rpc("simulateTransaction", [tx_b64, {
-        "encoding": "base64", "sigVerify": False, "replaceRecentBlockhash": True,
+        "encoding": "base64", "sigVerify": False, "replaceRecentBlockhash": True, "commitment": "confirmed",
         "accounts": {"addresses": list(watch), "encoding": "jsonParsed"},
     }], url)["value"]
     logs = res.get("logs") or []
@@ -428,7 +429,7 @@ def simulate_b64(tx_b64, watch=(), url=None):
 def simulate(tx, watch=(), url=None):
     """Simulate as the fee payer, signatures off, with a fresh blockhash. Returns a plain dict."""
     res = rpc("simulateTransaction", [tx_base64(tx), {
-        "encoding": "base64", "sigVerify": False, "replaceRecentBlockhash": True,
+        "encoding": "base64", "sigVerify": False, "replaceRecentBlockhash": True, "commitment": "confirmed",
         "accounts": {"addresses": list(watch), "encoding": "jsonParsed"},
     }], url)["value"]
     logs = res.get("logs") or []
