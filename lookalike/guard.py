@@ -18,7 +18,7 @@ def _short(a):
     return f"{a[:4]}…{a[-4:]}"
 
 
-def guard(address, wallets, contacts, *, history, check, known_twin=None, contract=None, names=None):
+def guard(address, wallets, contacts, *, history, check, known_twin=None, contract=None, names=None, verified=None):
     """`history(wallet)` -> transfers; `check(transfers, address, saved)` -> check_address result;
     `known_twin(address)` -> {"imitates", "targets"} or None; `contract(address)` -> contract check or
     {"program": False}; `names` -> {wallet: label} the person chose (e.g. "Phantom")."""
@@ -31,6 +31,12 @@ def guard(address, wallets, contacts, *, history, check, known_twin=None, contra
     if address in wallets:
         return {"address": address, "kind": "own", "level": "ok", "label": f"Your {wname(address)}",
                 "detail": "This is one of the wallets this browser protects.", "wallet": address}
+
+    if verified and address in verified:      # proved by its owner's signature (#39)
+        who = verified[address] or "a contact"
+        return {"address": address, "kind": "verified", "level": "ok", "label": f"Verified · {who}",
+                "detail": f"{who} proved this address is theirs by signing with it. Still check you sent the "
+                          "request to the right person."}
 
     if known_twin:
         t = known_twin(address)

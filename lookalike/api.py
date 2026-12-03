@@ -20,6 +20,7 @@ from . import inspect_tx
 from . import cleanup as cleanup_mod
 from . import contract as contract_mod
 from . import guard as guard_mod
+from . import prove as prove_mod
 from . import db as dbmod
 from . import jupiter
 from . import portfolio as portfolio_mod
@@ -184,6 +185,7 @@ class GuardRequest(BaseModel):
     wallets: list[str] = []
     contacts: dict[str, list[str]] = {}
     names: dict[str, str] = {}
+    verified: dict[str, str] = {}     # address -> name, proved by signature (#39)
 
 
 def _known_twin(address):
@@ -203,7 +205,8 @@ def guard_address(req: GuardRequest):
     wallets = [w for w in req.wallets if B58.match(w)][:guard_mod.MAX_WALLETS]
     contacts = {w: [c for c in v if B58.match(c)][:200] for w, v in req.contacts.items() if w in wallets}
     names = {w: str(n)[:24] for w, n in req.names.items() if w in wallets}
-    return guard_mod.guard(address, wallets, contacts, names=names,
+    verified = {a: str(n)[:24] for a, n in list(req.verified.items())[:500] if B58.match(a)}
+    return guard_mod.guard(address, wallets, contacts, names=names, verified=verified,
                            history=lambda w: _history(w, 5)[0],
                            check=lambda tr, a, saved: check_address(tr, a, saved_contacts=saved, graph=_graph()),
                            known_twin=_known_twin, contract=_contract)
@@ -739,7 +742,7 @@ def balance(wallet: str, mint: str = "SOL"):
 
 
 # -- anonymous counters (#31) -------------------------------------------------------------------------------
-EVENTS = {"connect", "first_result", "signed_send", "signed_swap", "signed_reclaim", "signed_cleanup", "signed_revoke", "sign_checked", "ext_protect"}
+EVENTS = {"connect", "first_result", "signed_send", "signed_swap", "signed_reclaim", "signed_cleanup", "signed_revoke", "sign_checked", "ext_protect", "prove_link", "prove_signed"}
 
 
 class Event(BaseModel):
@@ -867,6 +870,68 @@ def extension_zip():
     from fastapi import Response
     return Response(_ext_zip, media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="lookalike-extension.zip"'})
+
+
+class ProveCreate(BaseModel):
+    expected: str | None = None       # the address you were given, to compare with the one that signs
+
+
+class ProveSign(BaseModel):
+    address: str
+    signature: str                    # base64 (Wallet Standard) or base58
+
+
+@app.post("/api/prove")
+def prove_create(req: ProveCreate):
+    """Prove it's your wallet (#39): a one-time link for the person you're about to pay."""
+    expected = _valid(req.expected.strip()) if req.expected and req.expected.strip() else None
+    return prove_mod.create(dbmod.get(), expected)
+
+
+@app.get("/api/prove/{code}")
+def prove_status(code: str):
+    try:
+        return prove_mod.status(dbmod.get(), code[:40])
+    except prove_mod.ProofError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.get("/api/prove/{code}/message")
+def prove_message(code: str, address: str):
+    try:
+        return {"message": prove_mod.message_for(dbmod.get(), code[:40], _valid(address.strip()))}
+    except prove_mod.ProofError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/prove/{code}")
+def prove_sign(code: str, req: ProveSign):
+    import base64
+    raw = None
+    try:
+        raw = base64.b64decode(req.signature, validate=True)
+    except Exception:
+        pass
+    if raw is None or len(raw) != 64:
+        try:
+            from solders.signature import Signature
+            raw = bytes(Signature.from_string(req.signature))
+        except Exception:
+            raise HTTPException(400, "That signature isn't readable.")
+    try:
+        return prove_mod.verify(dbmod.get(), code[:40], _valid(req.address.strip()), raw)
+    except prove_mod.ProofError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/prove")
+def prove_page():
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/p/{code}")
+def prove_link_page(code: str):
+    return FileResponse(WEB / "index.html")
 
 
 @app.get("/sign")

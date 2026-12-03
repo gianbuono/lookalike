@@ -178,7 +178,8 @@ key.
 ## The browser extension
 
 Install from [lookalike.webuo.it/extension](https://lookalike.webuo.it/extension) (download, then *Load unpacked* in
-`chrome://extensions`). A page-level script wraps every Solana wallet a site can see (Wallet Standard wallets as they
+`chrome://extensions`). It ships as a zip for timing: Chrome Web Store reviews take days, and the store submission is in
+progress. A page-level script wraps every Solana wallet a site can see (Wallet Standard wallets as they
 register, and the older `window.solana` providers) and asks Lookalike before the wallet's own prompt; a content script
 checks copied and pasted addresses, and on request ("Check this page") marks twins and contacts on the page, matched
 on the device against lists the extension keeps; a background worker is the only part that talks to the API. The overlay lives in a

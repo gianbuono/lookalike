@@ -5,6 +5,7 @@ const DEFAULTS = {
   wallets: [],          // addresses this browser protects (public, never keys)
   names: {},            // wallet -> a label the person chose ("Phantom")
   contacts: {},         // wallet -> saved contacts, from the site
+  verified: {},         // address -> name, proved by signature on the site (#39)
   signing: true,        // check signing requests
   addresses: true       // check copied and pasted addresses
 };
@@ -64,7 +65,7 @@ async function handle(msg, sender) {
     if (!s.addresses) return {skip: true};
     const hit = guardCache.get(msg.address);
     if (hit && Date.now() - hit.at < GUARD_TTL) return hit.result;
-    const result = await post(s.api, "/api/guard", {address: msg.address, wallets: s.wallets, contacts: s.contacts, names: s.names});
+    const result = await post(s.api, "/api/guard", {address: msg.address, wallets: s.wallets, contacts: s.contacts, names: s.names, verified: s.verified});
     if (!result.error) guardCache.set(msg.address, {at: Date.now(), result});
     return result;
   }
@@ -76,7 +77,8 @@ async function handle(msg, sender) {
     const wallets = [...new Set([...(s.wallets || []), ...(msg.wallets || [])])].slice(0, 5);
     const contacts = Object.assign({}, s.contacts, msg.contacts || {});
     const names = Object.assign({}, s.names, msg.names || {});
-    await chrome.storage.local.set({wallets, contacts, names});
+    const verified = Object.assign({}, s.verified, msg.verified || {});
+    await chrome.storage.local.set({wallets, contacts, names, verified});
     guardCache.clear();
     return {ok: true, wallets};
   }

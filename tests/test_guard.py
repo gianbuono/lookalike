@@ -38,3 +38,8 @@ def test_a_program_is_not_a_person():
     r = run(PROG, contract=lambda a: {"program": True, "name": "Jupiter", "level": "clear", "reasons": []})
     assert r["kind"] == "program" and r["level"] == "info" and "Jupiter" in r["label"]
     assert run(PROG, contract=lambda a: {"program": True, "level": "suspicious", "reasons": []})["level"] == "warn"
+
+
+def test_a_verified_contact_says_so():
+    r = run(ANA, verified={ANA: "Ana"})
+    assert r["kind"] == "verified" and r["label"] == "Verified · Ana"

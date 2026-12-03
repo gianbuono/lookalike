@@ -201,7 +201,7 @@
     window.addEventListener("message", async e => {
       const d = e.data;
       if (e.source !== window || e.origin !== location.origin || !d || d.ch !== "lookalike-site" || d.type !== "protect") return;
-      const r = await send({kind: "protect", wallets: d.wallets || [], contacts: d.contacts || {}, names: d.names || {}});
+      const r = await send({kind: "protect", wallets: d.wallets || [], contacts: d.contacts || {}, names: d.names || {}, verified: d.verified || {}});
       window.postMessage({ch: "lookalike-site", type: "protected", result: r}, location.origin);
     });
   }

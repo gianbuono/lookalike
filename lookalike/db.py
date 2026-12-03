@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS payments (
 CREATE TABLE IF NOT EXISTS funders (address TEXT PRIMARY KEY, twin TEXT, tx TEXT, at TEXT);
 CREATE TABLE IF NOT EXISTS pending (tx TEXT PRIMARY KEY, body TEXT);
 -- Anonymous daily totals (#31): event name and a count per UTC day. Never an address, an IP or a visitor id.
+CREATE TABLE IF NOT EXISTS proofs (
+    code TEXT PRIMARY KEY, expected TEXT, created REAL NOT NULL, expires REAL NOT NULL,
+    address TEXT, signed_at REAL);
 CREATE TABLE IF NOT EXISTS counters (day TEXT, name TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (day, name));
 """
 

@@ -618,6 +618,20 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 .ext-grid p{margin:0;color:var(--muted);font-size:.9rem}
 .ext-steps{margin:.3rem 0;padding-left:1.2rem;line-height:1.9}
 .ext code{font-size:.85rem;padding:.05rem .3rem;border-radius:5px;border:1px solid var(--line)}
+.pv{display:grid;gap:.45rem;padding:1rem 1.1rem}
+.pv label{font-weight:600;font-size:.86rem} .pv label small{font-weight:400;color:var(--muted)}
+.pv input{padding:.6rem .75rem;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+.pv .btn{justify-self:start;margin-top:.3rem}
+.pv-req{margin-top:.9rem;border:1px solid var(--line);border-radius:12px;padding:.85rem 1rem;background:var(--surface)}
+.pv-req.ok{border-color:var(--real)} .pv-req.bad{border-color:var(--fake)}
+.pv-req h3{margin:0 0 .3rem;font-size:.98rem}
+.pv-req.ok h3{color:var(--real)} .pv-req.bad h3{color:var(--fake)}
+.pv-req p{margin:.2rem 0;font-size:.87rem}
+.pv-link{display:flex;gap:.4rem;align-items:center;margin:.4rem 0;flex-wrap:wrap}
+.pv-link code{flex:1 1 16rem;min-width:0;overflow-wrap:anywhere;font-size:.82rem;padding:.4rem .55rem;border:1px solid var(--line);border-radius:8px}
+.pf-steps{margin:0 0 .4rem;padding-left:1.2rem;font-size:.9rem;display:grid;gap:.3rem}
+#pf-wallets{display:flex;flex-wrap:wrap;gap:.45rem}
+#pf-wallets button{display:inline-flex;align-items:center;gap:.45rem}
 .sg-prog{padding:.55rem 1rem .8rem;font-size:.78rem;color:var(--muted);border-top:1px solid var(--line)}
 </style>
 </head>
@@ -721,13 +735,49 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
         <li>Click <b>Load unpacked</b> and choose the <code>lookalike-extension</code> folder.</li>
         <li>Come back to this page and protect your wallets below.</li>
       </ol>
-      <p class="sub">It's in review for the Chrome Web Store; until then it installs like this. The code is in our repository.</p>
+      <p class="sub"><b>Why a zip?</b> Timing: Chrome Web Store reviews take days, and we wanted it in your hands now. The store submission is in progress; once it's approved, installing will be one click. Same code either way, and it's in our repository.</p>
       <h3>Protect this browser</h3>
       <p id="ext-state" class="sub">Extension not detected yet. Install it, then reload this page.</p>
       <div class="field"><input id="ext-wallet" autocomplete="off" spellcheck="false" placeholder="Your Solana wallet address (public, never keys)">
         <button class="btn" id="ext-protect" type="button" disabled>Protect this wallet</button></div>
       <div class="err" id="ext-err" role="alert"></div>
       <p class="sub">The extension tells Lookalike only an address you copy or paste, or a transaction a site asks your wallet to sign, and only at that moment. Never your browsing. <a href="/privacy">Privacy</a></p>
+    </div>
+  </section>
+
+  <section id="prove-view" hidden aria-labelledby="prove-title">
+    <div class="atk-head">
+      <h1 id="prove-title">Prove it's their wallet</h1>
+      <p class="sub">A scammer can copy the first and last characters of an address, but never the owner's signature. Before you pay someone new, send them a link: they sign a short message with their wallet, and you know the address is really theirs.</p>
+    </div>
+    <form class="panel pv" id="pv-form" novalidate>
+      <label for="pv-name">Who is it for? <small>(stays in this browser)</small></label>
+      <input id="pv-name" maxlength="40" autocomplete="off" placeholder="Ana, my designer">
+      <label for="pv-expected">The address they gave you <small>(optional: we'll tell you if it matches)</small></label>
+      <input id="pv-expected" autocomplete="off" spellcheck="false" placeholder="Paste the address you were sent, if you have one">
+      <button class="btn" id="pv-create" type="submit">Create a link</button>
+      <div class="err" id="pv-err" role="alert"></div>
+      <p class="sg-note">They sign a message, not a transaction: it can't move money. The link works once and lasts 24 hours. It proves who controls the wallet, not who the person is, so send it through a channel you trust (a call, a chat you started).</p>
+    </form>
+    <div id="pv-list" aria-live="polite"></div>
+  </section>
+
+  <section id="proof-view" hidden aria-labelledby="proof-title">
+    <div class="atk-head">
+      <h1 id="proof-title">Someone asked you to prove your wallet</h1>
+      <p class="sub">They're about to send you money, and want to be sure this address is really yours, not a copy made by scammers.</p>
+    </div>
+    <div class="panel pv" id="pf-box">
+      <ol class="pf-steps">
+        <li><b>Connect your wallet.</b> It only shares your public address.</li>
+        <li><b>Sign the message.</b> Your wallet shows it in full: it names Lookalike and a one-time code, and says it can't move money.</li>
+        <li><b>Done.</b> The person who sent you the link sees that this address is yours.</li>
+      </ol>
+      <div id="pf-wallets"></div>
+      <button class="btn" type="button" id="pf-go">Connect and sign</button>
+      <div class="err" id="pf-err" role="alert"></div>
+      <div id="pf-result" aria-live="polite"></div>
+      <p class="sg-note">Lookalike will never ask you for your seed phrase or for a transaction on this page. If anything asks for those, close it.</p>
     </div>
   </section>
 
@@ -795,6 +845,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
         <a class="btn sm" href="/extension">Get the extension</a>
       </article>
     </div>
+    <p class="also"><b>Paying someone new?</b> <a href="/prove">Ask them to prove the address is theirs</a>: they sign a short message, and a copy can't.</p>
     <p class="also"><b>Connect your wallet</b> when you want Lookalike to act: <span>send, checked</span><span>buy a coin, checked</span><span>remove fake coins</span><span>take back permissions</span><span>get stuck SOL back</span></p>
   </section>
 
@@ -888,7 +939,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 
     <div id="p-chk" role="tabpanel" aria-labelledby="t-trade" hidden>
       <form class="panel" id="check-form" novalidate>
-        <p>For an address someone just sent you, or one you copied and aren't sure about. We compare it with this wallet's real contacts, and if it's a program, we check the contract: what it is and who can change it.</p>
+        <p>For an address someone just sent you, or one you copied and aren't sure about. We compare it with this wallet's real contacts, and if it's a program, we check the contract: what it is and who can change it. Paying someone new? <a href="/prove">Ask them to prove it's their wallet</a>.</p>
         <div class="field">
           <input id="addr" aria-label="Address to check" autocomplete="off" spellcheck="false" placeholder="Address you're about to send to">
           <button class="btn" type="submit">Check</button>
@@ -937,7 +988,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 
 <footer>
   <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Coingecko API</a>. CoinGecko's GT score is theirs; detection rules and verdicts are Lookalike's.</span>
-  <span><a href="/extension">Extension</a> · <a href="/sign">Check before you sign</a> · <a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
+  <span><a href="/extension">Extension</a> · <a href="/prove">Prove a wallet</a> · <a href="/sign">Check before you sign</a> · <a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
 </footer>
 
 <script>
@@ -1356,7 +1407,8 @@ async function fillMax(kind){
 
 /* ---------- send ---------- */
 const CKEY=w=>`lookalike-contacts-${w}`;
-function savedContacts(){ try{ return JSON.parse(localStorage.getItem(CKEY(S.wallet))||"[]"); }catch(e){ return []; } }
+function savedContacts(){ let l=[]; try{ l=JSON.parse(localStorage.getItem(CKEY(S.wallet))||"[]"); }catch(e){}
+  return [...new Set([...l, ...Object.keys(verifiedMap())])]; }
 function saveContact(address){
   const list=savedContacts(); if(list.includes(address)) return;
   list.unshift(address); try{ localStorage.setItem(CKEY(S.wallet), JSON.stringify(list.slice(0,30))); }catch(e){}
@@ -1440,6 +1492,8 @@ function renderSendResult(d){
   const onlySim=d.status==="blocked" && !d.checks.some(c=>c.level==="block" && c.name!=="simulation");
   const head=onlySim?"Can't send this yet":{ok:"No known threat in the checks performed",warn:"Check the warnings before sending",blocked:"Blocked: don't send this"}[d.status];
   let h=`<div class="result ${d.status}"><div class="head">${head}: ${esc(d.amount)} ${esc(d.symbol)} to ${safe(d.to)}</div>`;
+  const ver=verifiedMap()[d.to];
+  if(ver) h+=`<div class="chk ok"><span class="dot" aria-hidden="true">✓</span><b>Verified${ver.name?": "+esc(ver.name):""}</b><p>The owner proved this address is theirs by signing with it on ${new Date(ver.at*1000).toLocaleDateString()}.</p></div>`;
   h+=d.checks.map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p>${c.name==="recipient"?scoreBox(c.twin_score):""}</div>`).join("");
   if(d.transaction){
     h+=`<div class="actions">
@@ -1639,6 +1693,7 @@ async function getAppKit(){
     features:{analytics:false, email:false, socials:false}
   });
   appKit.subscribeAccount(a=>{
+    if(a?.isConnected && a.address && PROOF_CODE){ proofFromAppKit(a.address); return; }
     if(a?.isConnected && a.address && !(S.own && S.wallet===a.address)){
       $("connect").textContent=`Connected · ${short(a.address)}`; $("connect").classList.add("ghost"); track("connect");
       open(a.address, true);
@@ -1966,7 +2021,8 @@ $("ext-protect").addEventListener("click",()=>{
   const w=$("ext-wallet").value.trim(); $("ext-err").textContent="";
   if(!B58.test(w)){ $("ext-err").textContent="That doesn't look like a Solana address."; return; }
   let contacts=[]; try{ contacts=JSON.parse(localStorage.getItem(CKEY(w))||"[]"); }catch(e){}
-  window.postMessage({ch:"lookalike-site", type:"protect", wallets:[w], contacts:{[w]:contacts}}, location.origin);
+  const verified=Object.fromEntries(Object.entries(verifiedMap()).map(([a,v])=>[a,v.name||""]));
+  window.postMessage({ch:"lookalike-site", type:"protect", wallets:[w], contacts:{[w]:contacts}, verified}, location.origin);
 });
 window.addEventListener("message",e=>{
   const d=e.data; if(e.source!==window||!d||d.ch!=="lookalike-site"||d.type!=="protected") return;
@@ -1975,6 +2031,128 @@ window.addEventListener("message",e=>{
   $("ext-state").textContent=`Protected: ${r.wallets.length} wallet${r.wallets.length===1?"":"s"} on this browser. You can name or remove them from the extension's icon.`;
   $("ext-wallet").value=""; track("ext_protect");
 });
+
+/* ---------- prove it's their wallet (#39) ---------- */
+const VKEY="lookalike-verified", PKEY="lookalike-proofs";
+const verifiedMap=()=>{ try{ return JSON.parse(localStorage.getItem(VKEY)||"{}"); }catch(e){ return {}; } };
+const proofList=()=>{ try{ return JSON.parse(localStorage.getItem(PKEY)||"[]"); }catch(e){ return []; } };
+function saveProofs(l){ localStorage.setItem(PKEY, JSON.stringify(l.slice(0,30))); }
+function hideMain(){ for(const id of ["scan-form","landing","stops","results"]) $(id).hidden=true; }
+
+function showProve(){
+  document.title="Prove it's their wallet · Lookalike"; hideMain(); $("prove-view").hidden=false;
+  drawProofs(); pollProofs();
+}
+function proofCard(p){
+  const link=`${location.origin}/p/${p.code}`, who=p.name?esc(p.name):"They";
+  if(p.status==="verified"){
+    const bad=p.matches===false;
+    return `<div class="pv-req ${bad?"bad":"ok"}"><h3>${bad?`${who} proved a different address`:`Verified: ${who} controls this address`}</h3>
+      <p><b>${esc(p.address)}</b></p>
+      ${bad?`<p>The address you were given, <b>${esc(short(p.expected))}</b>, is <b>not</b> the one ${p.name?esc(p.name):"they"} proved. Don't pay the one you were given: it may be a copy.</p>`
+           :`<p>${p.matches?"It matches the address you were given. ":""}Saved as a verified contact on this browser${document.documentElement.dataset.lookalikeExtension?" (re-protect your wallets on the Extension page to bring it to the extension)":""}.</p>`}
+      <p class="sub">Signed ${new Date(p.signed_at*1000).toLocaleString()}. It proves who controls the wallet, not who the person is.</p>
+      <div class="pv-link"><button class="btn sm ghost" type="button" data-copy="${esc(p.address)}">Copy address</button></div></div>`;
+  }
+  if(p.status==="expired") return `<div class="pv-req"><h3>Link for ${who.toLowerCase()==="they"?"someone":who} expired</h3><p>Links last 24 hours. Create a new one.</p></div>`;
+  return `<div class="pv-req"><h3>Waiting for ${p.name?esc(p.name):"them"} to sign…</h3>
+    <p>Send this link through a channel you trust:</p>
+    <div class="pv-link"><code>${esc(link)}</code><button class="btn sm" type="button" data-copy="${esc(link)}">Copy link</button>${navigator.share?`<button class="btn sm ghost" type="button" data-share="${esc(link)}">Share</button>`:""}</div>
+    <p class="sub">This page updates by itself when they've signed.${p.expected?` You'll see whether it matches ${esc(short(p.expected))}.`:""}</p></div>`;
+}
+function drawProofs(){ const l=proofList(); $("pv-list").innerHTML=l.map(proofCard).join(""); }
+let proofTimer=null;
+async function pollProofs(){
+  clearTimeout(proofTimer);
+  const l=proofList(); let changed=false;
+  for(const p of l.filter(p=>p.status==="waiting")){
+    try{ const r=await api(`/api/prove/${encodeURIComponent(p.code)}`);
+      if(r.status!==p.status){ Object.assign(p,r); changed=true;
+        if(r.status==="verified" && r.matches!==false){ const v=verifiedMap(); v[r.address]={name:p.name||"", at:r.signed_at}; localStorage.setItem(VKEY, JSON.stringify(v)); } } }catch(e){}
+  }
+  if(changed){ saveProofs(l); drawProofs(); }
+  if(!$("prove-view").hidden && l.some(p=>p.status==="waiting")) proofTimer=setTimeout(pollProofs, 4000);
+}
+$("pv-form").addEventListener("submit",async e=>{
+  e.preventDefault(); $("pv-err").textContent="";
+  const name=$("pv-name").value.trim(), expected=$("pv-expected").value.trim();
+  if(expected && !B58.test(expected)){ $("pv-err").textContent="That doesn't look like a Solana address. Leave it empty if you don't have one."; return; }
+  try{
+    const r=await api("/api/prove", POST({expected:expected||null}));
+    saveProofs([{...r, name}, ...proofList()]); $("pv-name").value=""; $("pv-expected").value="";
+    drawProofs(); pollProofs(); track("prove_link");
+  }catch(err){ $("pv-err").textContent=err.message; }
+});
+document.addEventListener("click",e=>{
+  const c=e.target.closest("[data-copy]"); if(c){ navigator.clipboard?.writeText(c.dataset.copy); c.textContent="Copied"; setTimeout(()=>c.textContent=c.dataset.copy.startsWith("http")?"Copy link":"Copy address",1500); }
+  const sh=e.target.closest("[data-share]"); if(sh) navigator.share({title:"Prove it's your wallet", text:"Please confirm your Solana address by signing this one-time message (it can't move money):", url:sh.dataset.share}).catch(()=>{});
+});
+
+// The person who received the link: connect, sign the message, done.
+const PROOF_CODE=(location.pathname.match(/^\/p\/([A-Za-z0-9_-]{8,40})$/)||[])[1];
+async function showProof(){
+  document.title="Prove your wallet · Lookalike"; hideMain(); $("proof-view").hidden=false;
+  try{ const r=await api(`/api/prove/${PROOF_CODE}`);
+    if(r.status!=="waiting"){ $("pf-go").hidden=true;
+      $("pf-result").innerHTML=`<div class="answer ${r.status==="verified"?"known":"unknown"}"><h3>${r.status==="verified"?"This link has already been used.":"This link has expired."}</h3><p>${r.status==="verified"?"Nothing more to do.":"Links last 24 hours: ask the person for a new one."}</p></div>`; }
+  }catch(e){ $("pf-go").hidden=true; $("pf-err").textContent=e.message; }
+}
+async function finishProof(address, signBytes){
+  $("pf-err").textContent=""; $("pf-go").disabled=true; $("pf-go").textContent="Check the message in your wallet…";
+  try{
+    const {message}=await api(`/api/prove/${PROOF_CODE}/message?address=${encodeURIComponent(address)}`);
+    const sig=await signBytes(new TextEncoder().encode(message));
+    const r=await api(`/api/prove/${PROOF_CODE}`, POST({address, signature:toB64(sig)}));
+    $("pf-go").hidden=true; $("pf-wallets").innerHTML="";
+    $("pf-result").innerHTML=`<div class="answer known"><h3>Done: you proved ${esc(short(r.address))} is yours.</h3><p>The person who sent you the link can see it now. You can close this page. Nothing was sent from your wallet.</p></div>`;
+    track("prove_signed");
+  }catch(e){
+    const m=String(e&&e.message||e);
+    $("pf-err").textContent=/reject|denied|cancel/i.test(m)?"You cancelled in your wallet. Nothing was signed; you can try again.":m;
+    $("pf-go").disabled=false; $("pf-go").textContent="Connect and sign";
+  }
+}
+async function proveWith(w){
+  $("pf-err").textContent="";
+  try{
+    const r=await w.features["standard:connect"].connect();
+    const acct=(r?.accounts||w.accounts||[]).find(a=>(a.chains||[]).some(c=>c.startsWith("solana:")))||(r?.accounts||w.accounts||[])[0];
+    if(!acct) throw new Error(/metamask/i.test(w.name)?"MetaMask has no Solana account enabled. In MetaMask, open the account menu and add or select a Solana account, then try again.":"This wallet has no Solana account.");
+    const f=w.features["solana:signMessage"];
+    if(!f) throw new Error(`${w.name} can't sign messages here. Try another wallet, or open this link inside the wallet's own app.`);
+    await finishProof(acct.address, async bytes=>(await f.signMessage({account:acct, message:bytes}))[0].signature);
+  }catch(e){ $("pf-err").textContent=e.message||`${w.name} didn't connect.`; }
+}
+$("pf-go").addEventListener("click",async()=>{
+  $("pf-err").textContent="";
+  // MetaMask first when it's there: it now speaks Solana through Wallet Standard, like Phantom and Solflare.
+  const ws=[...WALLETS].sort((a,b)=>(/metamask/i.test(b.name)?1:0)-(/metamask/i.test(a.name)?1:0));
+  if(ws.length===1) return proveWith(ws[0]);
+  if(ws.length>1){
+    $("pf-wallets").innerHTML=`<p class="sub" style="width:100%;margin:0">Which wallet holds the address?</p>`+ws.map((w,i)=>`<button class="btn sm ghost" type="button" data-pw="${i}">${w.icon?`<img src="${esc(w.icon)}" alt="" width="18" height="18">`:""}${esc(w.name)}</button>`).join("");
+    $("pf-wallets").querySelectorAll("[data-pw]").forEach(b=>b.addEventListener("click",()=>proveWith(ws[+b.dataset.pw])));
+    return;
+  }
+  const lp=legacyProvider();
+  if(lp){
+    try{ const r=await lp.connect(); const pk=(r?.publicKey||lp.publicKey).toString();
+      return finishProof(pk, async bytes=>{ const o=await lp.signMessage(bytes,"utf8"); return o.signature||o; }); }
+    catch(e){ $("pf-err").textContent="The wallet didn't connect. Try again."; return; }
+  }
+  if(IS_MOBILE){
+    $("pf-wallets").innerHTML=`<p class="sub" style="width:100%;margin:0">Open this page inside your wallet app, then tap Connect and sign there:</p>`+
+      inWalletLinks().map(([n,href])=>`<a class="btn sm ghost" href="${href}">Open in ${esc(n)}</a>`).join("");
+    return;
+  }
+  const kit=await getAppKit().catch(()=>null);
+  if(!kit){ $("pf-err").textContent="No wallet found in this browser. Install MetaMask, Phantom or Solflare, or open this link on your phone inside the wallet app."; return; }
+  $("pf-wallets").innerHTML=`<p class="sub" style="width:100%;margin:0">Scan the QR code with your phone wallet's scanner (Phantom, Solflare, Backpack). <b>MetaMask</b> can't connect to Solana by QR: open this link in the MetaMask app's browser instead.</p>`;
+  kit.open({view:"ConnectingWalletConnect"});
+});
+function proofFromAppKit(address){
+  const provider=appKit.getProvider("solana");
+  finishProof(address, async bytes=>{ const r=await provider.signMessage(bytes); return r.signature||r; });
+}
 
 /* ---------- home: live proof numbers and the scan button ---------- */
 (async()=>{
@@ -1988,7 +2166,9 @@ window.addEventListener("message",e=>{
 })();
 $("way-scan").addEventListener("click",()=>{ window.scrollTo({top:0,behavior:"smooth"}); setTimeout(()=>$("wallet").focus(),350); });
 
-if(location.pathname==="/sign") showSign();
+if(PROOF_CODE) showProof();
+else if(location.pathname==="/prove") showProve();
+else if(location.pathname==="/sign") showSign();
 else if(location.pathname==="/extension") showExt();
 else if(location.pathname==="/attacks") showAttacks();
 else if(location.pathname==="/cases") showCases();
