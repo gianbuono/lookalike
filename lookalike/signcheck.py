@@ -293,7 +293,8 @@ def _amount(raw, dec):
     return s or "0"
 
 
-def check(tx_b64, signer, *, lookup_table, get_accounts, simulate, recipient_check=None, token_names=None, source=None):
+def check(tx_b64, signer, *, lookup_table, get_accounts, simulate, recipient_check=None, token_names=None, source=None,
+          contract=None):
     """The verdict for one transaction, run as `signer`. Every dependency is passed in (tests use fakes)."""
     checks = []
     out = {"signer": signer, "source": source, "programs": [], "changes": [], "checks": checks}
@@ -374,12 +375,20 @@ def check(tx_b64, signer, *, lookup_table, get_accounts, simulate, recipient_che
                                  "balances may differ. Drainers use this. Sign only if you expected it."})
 
     unknown = [p for p in programs if p not in KNOWN]
-    if unknown:
+    rows = []
+    for p in unknown[:3] if contract else []:   # each unknown program gets its contract check (#38)
+        try:
+            rows.append(contract(p))
+        except Exception:
+            pass
+    checks += rows
+    unexplained = [p for p in unknown if p not in {r["contract"]["address"] for r in rows}]
+    if unexplained:
         checks.append({"name": "programs", "level": "warn", "title": "Couldn't verify a program it calls",
-                       "detail": f"It calls {', '.join(_short(p) for p in unknown)}, which Lookalike doesn't know. "
+                       "detail": f"It calls {', '.join(_short(p) for p in unexplained)}, which Lookalike doesn't know. "
                                  "The simulation shows its effect on your wallet as of now, but not what the program "
                                  "is. Sign only if you trust the site that gave you this."})
-    else:
+    elif not unknown:
         checks.append({"name": "programs", "level": "ok", "title": "Known programs",
                        "detail": "It only calls " + ", ".join(dict.fromkeys(out["programs"])) + "."})
 

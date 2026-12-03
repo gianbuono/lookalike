@@ -559,6 +559,7 @@ details.alert>summary:hover{background:var(--raised)}
 .sg-acts .act{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}
 .sg-acts input{flex:1 1 9rem;min-width:0;padding:.45rem .6rem;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 @media (max-width:430px){.bar-in{gap:.35rem}.bar-in .navlink{padding:.4rem}#connect{padding-inline:.6rem;font-size:.78rem}.logo .wordmark{font-size:.9em}}
+.ctr{margin:.4rem 0;padding-left:1.1rem;font-size:.86rem} .ctr li{margin:.2rem 0}
 .sg-prog{padding:.55rem 1rem .8rem;font-size:.78rem;color:var(--muted);border-top:1px solid var(--line)}
 </style>
 </head>
@@ -739,7 +740,7 @@ details.alert>summary:hover{background:var(--raised)}
 
     <div id="p-chk" role="tabpanel" aria-labelledby="t-trade" hidden>
       <form class="panel" id="check-form" novalidate>
-        <p>For an address someone just sent you, or one you copied and aren't sure about. We compare it with this wallet's real contacts.</p>
+        <p>For an address someone just sent you, or one you copied and aren't sure about. We compare it with this wallet's real contacts, and if it's a program, we check the contract: what it is and who can change it.</p>
         <div class="field">
           <input id="addr" aria-label="Address to check" autocomplete="off" spellcheck="false" placeholder="Address you're about to send to">
           <button class="btn" type="submit">Check</button>
@@ -1046,12 +1047,22 @@ async function check(address){
   if(!B58.test(address)){ $("check-err").textContent="That doesn't look like a Solana address."; return; }
   let d; try{ d=await getJSON(`/api/check?wallet=${S.wallet}&address=${address}`); }catch(e){ $("check-err").textContent=e.message; return; }
   $("answer").innerHTML =
-    d.verdict==="fake" ? `<div class="answer fake"><h3>Stop. This is a fake.</h3>
+    d.verdict==="program" ? contractBox(d.contract)
+    : d.verdict==="fake" ? `<div class="answer fake"><h3>Stop. This is a fake.</h3>
       <div class="pair"><span class="lbl fake">Pasted</span><span class="addr-t fake">${ends(address,d.imitates)}</span><span class="lbl real">Contact</span><span class="addr-t real">${ends(d.imitates,address)}</span></div>
       <p>It ${esc(d.reason)}.${d.paid_before?" This wallet has already paid it.":""} Send to the real contact instead, and never copy it from history.</p>${scoreBox(d.twin_score)}</div>`
     : d.verdict==="known" ? `<div class="answer known"><h3>Known contact.</h3><p>This wallet has sent to it ${d.sent_to}× and received from it ${d.received_from}×. Last seen ${when(d.last_seen)}.</p>${scoreBox(d.twin_score)}</div>`
     : d.twin_score && d.twin_score.level==="suspicious" ? `<div class="answer unknown"><h3>Suspicious address.</h3><p>The rules don't match it to a contact, but the Twin Score found warning signs. Confirm it with the person directly before sending.</p>${scoreBox(d.twin_score)}</div>`
     : `<div class="answer unknown"><h3>Unknown address.</h3><p>It isn't in this wallet's history and doesn't imitate any contact. Confirm it with the person directly before sending.</p>${scoreBox(d.twin_score)}</div>`;
+}
+
+// Contract check (#38): a program address gets what it is and who can change it, not a Twin Score.
+function contractBox(c){
+  const cls=c.level==="clear"?"known":c.level==="suspicious"?"fake":"unknown";
+  const head=c.level==="suspicious"?"Careful: a brand-new program one key can change.":c.level==="clear"?`A program: ${esc(c.name||"built into Solana")}.`:"A program Lookalike doesn't know.";
+  return `<div class="answer ${cls}"><h3>${head}</h3><p>This address is a program (a smart contract), not a person's wallet. Don't send money to it directly: what it does with it is up to its code.</p>
+    <ul class="ctr">${c.reasons.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>
+    <p class="sub"><a href="https://solscan.io/account/${esc(c.address)}" target="_blank" rel="noopener">See it on Solscan</a>${c.repo?` · <a href="${esc(c.repo)}" target="_blank" rel="noopener">source</a>`:""}</p></div>`;
 }
 
 /* ---------- progress (#9) ---------- */

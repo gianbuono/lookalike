@@ -188,3 +188,17 @@ def test_a_solana_pay_transfer_request_checks_who_and_what():
                          recipient_check=lambda a: {"name": "recipient", "level": "block", "title": "This is a fake address", "detail": ""},
                          token_check=lambda m: {"name": "token", "level": "ok", "title": "Real USDC", "detail": ""})
     assert r["status"] == "blocked" and "20 USDC" in r["checks"][0]["detail"]
+
+
+def test_each_unknown_program_gets_its_contract_check():
+    seen = []
+
+    def contract(pid):
+        seen.append(pid)
+        return {"name": "contract", "level": "warn", "title": "x: a brand-new program one key can change",
+                "detail": "", "contract": {"address": pid}}
+    tx = b64(Instruction(MYSTERY, bytes([1]), [AccountMeta(OWNER, True, True)]))
+    r = check(tx, str(OWNER), lookup_table=lambda a: [], get_accounts=lambda k: [wallet(10**9)] + [None] * (len(k) - 1),
+              simulate=lambda t, w: {"ok": True, "accounts_after": [wallet(10**9 - 5000)] + [None] * (len(w) - 1)},
+              contract=contract)
+    assert seen == [str(MYSTERY)] and levels(r)["contract"] == "warn" and "programs" not in levels(r)

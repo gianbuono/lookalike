@@ -6,6 +6,8 @@ import threading
 import time
 from decimal import Decimal
 
+import httpx
+
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,6 +18,7 @@ from . import attacks
 from . import replay as replay_mod
 from . import inspect_tx
 from . import cleanup as cleanup_mod
+from . import contract as contract_mod
 from . import db as dbmod
 from . import jupiter
 from . import portfolio as portfolio_mod
@@ -141,10 +144,51 @@ def scan(wallet: str, pages: int = Query(5, ge=1, le=5)):
     }
 
 
+def _verified(program):
+    """OtterSec's verified-builds entry for a program (cached a day), or None."""
+    key = f"osec:{program}"
+    db = dbmod.get()
+    v = db.cache_get(key)
+    if v is None:
+        try:
+            r = httpx.get(f"https://verify.osec.io/status/{program}", timeout=6)
+            v = r.json() if r.status_code == 200 else {}
+        except Exception:
+            return None
+        db.cache_put(key, 86400, v)
+    return v
+
+
+def _contract(address):
+    """The contract check (#38), cached for an hour: programs change rarely, and it costs 3-4 node calls."""
+    key = f"contract:{address}"
+    db = dbmod.get()
+    c = db.cache_get(key)
+    if c is None:
+        c = contract_mod.inspect(address, solana_tx.rpc, verified=_verified)
+        db.cache_put(key, 3600, c)
+    return c
+
+
+@app.get("/api/contract/{address}")
+def contract(address: str):
+    try:
+        return _contract(_valid(address.strip()))
+    except RuntimeError as e:
+        raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
+
+
 @app.get("/api/check")
 def check(wallet: str, address: str, pages: int = Query(5, ge=1, le=5)):
+    address = _valid(address.strip())
+    try:
+        c = _contract(address)
+    except Exception:
+        c = {"program": False}
+    if c.get("program"):                 # a program, not a person: its contract check instead of the Twin Score
+        return {"verdict": "program", "address": address, "contract": c}
     tr, _ = _history(_valid(wallet), pages)
-    return check_address(tr, _valid(address.strip()), graph=_graph())
+    return check_address(tr, address, graph=_graph())
 
 
 @app.get("/api/tokens/{wallet}")
@@ -401,7 +445,7 @@ def inspect_any(req: InspectRequest):
                         "programs": [], "changes": [], "checks": []}
         return signcheck.check(tx, signer, lookup_table=lookup_table, get_accounts=_accounts,
                                simulate=solana_tx.simulate_b64, recipient_check=recipient, token_names=token_names,
-                               source=source)
+                               source=source, contract=lambda p: contract_mod.as_check(_contract(p)))
     except signcheck.LinkError as e:
         raise HTTPException(400, str(e))
 
