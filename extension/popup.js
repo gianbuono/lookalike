@@ -21,7 +21,12 @@ $("add").addEventListener("click", async () => {
   if (s.wallets.length >= 5) { $("err").textContent = "Up to 5 wallets."; return; }
   await chrome.storage.local.set({wallets: [...new Set([...s.wallets, a])]});
   $("new").value = "";
-  $("page").addEventListener("click", async () => {
+  load();
+});
+
+// "Check this page": its own handler, set once (it used to be nested inside "Add", so it did nothing until a
+// wallet was added, and each add stacked another copy).
+$("page").addEventListener("click", async () => {
   $("page-res").textContent = "Checking…";
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
   let r = null;
@@ -33,9 +38,6 @@ $("add").addEventListener("click", async () => {
   if (r.own) parts.push(`${r.own} of your wallets`);
   $("page-res").textContent = parts.length ? `Marked: ${parts.join(", ")}.` :
     (r.lists ? "Nothing on this page matches a known twin or your contacts." : "Add a wallet above first, so there's something to match against.");
-});
-
-load();
 });
 
 $("wallets").addEventListener("click", async e => {

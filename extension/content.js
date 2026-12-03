@@ -11,16 +11,26 @@
   });
 
   // -- relay for the page-level guard ------------------------------------------------------------------------------
-  window.addEventListener("message", async e => {
-    const d = e.data;
-    if (e.source !== window || !d || d.ch !== CH || d.dir !== "toExt") return;
-    if (d.kind === "inspect") {
-      const result = await send({kind: "inspect", body: {signer: String(d.body.signer || ""), transaction: String(d.body.transaction || "")}});
-      window.postMessage({ch: CH, dir: "toPage", id: d.id, result}, "*");
-    } else if (d.kind === "copied") {
-      checkCopied(String(d.body && d.body.text || ""));
-    }
-  });
+  // The private bridge the page-level guard made at document_start (see inject.js): taken before any page script
+  // runs, so only the guard and this script hold it. Window messages are never used: a page can read and answer them.
+  let bridge = document.querySelector("lookalike-bridge");
+  if (bridge) bridge.remove();                          // the guard made it first: take it off the page
+  else {
+    bridge = document.createElement("lookalike-bridge");
+    (document.documentElement || document).appendChild(bridge);
+    setTimeout(() => bridge.remove(), 0);
+  }
+  {
+    bridge.addEventListener("lookalike:toExt", async e => {
+      let d; try { d = JSON.parse(e.detail); } catch (_) { return; }
+      if (d.kind === "inspect") {
+        const result = await send({kind: "inspect", body: {signer: String(d.body.signer || ""), transaction: String(d.body.transaction || "")}});
+        bridge.dispatchEvent(new CustomEvent("lookalike:toPage", {detail: JSON.stringify({id: d.id, result})}));
+      } else if (d.kind === "copied") {
+        checkCopied(String(d.body && d.body.text || ""));
+      }
+    });
+  }
 
   // -- the badge and the warning -------------------------------------------------------------------------------------
   const CSS = `

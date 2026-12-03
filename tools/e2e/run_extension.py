@@ -44,6 +44,9 @@ def main():
         page = ctx.new_page()
         page.on("console", lambda m: print("  [page]", m.text) if "Lookalike" in m.text else None)
         page.goto("http://127.0.0.1:8765/wallet_page.html")
+        # A hostile page listens to window messages to answer the guard before the real verdict: it must hear nothing.
+        page.evaluate("""() => { window.__leak = 0; addEventListener('message', e => {
+            if (e.data && String(e.data.ch || '').startsWith('lookalike')) window.__leak++; }); }""")
         page.wait_for_timeout(800)
 
         def sign(fn, tx, key, shot):
@@ -81,6 +84,12 @@ def main():
         assert page.locator('lookalike-mark[data-kind="twin"]').count() == 1
         page.screenshot(path=str(OUT / "5-check-page.png"))
         print("ok  'Check this page' marks the twin (by its link) and the real contact, only when asked")
+        page.goto("http://127.0.0.1:8765/wallet_page.html")
+        page.evaluate("""() => { window.__leak = 0; addEventListener('message', e => {
+            if (e.data && String(e.data.ch || '').startsWith('lookalike')) window.__leak++; }); }""")
+        r = sign("signStd", TXS["approve"], "Escape", "ext-leak.png")
+        assert r.startswith("rejected: Lookalike") and page.evaluate("window.__leak") == 0, r
+        print("ok  the guard's checks never pass through window messages: a page has nothing to read or answer")
         ctx.close()
     print("extension e2e: all passed")
 

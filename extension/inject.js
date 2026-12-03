@@ -13,19 +13,32 @@
   const createElement = Document.prototype.createElement;
 
   // -- talking to the extension (the content script relays to the background worker) --------------------------
+  // A private bridge, never window.postMessage (any page script can read and answer those, so a hostile page
+  // could fake the verdict): an element made here at document_start, before any page script runs. The content
+  // script (also at document_start) picks it up, then it leaves the page. Events on it reach only the two of us.
+  const addListener = EventTarget.prototype.addEventListener, fireOn = EventTarget.prototype.dispatchEvent;
+  // Whichever of the two scripts runs first makes it; the second takes it off the page (both run before any page
+  // script, so the page never sees it).
+  let bridge = Document.prototype.querySelector.call(document, "lookalike-bridge");
+  if (bridge) bridge.remove();
+  else {
+    bridge = createElement.call(document, "lookalike-bridge");
+    (document.documentElement || document).appendChild(bridge);
+    setTimeout(() => bridge.remove(), 0);               // never left on the page, even without the extension
+  }
   let seq = 0;
   const pending = new Map();
-  window.addEventListener("message", e => {
-    const d = e.data;
-    if (e.source !== window || !d || d.ch !== CH || d.dir !== "toPage") return;
+  addListener.call(bridge, "lookalike:toPage", e => {
+    let d; try { d = JSON.parse(e.detail); } catch (_) { return; }
     const done = pending.get(d.id);
     if (done) { pending.delete(d.id); done(d.result || {error: "no answer"}); }
   });
+  const tell = (kind, body, id) => fireOn.call(bridge, new CustomEvent("lookalike:toExt", {detail: JSON.stringify({id, kind, body})}));
   function ask(kind, body) {
     return new Promise(resolve => {
       const id = `${++seq}:${Math.random().toString(36).slice(2)}`;
       pending.set(id, resolve);
-      window.postMessage({ch: CH, dir: "toExt", id, kind, body}, "*");
+      tell(kind, body, id);
       setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({error: "Lookalike took too long to answer"}); } }, 30000);
     });
   }
@@ -227,7 +240,7 @@
     const cb = navigator.clipboard;
     const write = cb && cb.writeText;
     if (write) cb.writeText = function (text) {
-      try { window.postMessage({ch: CH, dir: "toExt", id: "copy", kind: "copied", body: {text: String(text).slice(0, 100)}}, "*"); } catch (e) {}
+      try { tell("copied", {text: String(text).slice(0, 100)}, "copy"); } catch (e) {}
       return write.call(cb, text);
     };
   } catch (e) {}
