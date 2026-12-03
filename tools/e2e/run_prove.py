@@ -63,7 +63,8 @@ def main():
         msg = sp.evaluate("window.lastMessage")
         assert "does not authorise any transaction" in msg and str(ANA.pubkey()) in msg, msg
         sp.screenshot(path=str(OUT / "6-prove-signed.png"))
-        print("ok  signer: MetaMask (fake) connected, signed the message, done")
+        assert sp.inner_text("#connect").strip().endswith(str(ANA.pubkey())[-4:]), sp.inner_text("#connect")
+        print("ok  signer: MetaMask (fake) connected, signed the message, done; the header shows the connection")
 
         req.wait_for_selector(".pv-req.ok", timeout=15000)
         assert "Verified: Ana" in req.inner_text(".pv-req.ok h3")

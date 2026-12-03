@@ -704,6 +704,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 .pv-link code{flex:1 1 16rem;min-width:0;overflow-wrap:anywhere;font-size:.82rem;padding:.4rem .55rem;border:1px solid var(--line);border-radius:8px}
 .pf-steps{margin:0 0 .4rem;padding-left:1.2rem;font-size:.9rem;display:grid;gap:.3rem}
 .pf-wallets{display:flex;flex-wrap:wrap;gap:.45rem}
+.pf-wallets:empty,.pv .err:empty{display:none}
 .pf-wallets button{display:inline-flex;align-items:center;gap:.45rem}
 .rq-row{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
 .rq-row>div{display:grid;gap:.35rem}
@@ -2515,7 +2516,7 @@ function getSigner(box){
         if(!acct) throw new Error(/metamask/i.test(w.name)?"MetaMask has no Solana account enabled. In MetaMask, open the account menu and add or select a Solana account, then try again.":"This wallet has no Solana account.");
         const f=w.features["solana:signMessage"];
         if(!f) throw new Error(`${w.name} can't sign messages here. Try another wallet, or open this page inside the wallet's own app.`);
-        box.innerHTML="";
+        box.innerHTML=""; S.walletObj=w; connected(w.name, acct.address);     // a real connection: the header says so
         resolve({address:acct.address, signBytes:async bytes=>(await f.signMessage({account:acct, message:bytes}))[0].signature});
       }catch(e){ reject(e); }
     };
@@ -2528,7 +2529,7 @@ function getSigner(box){
     }
     const lp=legacyProvider();
     if(lp){
-      try{ const r=await lp.connect(); const pk=(r?.publicKey||lp.publicKey).toString();
+      try{ const r=await lp.connect(); const pk=(r?.publicKey||lp.publicKey).toString(); S.legacy=lp; connected("legacy", pk);
         return resolve({address:pk, signBytes:async bytes=>{ const o=await lp.signMessage(bytes,"utf8"); return o.signature||o; }}); }
       catch(e){ return reject(new Error("The wallet didn't connect. Try again.")); }
     }
@@ -2540,7 +2541,7 @@ function getSigner(box){
     const kit=await getAppKit().catch(()=>null);
     if(!kit) return reject(new Error("No wallet found in this browser. Install MetaMask, Phantom or Solflare, or open this page on your phone inside the wallet app."));
     box.innerHTML=`<p class="sub" style="width:100%;margin:0">Scan the QR code with your phone wallet's scanner (Phantom, Solflare, Backpack). <b>MetaMask</b> can't connect to Solana by QR: open this page in the MetaMask app's browser instead.</p>`;
-    S.signerWaiting=address=>{ const provider=appKit.getProvider("solana");
+    S.signerWaiting=address=>{ const provider=appKit.getProvider("solana"); connected("walletconnect", address);
       resolve({address, signBytes:async bytes=>{ const r=await provider.signMessage(bytes); return r.signature||r; }}); };
     kit.open({view:"ConnectingWalletConnect"});
   });
