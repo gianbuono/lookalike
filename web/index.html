@@ -1925,7 +1925,9 @@ async function sweepSign(b64, el, title){
     const [res]=await stoppable(f["solana:signTransaction"].signTransaction({account:SW.acct, transaction:bytes, chain:"solana:mainnet"}));
     const out=res.signedTransaction, skip=1+64*bytes[0];      // the message starts after the signatures
     if(out.length!==bytes.length || out.slice(skip).some((x,k)=>x!==bytes[skip+k])) SW.edits=true;
-    sig=(await api("/api/tx/send", POST({transaction:toB64(out)}))).signature;
+    const id=b58(out.slice(1,65));
+    try{ sig=(await api("/api/tx/send", POST({transaction:toB64(out)}))).signature; }
+    catch(e){ if(/refused|isn't signed|too large|valid transaction/i.test(e.message)) throw e; sig=id; }
   }else if(f["solana:signAndSendTransaction"]){
     SW.edits=true;                                             // can't see what it signed: assume it may change the fee
     const [res]=await stoppable(f["solana:signAndSendTransaction"].signAndSendTransaction({account:SW.acct, transaction:bytes, chain:"solana:mainnet"}));
@@ -2228,7 +2230,9 @@ async function signAndSend(d){ return signB64(d.transaction, $("sign-note"), $("
 
 // A signature from the wallet only means "submitted". Poll until the network confirms it, or the
 // transaction's blockhash has surely expired (~90 s), in which case it was dropped and nothing moved.
-async function confirmTx(sig, maxMs=90000){
+// A transaction's blockhash is good for about 150 blocks (60-90 s): after 150 s with no status, it can no longer
+// land, so only then is "nothing left your wallet" true.
+async function confirmTx(sig, maxMs=150000){
   const t0=Date.now();
   while(Date.now()-t0<maxMs){
     try{ const r=await api(`/api/tx/${encodeURIComponent(sig)}`); if(r.status!=="pending"&&r.status!=="unknown"&&r.status!=="processed") return r; }catch(e){}
@@ -2250,7 +2254,14 @@ async function signB64(b64, note, btn, after){
   note.textContent="Approve it in your wallet…";
   const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
   // Prefer "wallet signs, Lookalike submits and re-submits until it lands"; fall back to the wallet sending it.
-  const submit=async signed=>(await api("/api/tx/send", POST({transaction:toB64(signed)}))).signature;
+  // The transaction's ID is its first signature: known as soon as the wallet signs. If submitting it hits a network
+  // error (not a clear refusal), it may still land: watch that ID instead of saying "not sent" (a second signature
+  // would pay twice).
+  const submit=async signed=>{
+    const id=b58(signed.slice(1,65));
+    try{ return (await api("/api/tx/send", POST({transaction:toB64(signed)}))).signature; }
+    catch(e){ if(/refused|isn't signed|too large|valid transaction/i.test(e.message)) throw e; return id; }
+  };
   try{
     let sig;
     const f=S.walletObj?.features||{};
@@ -2281,7 +2292,7 @@ async function signB64(b64, note, btn, after){
     }else if(res.status==="failed"){
       note.innerHTML=`<b style="color:var(--fake)">Failed on-chain:</b> ${esc(res.error||"")} ${link}`; btn.disabled=false;
     }else{
-      note.innerHTML=`<b style="color:var(--warn)">The network didn't confirm it.</b> Nothing left your wallet. Run the check again: it builds a fresh transaction.`;
+      note.innerHTML=`<b style="color:var(--warn)">It didn't land, and it can no longer: it has expired.</b> Nothing left your wallet. Run the check again: it builds a fresh transaction. ${link}`;
     }
   }catch(e){
     note.textContent=/expired|blockhash/i.test(String(e))?"The transaction expired. Run the check again and sign within a minute.":`Not sent: ${e.message||e}`;

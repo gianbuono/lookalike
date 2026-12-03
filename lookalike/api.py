@@ -53,15 +53,42 @@ _limits = RateLimiter()
 UNLIMITED = {"/api/config", "/api/usage", "/api/attacks", "/api/cases", "/api/known-twins"}   # none of these call CoinGecko
 
 
+# Limits by what a request costs. Transactions (submit, re-check, status) never touch CoinGecko and must never
+# be refused mid-payment: their own, generous limit. Reads that can cost tens of CoinGecko calls for a new
+# wallet get a tighter one, plus a daily cap per visitor, so one visitor can't spend everyone's allowance.
+TX_PATHS = ("/api/tx/",)
+HEAVY_PATHS = ("/api/scan/", "/api/tokens/", "/api/portfolio/", "/api/history/", "/api/sweep/", "/api/guard",
+               "/api/inspect", "/api/marks/", "/api/check")
+NO_COINGECKO = ("/api/tx/", "/api/prove", "/api/request", "/api/event", "/api/stats", "/api/txhistory/",
+                "/api/balance/", "/api/reclaim", "/api/permissions/revoke", "/api/config", "/api/usage")
+_tx_limits = RateLimiter(per_ip=int(os.environ.get("RATE_TX_PER_IP", 300)))
+_heavy_limits = RateLimiter(per_ip=int(os.environ.get("RATE_HEAVY_PER_IP", 20)))
+_heavy_daily = RateLimiter(per_ip=int(os.environ.get("RATE_HEAVY_PER_DAY", 200)), window_s=86400)
+
+
+def _too_fast(limiter, ip):
+    return JSONResponse({"detail": "You're going a bit fast. Wait a few minutes and try again."},
+                        status_code=429, headers={"Retry-After": str(limiter.retry_after(ip))})
+
+
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
     path = request.url.path
     if path.startswith("/api/") and path not in UNLIMITED and not path.startswith("/api/cases/"):
         ip = client_ip(request.headers, request.client.host if request.client else "?")
-        if not _limits.allow(ip):
-            return JSONResponse({"detail": "You're going a bit fast. Wait a few minutes and try again."},
-                                status_code=429, headers={"Retry-After": str(_limits.retry_after(ip))})
-        if _cg is not None and _limits.budget_left(_cg.calls) <= 0:
+        if path.startswith(TX_PATHS):
+            if not _tx_limits.allow(ip):
+                return _too_fast(_tx_limits, ip)
+        else:
+            if not _limits.allow(ip):
+                return _too_fast(_limits, ip)
+            if path.startswith(HEAVY_PATHS):
+                for lim in (_heavy_limits, _heavy_daily):
+                    if not lim.allow(ip):
+                        return _too_fast(lim, ip)
+        # Out of today's CoinGecko allowance: only what needs CoinGecko stops; transactions, proofs and
+        # payment requests keep working.
+        if _cg is not None and not path.startswith(NO_COINGECKO) and _limits.budget_left(_cg.calls) <= 0:
             return JSONResponse({"detail": "Lookalike has used today's data allowance. Please try again tomorrow."},
                                 status_code=503)
     return await call_next(request)
@@ -582,16 +609,25 @@ def tx_send(body: TxBody):
     if len(body.transaction) > 3000:
         raise HTTPException(400, "That transaction is too large.")
     try:
-        sig = solana_tx.send_signed(body.transaction)
+        sig = solana_tx.require_signed(body.transaction)       # its ID is known before it's sent
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
+    uncertain = False
+    try:
+        solana_tx.send_signed(body.transaction)
     except RuntimeError as e:
         msg = str(e)
-        # Why the network refused a signed transaction: the reason only, never the transaction or an address.
-        _log.warning("tx refused: %s", msg[:400])
-        raise HTTPException(400, f"The network refused it: {solana_tx.explain(msg, [msg])}")
+        # Only a refusal we're sure of may tell the person "not sent": a node that didn't answer, or one that says
+        # it already has it, may well land it. Then it's "submitted, not sure yet": keep sending and watch its ID,
+        # never invite a second signature (a second payment).
+        if isinstance(e, solana_tx.NodeDown) or "already been processed" in msg.lower() or "alreadyprocessed" in msg.lower():
+            uncertain = True
+        else:
+            # Why the network refused a signed transaction: the reason only, never the transaction or an address.
+            _log.warning("tx refused: %s", msg[:400])
+            raise HTTPException(400, f"The network refused it: {solana_tx.explain(msg, [msg])}")
     threading.Thread(target=solana_tx.rebroadcast, args=(body.transaction, sig), daemon=True).start()
-    return {"signature": sig}
+    return {"signature": sig, "uncertain": uncertain}
 
 
 @app.get("/api/tx/{signature}")
