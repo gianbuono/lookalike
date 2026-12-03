@@ -544,6 +544,22 @@ details.alert>summary:hover{background:var(--raised)}
 
 @media (prefers-reduced-motion:reduce){ .livedot,.atk.fresh{animation:none!important} }
 @media (prefers-reduced-motion:reduce){ .hero-rosette,.holo-text,.btn,.v-REAL,.status.bad::after{animation:none!important} }
+.sg{display:grid;gap:.45rem;padding:1rem 1.1rem}
+.sg label{font-weight:600;font-size:.86rem}
+.sg textarea{width:100%;font:500 .86rem/1.4 var(--mono,ui-monospace,monospace);padding:.7rem .8rem;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical;min-height:4.2rem;box-sizing:border-box}
+.sg .field{margin:0}
+.sg-note{margin:.2rem 0 0;font-size:.8rem;color:var(--muted)}
+.sg-src{padding:.7rem 1rem;border-top:1px solid var(--line);font-size:.86rem;color:var(--muted);overflow-wrap:anywhere}
+.sg-src b{color:var(--ink)}
+.sg-chg{display:flex;flex-wrap:wrap;gap:.4rem;padding:.7rem 1rem;border-top:1px solid var(--line)}
+.sg-chg span{font:600 .84rem var(--mono,ui-monospace,monospace);padding:.25rem .55rem;border-radius:8px;border:1px solid var(--line)}
+.sg-chg .out{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 40%,transparent)}
+.sg-chg .in{color:var(--real);border-color:color-mix(in srgb,var(--real) 40%,transparent)}
+.sg-acts{display:grid;gap:.5rem;padding:.8rem 1rem;border-top:1px solid var(--line)}
+.sg-acts .act{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}
+.sg-acts input{flex:1 1 9rem;min-width:0;padding:.45rem .6rem;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+@media (max-width:430px){.bar-in{gap:.35rem}.bar-in .navlink{padding:.4rem}#connect{padding-inline:.6rem;font-size:.78rem}.logo .wordmark{font-size:.9em}}
+.sg-prog{padding:.55rem 1rem .8rem;font-size:.78rem;color:var(--muted);border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -555,6 +571,7 @@ details.alert>summary:hover{background:var(--raised)}
     <span class="wordmark" aria-hidden="true">L<svg class="o" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4.4" fill="url(#lg-holo)"/></svg><svg class="o" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4.4" fill="url(#lg-holo)" opacity=".55"/></svg>kalike</span>
   </a>
   <a class="navlink" href="/attacks" id="nav-live" aria-label="Live attacks"><span class="livedot" aria-hidden="true"></span><span class="nl-text" aria-hidden="true">Live attacks</span></a>
+  <a class="navlink" href="/sign" id="nav-sign" aria-label="Check before you sign"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span class="nl-text" aria-hidden="true">Check before you sign</span></a>
   <span class="pill">Beta</span>
   <button class="theme-btn" type="button" id="theme-btn" aria-label="Switch to light mode"></button>
   <div style="position:relative">
@@ -607,6 +624,23 @@ details.alert>summary:hover{background:var(--raised)}
     </div>
     <div id="cases-list"><div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Loading the cases…</span></div></div>
     <p class="atk-how">Cases come from published investigations (credited on each), and we only list one after confirming every transaction ourselves on a Solana node. Dollar values use CoinGecko's price on the day. <a href="/attacks">See the attempts happening now</a>.</p>
+  </section>
+
+  <section id="sign-view" hidden aria-labelledby="sign-title">
+    <div class="atk-head">
+      <h1 id="sign-title">Check before you sign</h1>
+      <p class="sub">Paste a Blink, a Solana Pay link, or a transaction a site wants your wallet to sign. Lookalike runs it as your wallet and tells you in plain words what it would do: what leaves, what arrives, and whether it hands anyone control. Nothing is signed here.</p>
+    </div>
+    <form class="panel sg" id="sg-form" novalidate>
+      <label for="sg-input">Link or transaction</label>
+      <textarea id="sg-input" rows="3" spellcheck="false" autocomplete="off" placeholder="https://dial.to/?action=solana-action:…  ·  solana:…  ·  or a base64 transaction"></textarea>
+      <label for="sg-wallet">Your wallet address</label>
+      <div class="field"><input id="sg-wallet" autocomplete="off" spellcheck="false" placeholder="The wallet that would sign: it's public, sharing it can't move money">
+        <button class="btn" id="sg-btn" type="submit">Check it</button></div>
+      <div class="err" id="sg-err" role="alert"></div>
+      <p class="sg-note">Checked: every balance change in your wallet, permissions and ownership changes (even inside other programs), programs we can't verify, transactions that can be held and sent later, and every wallet that receives your money, through the Twin Score.</p>
+    </form>
+    <div id="sg-result" aria-live="polite"></div>
   </section>
 
   <section id="privacy-view" hidden aria-labelledby="privacy-title">
@@ -754,7 +788,7 @@ details.alert>summary:hover{background:var(--raised)}
 
 <footer>
   <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Coingecko API</a>. CoinGecko's GT score is theirs; detection rules and verdicts are Lookalike's.</span>
-  <span><a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
+  <span><a href="/sign">Check before you sign</a> · <a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
 </footer>
 
 <script>
@@ -1700,7 +1734,66 @@ async function showCases(){
   try{ const d=await getJSON("/static/cases.json"); $("cases-list").innerHTML=d.cases.map(renderCase).join(""); }
   catch(e){ $("cases-list").innerHTML=`<p class="err">Couldn't load the cases.</p>`; }
 }
-if(location.pathname==="/attacks") showAttacks();
+/* ---------- check before you sign (#20) ---------- */
+function showSign(){
+  document.title="Check before you sign · Lookalike";
+  for(const id of ["scan-form","landing","stops","results"]) $(id).hidden=true;
+  $("sign-view").hidden=false; $("nav-sign").setAttribute("aria-current","page");
+  if(S.wallet) $("sg-wallet").value=S.wallet;
+  const q=new URLSearchParams(location.search);
+  if(q.get("link")){ $("sg-input").value=q.get("link"); if(q.get("wallet")) $("sg-wallet").value=q.get("wallet"); }
+}
+async function runSign(action){
+  const raw=$("sg-input").value.trim(), signer=$("sg-wallet").value.trim(), btn=$("sg-btn");
+  $("sg-err").textContent="";
+  if(!raw && !action){ $("sg-err").textContent="Paste a Blink, a Solana Pay link or a transaction."; return; }
+  if(!B58.test(signer)){ $("sg-err").textContent="Add the wallet address that would sign it."; return; }
+  const isLink=/^(solana:|solana-action:|https:\/\/)/i.test(raw);
+  let saved=[]; try{ saved=JSON.parse(localStorage.getItem(CKEY(signer))||"[]"); }catch(e){}
+  const body={signer, saved_contacts:saved};
+  if(action) body.action=action; else if(isLink) body.link=raw; else body.transaction=raw.replace(/\s+/g,"");
+  btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Running it as your wallet…';
+  $("sg-result").innerHTML="";
+  try{ renderSign(await api("/api/inspect",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)})); track("sign_checked"); }
+  catch(e){ $("sg-err").textContent=e.message; }
+  finally{ btn.disabled=false; btn.textContent="Check it"; }
+}
+function renderSign(d){
+  const sym={ok:"✓",warn:"!",block:"✕"};
+  const head={ok:"No known threat in the checks performed",warn:"Check the warnings before you sign",blocked:"Don't sign this",
+              unverified:"Couldn't verify it",choose:"Pick what you'd do"}[d.status]||d.summary;
+  const cls={ok:"ok",warn:"warn",blocked:"blocked",unverified:"warn",choose:"warn"}[d.status]||"warn";
+  const src=d.source||{};
+  let h=`<div class="result ${cls}"><div class="head">${esc(head)}${d.status==="blocked"?": "+esc(d.summary.replace(/^Don't (sign|pay): /,"")):""}</div>`;
+  if(src.kind && src.kind!=="transfer"){
+    let host=""; try{ host=new URL(src.url).host; }catch(e){}
+    const what={blink:"Blink",["solana-pay"]:"Solana Pay request"}[src.kind]||"Link";
+    h+=`<div class="sg-src"><b>${esc(what)}${src.title?": "+esc(src.title):""}</b>${host?` from <b>${esc(host)}</b>`:""}${src.chosen?` · ${esc(src.chosen)}`:""}${src.message?`<br>It says: “${esc(src.message)}”`:""}</div>`;
+  }
+  if(d.status==="choose"){
+    h+=`<div class="sg-acts">`+src.actions.map((a,k)=>`<div class="act" data-act="${k}">${a.parameters.map(p=>`<input data-p="${esc(p.name)}" placeholder="${esc(p.label||p.name)}" aria-label="${esc(p.label||p.name)}">`).join("")}<button class="btn sm" type="button" data-sg-act="${k}">Check “${esc(a.label||"this action")}”</button></div>`).join("")+`</div>`;
+    S.sgActions=src.actions;
+  }
+  if(d.changes && d.changes.length)
+    h+=`<div class="sg-chg" aria-label="Balance changes">${d.changes.map(c=>`<span class="${c.amount[0]==="-"?"out":"in"}">${esc(c.amount)} ${esc(c.symbol)}</span>`).join("")}</div>`;
+  h+=(d.checks||[]).map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p>${c.twin_score?scoreBox(c.twin_score):""}</div>`).join("");
+  if(d.programs && d.programs.length) h+=`<div class="sg-prog">Programs: ${d.programs.map(esc).join(", ")}${d.fee_sol?` · network fee about ${esc(d.fee_sol)} SOL`:""}</div>`;
+  h+=`</div>`;
+  $("sg-result").innerHTML=h;
+}
+$("sg-form").addEventListener("submit",e=>{ e.preventDefault(); runSign(); });
+$("sg-result").addEventListener("click",e=>{
+  const b=e.target.closest("[data-sg-act]"); if(!b) return;
+  const a=S.sgActions[+b.dataset.sgAct]; let href=a.href;
+  for(const inp of b.closest(".act").querySelectorAll("input[data-p]")){
+    if(!inp.value.trim()){ $("sg-err").textContent="Fill in "+(inp.placeholder||"the value")+" first."; inp.focus(); return; }
+    href=href.split("{"+inp.dataset.p+"}").join(encodeURIComponent(inp.value.trim()));
+  }
+  runSign(href);
+});
+
+if(location.pathname==="/sign") showSign();
+else if(location.pathname==="/attacks") showAttacks();
 else if(location.pathname==="/cases") showCases();
 else if(location.pathname==="/privacy"){
   document.title="Privacy · Lookalike";

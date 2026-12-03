@@ -20,6 +20,7 @@ from . import db as dbmod
 from . import jupiter
 from . import portfolio as portfolio_mod
 from . import send as send_mod
+from . import signcheck
 from . import solana_tx
 from . import swap as swap_mod
 from . import tokens as token_check
@@ -330,6 +331,81 @@ def tx_fresh(body: TxBody):
         raise HTTPException(502, f"Couldn't reach the Solana network. Try again in a moment. ({e})")
 
 
+class InspectRequest(BaseModel):
+    signer: str
+    transaction: str | None = None    # base64, as a dApp hands it to the wallet
+    link: str | None = None           # a Blink, a Solana Action or a Solana Pay link
+    action: str | None = None         # the Blink action the person picked (its href, parameters filled in)
+    saved_contacts: list[str] = []
+
+
+def _accounts(keys):
+    out = []
+    for i in range(0, len(keys), 100):
+        out += solana_tx.rpc("getMultipleAccounts", [keys[i:i + 100], {"encoding": "jsonParsed"}])["value"]
+    return out
+
+
+@app.post("/api/inspect")
+def inspect_any(req: InspectRequest):
+    """Check before you sign (#20): what a transaction, Blink or Solana Pay link would do to this wallet."""
+    signer = _valid(req.signer.strip())
+    saved = [s for s in req.saved_contacts if B58.match(s)]
+    if req.transaction and len(req.transaction) > 3000:
+        raise HTTPException(400, "That transaction is too large.")
+    if req.link and len(req.link) > 2000 or req.action and len(req.action) > 2000:
+        raise HTTPException(400, "That link is too long.")
+    history = {}
+
+    def recipient(addr):
+        if "rows" not in history:
+            history["rows"] = _rows(signer, 5)
+        return send_mod.recipient_check(transfers_from_coingecko(signer, history["rows"]), addr, saved, _graph())
+
+    def token_names(mints):
+        names = {}
+        for m in mints[:4]:
+            try:
+                names[m] = (cg().token_info(m) or {}).get("symbol")
+            except Exception:
+                pass
+        return {m: n for m, n in names.items() if n}
+
+    def lookup_table(addr):
+        acc = solana_tx.rpc("getAccountInfo", [addr, {"encoding": "jsonParsed"}])["value"]
+        return acc["data"]["parsed"]["info"]["addresses"]
+
+    try:
+        source, tx = None, (req.transaction or "").strip() or None
+        if not tx:
+            if not (req.link or req.action):
+                raise HTTPException(400, "Paste a transaction, a Blink or a Solana Pay link.")
+            source = signcheck.resolve(req.link, signer, action=req.action)
+            if source["kind"] == "transfer":
+                def token(mint):
+                    if not mint:
+                        return send_mod.token_check(None, "SOL", None)
+                    try:
+                        verdict, symbol = _token_verdict(_valid(mint), history.setdefault("rows", _rows(signer, 5)))
+                    except HTTPException:
+                        raise
+                    except Exception:
+                        verdict, symbol = {"verdict": "UNVERIFIED"}, "token"
+                    return send_mod.token_check(mint, symbol, verdict)
+                return signcheck.transfer_request(source, signer, recipient_check=recipient, token_check=token)
+            tx = source.pop("transaction", None)
+            if not tx:
+                return {"signer": signer, "source": source, "status": "choose" if source.get("actions") else "unverified",
+                        "summary": "Pick an action to check." if source.get("actions")
+                                   else "The link didn't return a transaction to check.",
+                        "programs": [], "changes": [], "checks": []}
+        return signcheck.check(tx, signer, lookup_table=lookup_table, get_accounts=_accounts,
+                               simulate=solana_tx.simulate_b64, recipient_check=recipient, token_names=token_names,
+                               source=source)
+    except signcheck.LinkError as e:
+        raise HTTPException(400, str(e))
+
+
 @app.post("/api/tx/send")
 def tx_send(body: TxBody):
     """Submit a transaction the user's wallet signed, and keep re-submitting it until it lands or expires."""
@@ -538,7 +614,7 @@ def balance(wallet: str, mint: str = "SOL"):
 
 
 # -- anonymous counters (#31) -------------------------------------------------------------------------------
-EVENTS = {"connect", "first_result", "signed_send", "signed_swap", "signed_reclaim", "signed_cleanup", "signed_revoke"}
+EVENTS = {"connect", "first_result", "signed_send", "signed_swap", "signed_reclaim", "signed_cleanup", "signed_revoke", "sign_checked"}
 
 
 class Event(BaseModel):
@@ -639,6 +715,11 @@ def case_replay(case_id: str):
     if not case:
         raise HTTPException(404, "No such case.")
     return replay_mod.replay(case)
+
+
+@app.get("/sign")
+def sign_page():
+    return FileResponse(WEB / "index.html")
 
 
 @app.get("/privacy")

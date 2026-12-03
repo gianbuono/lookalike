@@ -1,0 +1,190 @@
+import base64
+
+import pytest
+from solders.hash import Hash
+from solders.instruction import AccountMeta, Instruction
+from solders.keypair import Keypair
+from solders.message import MessageV0
+from solders.pubkey import Pubkey
+from solders.signature import Signature
+from solders.system_program import TransferParams, transfer
+from solders.transaction import VersionedTransaction
+
+from lookalike import signcheck
+from lookalike.signcheck import LinkError, check, parse_link, resolve, transfer_request
+from lookalike.solana_tx import TOKEN_PROGRAM
+
+SYSTEM = "11111111111111111111111111111111"
+TOKEN = str(TOKEN_PROGRAM)
+USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+OWNER = Keypair().pubkey()
+FRIEND, THIEF = Keypair().pubkey(), Keypair().pubkey()          # wallets: on the curve
+ACCT = Pubkey.new_unique()                                       # the owner's USDC account
+MYSTERY = Pubkey.new_unique()                                    # a program nobody knows
+
+
+def b64(*ixs):
+    msg = MessageV0.try_compile(OWNER, list(ixs), [], Hash.default())
+    return base64.b64encode(bytes(VersionedTransaction.populate(msg, [Signature.default()]))).decode()
+
+
+def wallet(lamports):
+    return {"lamports": lamports, "owner": SYSTEM, "data": ["", "base64"]}
+
+
+def usdc_account(owner, amount, delegate=None):
+    info = {"mint": USDC, "owner": str(owner), "tokenAmount": {"amount": str(amount), "decimals": 6}}
+    if delegate:
+        info["delegate"] = str(delegate)
+    return {"lamports": 2_039_280, "owner": TOKEN, "data": {"parsed": {"type": "account", "info": info}}}
+
+
+def run(tx, before, after, sim_ok=True, recipient=None):
+    """check() with the chain faked: `before`/`after` map address -> account (missing = doesn't exist)."""
+    def get_accounts(keys):
+        return [before.get(k) for k in keys]
+
+    def simulate(tx_b64, watch):
+        return {"ok": sim_ok, "error": None if sim_ok else "Not enough SOL.",
+                "accounts_after": [after.get(k) for k in watch]}
+    rc = recipient or (lambda a: {"name": "recipient", "level": "ok", "title": "Known recipient", "detail": ""})
+    return check(tx, str(OWNER), lookup_table=lambda a: [], get_accounts=get_accounts, simulate=simulate,
+                 recipient_check=rc, token_names=lambda mints: {})
+
+
+def levels(r):
+    return {c["name"]: c["level"] for c in r["checks"]}
+
+
+def test_a_clean_transfer_to_a_known_contact_passes():
+    tx = b64(transfer(TransferParams(from_pubkey=OWNER, to_pubkey=FRIEND, lamports=10**9)))
+    r = run(tx, {str(OWNER): wallet(5 * 10**9), str(FRIEND): wallet(10**9)},
+            {str(OWNER): wallet(4 * 10**9 - 5000), str(FRIEND): wallet(2 * 10**9)})
+    assert r["status"] == "ok" and r["summary"] == "No known threat in the checks performed."
+    assert r["changes"] == [{"mint": "SOL", "symbol": "SOL", "amount": "-1"}] and r["fee_sol"] == "0.000005"
+    assert levels(r) == {"changes": "ok", "control": "ok", "programs": "ok", "recipient": "ok"}
+    assert "1 SOL" in [c for c in r["checks"] if c["name"] == "recipient"][0]["title"]
+
+
+def test_sol_sent_to_a_twin_is_blocked_through_the_twin_score():
+    tx = b64(transfer(TransferParams(from_pubkey=OWNER, to_pubkey=THIEF, lamports=10**9)))
+    twin = lambda a: {"name": "recipient", "level": "block", "title": "This is a fake address", "detail": "x"}
+    r = run(tx, {str(OWNER): wallet(5 * 10**9)}, {str(OWNER): wallet(4 * 10**9), str(THIEF): wallet(10**9)}, recipient=twin)
+    assert r["status"] == "blocked" and "fake address" in r["summary"]
+
+
+def test_an_injected_approve_blocks():
+    approve = Instruction(TOKEN_PROGRAM, bytes([4]) + (10**9).to_bytes(8, "little"),
+                          [AccountMeta(ACCT, False, True), AccountMeta(THIEF, False, False), AccountMeta(OWNER, True, False)])
+    r = run(b64(approve), {str(OWNER): wallet(10**9), str(ACCT): usdc_account(OWNER, 500)},
+            {str(OWNER): wallet(10**9 - 5000), str(ACCT): usdc_account(OWNER, 500, delegate=THIEF)})
+    assert r["status"] == "blocked" and levels(r)["control"] == "block"
+    detail = [c for c in r["checks"] if c["name"] == "control"][0]["detail"]
+    assert detail.count("permission to move") == 1 and "your USDC" in detail
+
+
+def test_a_delegate_set_deep_inside_an_unknown_program_is_caught_by_the_simulation():
+    hidden = Instruction(MYSTERY, bytes([7]), [AccountMeta(OWNER, True, True), AccountMeta(ACCT, False, True)])
+    r = run(b64(hidden), {str(OWNER): wallet(10**9), str(ACCT): usdc_account(OWNER, 500)},
+            {str(OWNER): wallet(10**9 - 5000), str(ACCT): usdc_account(OWNER, 500, delegate=THIEF)})
+    assert r["status"] == "blocked" and levels(r)["programs"] == "warn"
+    assert "unknown program" in r["programs"][0]
+
+
+def test_an_unknown_program_that_changes_nothing_is_still_not_passed():
+    r = run(b64(Instruction(MYSTERY, bytes([1]), [AccountMeta(OWNER, True, True)])),
+            {str(OWNER): wallet(10**9)}, {str(OWNER): wallet(10**9 - 5000)})
+    assert r["status"] == "warn" and levels(r)["programs"] == "warn"
+    assert r["changes"] == [] and "Nothing leaves or arrives" in r["checks"][0]["detail"]
+
+
+def test_usdc_drained_to_another_wallet_shows_what_leaves_and_who_gets_it():
+    thief_acct = Pubkey.new_unique()
+    move = Instruction(TOKEN_PROGRAM, bytes([3]) + (400).to_bytes(8, "little"),
+                       [AccountMeta(ACCT, False, True), AccountMeta(thief_acct, False, True), AccountMeta(OWNER, True, False)])
+    seen = []
+    r = run(b64(move), {str(OWNER): wallet(10**9), str(ACCT): usdc_account(OWNER, 500_000_000),
+                        str(thief_acct): usdc_account(THIEF, 0)},
+            {str(OWNER): wallet(10**9 - 5000), str(ACCT): usdc_account(OWNER, 100_000_000),
+             str(thief_acct): usdc_account(THIEF, 400_000_000)},
+            recipient=lambda a: seen.append(a) or {"name": "recipient", "level": "warn", "title": "New address", "detail": ""})
+    assert seen == [str(THIEF)] and {"mint": USDC, "symbol": "USDC", "amount": "-400"} in r["changes"]
+    assert "400 USDC" in r["checks"][0]["detail"] and r["status"] == "warn"
+
+
+def test_a_durable_nonce_warns():
+    nonce_acct = Pubkey.new_unique()
+    advance = Instruction(Pubkey.from_string(SYSTEM), (4).to_bytes(4, "little"),
+                          [AccountMeta(nonce_acct, False, True),
+                           AccountMeta(Pubkey.from_string("SysvarRecentB1ockHashes11111111111111111111"), False, False),
+                           AccountMeta(OWNER, True, False)])
+    tx = b64(advance, transfer(TransferParams(from_pubkey=OWNER, to_pubkey=FRIEND, lamports=1000)))
+    r = run(tx, {str(OWNER): wallet(10**9)}, {str(OWNER): wallet(10**9 - 6000), str(FRIEND): wallet(1000)})
+    assert levels(r)["nonce"] == "warn" and r["status"] == "warn"
+
+
+def test_a_failing_simulation_or_garbage_is_never_a_pass():
+    tx = b64(transfer(TransferParams(from_pubkey=OWNER, to_pubkey=FRIEND, lamports=10**12)))
+    r = run(tx, {str(OWNER): wallet(10**9)}, {}, sim_ok=False)
+    assert r["status"] == "warn" and levels(r)["simulation"] == "warn"
+    assert run("bm90IGEgdHJhbnNhY3Rpb24=", {}, {})["status"] == "unverified"
+
+
+def test_a_wallet_that_isnt_asked_to_sign_is_told_so():
+    other = Keypair().pubkey()
+    tx = b64(transfer(TransferParams(from_pubkey=OWNER, to_pubkey=FRIEND, lamports=1)))
+    r = check(tx, str(other), lookup_table=lambda a: [], get_accounts=lambda k: [None] * len(k),
+              simulate=lambda t, w: {"ok": True, "accounts_after": [None] * len(w)})
+    assert levels(r)["signer"] == "warn"
+
+
+# -- links ----------------------------------------------------------------------------------------------------
+def test_link_forms():
+    assert parse_link(f"solana:{FRIEND}?amount=1.5&spl-token={USDC}&label=Ana")[1]["amount"] == "1.5"
+    assert parse_link("solana:https%3A%2F%2Fpay.example.com%2Ftx%3Fid%3D1") == ("request", "https://pay.example.com/tx?id=1")
+    assert parse_link("solana-action:https://act.example.com/donate") == ("action", "https://act.example.com/donate")
+    assert parse_link("https://dial.to/?action=solana-action%3Ahttps%3A%2F%2Fact.example.com%2Fd") == \
+        ("action", "https://act.example.com/d")
+    with pytest.raises(LinkError):
+        parse_link("solana:notanaddress")
+    with pytest.raises(LinkError):
+        parse_link("http://example.com")
+
+
+def test_a_blink_with_one_action_is_resolved_to_its_transaction_and_many_actions_ask_for_a_choice():
+    calls = []
+
+    def fake(method, url, body=None):
+        calls.append((method, url, body))
+        if url.endswith("/one") and method == "GET":
+            return {"title": "Donate", "label": "Donate 1 SOL"}
+        if url.endswith("/many"):
+            return {"title": "Tip", "links": {"actions": [{"label": "0.1", "href": "/tip?a=0.1"},
+                                                          {"label": "Custom", "href": "/tip?a={amount}",
+                                                           "parameters": [{"name": "amount"}]}]}}
+        return {"transaction": "TX", "message": "thanks"}
+    one = resolve("solana-action:https://act.example.com/one", str(OWNER), fetch=fake)
+    assert one["transaction"] == "TX" and calls[-1] == ("POST", "https://act.example.com/one", {"account": str(OWNER)})
+    many = resolve("https://act.example.com/many", str(OWNER), fetch=fake)
+    assert "transaction" not in many and [a["href"] for a in many["actions"]] == \
+        ["https://act.example.com/tip?a=0.1", "https://act.example.com/tip?a={amount}"]
+    picked = resolve(None, str(OWNER), action="https://act.example.com/tip?a=0.1", fetch=fake)
+    assert picked["transaction"] == "TX"
+
+
+def test_links_to_private_addresses_are_never_fetched(monkeypatch):
+    monkeypatch.setattr(signcheck.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", ("10.0.0.5", 443))])
+    with pytest.raises(LinkError, match="private"):
+        signcheck.fetch("GET", "https://internal.example.com/x")
+    with pytest.raises(LinkError, match="https"):
+        signcheck.fetch("GET", "http://example.com/x")
+    with pytest.raises(LinkError, match="port"):
+        signcheck.fetch("GET", "https://example.com:8000/x")
+
+
+def test_a_solana_pay_transfer_request_checks_who_and_what():
+    fields = parse_link(f"solana:{THIEF}?amount=20&spl-token={USDC}&label=Shop")[1]
+    r = transfer_request(fields, str(OWNER),
+                         recipient_check=lambda a: {"name": "recipient", "level": "block", "title": "This is a fake address", "detail": ""},
+                         token_check=lambda m: {"name": "token", "level": "ok", "title": "Real USDC", "detail": ""})
+    assert r["status"] == "blocked" and "20 USDC" in r["checks"][0]["detail"]
