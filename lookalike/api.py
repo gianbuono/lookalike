@@ -731,6 +731,8 @@ def cleanup_list(wallet: str):
         verdicts = _fake_verdicts(owner)
         accts = solana_tx.token_accounts(owner)
         clean, skipped = cleanup_mod.plan_cleanup(accts, verdicts, owner)
+        clean, sold = _unsellable(clean)
+        skipped += sold
         perm = cleanup_mod.permanent_delegates(accts)
     except RuntimeError as e:
         raise HTTPException(502, _net(e))
@@ -753,6 +755,33 @@ def cleanup_list(wallet: str):
 class OwnerRequest(BaseModel):
     owner: str
     accounts: list[str] | None = None     # revoke: only these token accounts (one permission), else all
+
+
+SELLS_ABOVE_LAMPORTS = 2_100_000      # worth more than its account deposit plus a fee: not something to burn
+MAX_SELL_QUOTES = 12
+
+
+def _unsellable(accts):
+    """Split fake-rated accounts into (burnable, kept). Before anything is burned, the market is asked (a Jupiter
+    quote for the whole balance): a token that still sells for more than its deposit is kept and named, never
+    burned. Beyond MAX_SELL_QUOTES quotes, the rest wait for the next clean-up (never burned unchecked)."""
+    burn, kept, asked = [], [], 0
+    for a in accts:
+        if a["amount"] == "0":
+            burn.append(a)
+            continue
+        if asked >= MAX_SELL_QUOTES:
+            continue
+        asked += 1
+        try:
+            out = int(jupiter.quote(a["mint"], jupiter.WSOL, int(a["amount"])).get("outAmount") or 0)
+        except Exception:
+            out = 0                       # no route: it can't be sold
+        if out > SELLS_ABOVE_LAMPORTS:
+            kept.append(dict(a, reason=f"it can still be sold, for about {out / 1e9:.4f} SOL: swap it instead of burning it"))
+        else:
+            burn.append(a)
+    return burn, kept
 
 
 def _who(delegate):
@@ -782,6 +811,7 @@ def cleanup_prepare(req: OwnerRequest):
     owner = _valid(req.owner)
     try:
         clean, _ = cleanup_mod.plan_cleanup(solana_tx.token_accounts(owner), _fake_verdicts(owner), owner)
+        clean, _ = _unsellable(clean)
         tx, _, n = cleanup_mod.build_cleanup(owner, clean, cu_price=solana_tx.priority_price([owner]),
                                               blockhash=_fresh_blockhash())
         net, checks = _simulated(owner, tx, lambda net: (

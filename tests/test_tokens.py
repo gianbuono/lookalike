@@ -53,3 +53,15 @@ def test_received_tokens_skips_sol_and_outbound():
     ]
     (r,) = received_tokens(rows)
     assert r.mint == FAKE_CLAUDIA and r.times == 2 and r.senders == {"S"}
+
+
+
+def test_a_token_bought_in_a_swap_is_never_bait():
+    # QA round: one sender is normal for a DEX purchase (the pool); it used to read as an airdrop, then burnable
+    from lookalike.tokens import classify, received_tokens
+    rows = [{"direction": "out", "token_address": "So11111111111111111111111111111111111111112", "tx_hash": "T1",
+             "from_address": "me", "to_address": "pool", "block_timestamp": "2026-12-01T00:00:00Z"},
+            {"direction": "in", "token_address": "Meme1111111111111111111111111111111111111111", "symbol": "MEME",
+             "tx_hash": "T1", "from_address": "pool", "to_address": "me", "block_timestamp": "2026-12-01T00:00:00Z"}]
+    (rec,) = received_tokens(rows)
+    assert rec.bought and classify(rec, {"gt_score": 10}, []).verdict == "UNKNOWN"

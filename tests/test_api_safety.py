@@ -39,3 +39,16 @@ def test_an_ambiguous_send_is_reported_as_submitted_not_refused(monkeypatch):
     monkeypatch.setattr(solana_tx, "rebroadcast", lambda *a, **k: None)
     r = TestClient(api.app).post("/api/tx/send", json={"transaction": "AA"})
     assert r.status_code == 200 and r.json() == {"signature": "SIG", "uncertain": True}
+
+
+def test_clean_up_never_burns_a_fake_rated_token_that_still_sells(monkeypatch):
+    from lookalike import api, jupiter
+    def quote(mint, out, raw):
+        if mint == "Sells":
+            return {"outAmount": "50000000"}           # 0.05 SOL: worth keeping
+        raise jupiter.NoRoute()
+    monkeypatch.setattr(jupiter, "quote", quote)
+    accts = [{"mint": "Sells", "amount": "5"}, {"mint": "Junk", "amount": "5"}, {"mint": "Empty", "amount": "0"}]
+    burn, kept = api._unsellable(accts)
+    assert [a["mint"] for a in burn] == ["Junk", "Empty"] and [a["mint"] for a in kept] == ["Sells"]
+    assert "can still be sold" in kept[0]["reason"]

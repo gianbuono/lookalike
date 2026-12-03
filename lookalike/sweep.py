@@ -62,8 +62,10 @@ def plan(source, accounts, holdings, fake, dest_mints, sol_lamports, under=LEFTO
             stuck.append(dict(it, reason=why))
             continue
         if a["mint"] in fake or it["verdict"] in FAKE_VERDICTS:
-            it.update(verdict=it["verdict"] if it["verdict"] in FAKE_VERDICTS else "BAIT", action="burn",
-                      options=["burn", "leave"])
+            # Rated fake, but if it still sells, burning it would destroy money: swap it by default instead.
+            can = sells is not None and sells(a["mint"], int(a["amount"]))
+            it.update(verdict=it["verdict"] if it["verdict"] in FAKE_VERDICTS else "BAIT", sellable=can,
+                      action="swap" if can else "burn", options=(["swap", "burn", "leave"] if can else ["burn", "leave"]))
         elif it["verdict"] == "REAL":
             small = it["value_usd"] is not None and it["value_usd"] < under
             if it["value_usd"] is not None and it["value_usd"] < NO_VALUE_USD:

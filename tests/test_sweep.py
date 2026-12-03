@@ -142,3 +142,11 @@ def test_crumbs_of_a_real_coin_default_to_burn():
     it = sweep.plan(SRC, [crumb], {crumb["mint"]: {"symbol": "$CWIF", "value_usd": 0.0, "verdict": "REAL"}},
                     set(), set(), 0)["items"][0]
     assert it["action"] == "burn" and it["options"][0] == "burn"
+
+
+
+def test_a_fake_that_still_sells_defaults_to_swap_not_burn():
+    f = acct(amount="9")
+    it = sweep.plan(SRC, [f], {f["mint"]: {"symbol": "X", "value_usd": None, "verdict": "BAIT"}}, {f["mint"]}, set(), 0,
+                    sells=lambda m, raw: True)["items"][0]
+    assert it["action"] == "swap" and "burn" in it["options"]

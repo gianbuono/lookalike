@@ -27,6 +27,7 @@ class Received:
     senders: set = field(default_factory=set)
     first: str = ""
     last: str = ""
+    bought: bool = False          # it arrived in a transaction where the wallet also sent something: a swap
 
 
 @dataclass
@@ -48,6 +49,8 @@ class TokenVerdict:
 def received_tokens(transfers_rows):
     """Inbound non-SOL tokens from CoinGecko transfer rows, newest first."""
     out = {}
+    # Transactions where the wallet sent something: a token arriving in one of them was bought (a swap), not dropped.
+    sent_in = {a.get("tx_hash") for a in transfers_rows if a["direction"] == "out" and a.get("tx_hash")}
     for a in transfers_rows:
         if a["direction"] != "in" or a["token_address"] in NATIVE_SOL:
             continue
@@ -57,6 +60,7 @@ def received_tokens(transfers_rows):
                                                    last=a["block_timestamp"])
         r.times += 1
         r.senders.add(a["from_address"])
+        r.bought = r.bought or (a.get("tx_hash") in sent_in)
         r.first = a["block_timestamp"]
     return list(out.values())
 
@@ -81,6 +85,10 @@ def classify(rec, info, listed_mints_for_symbol):
         # Memecoins share tickers by coincidence; without the airdrop pattern we don't call it a fake.
         return TokenVerdict(verdict="UNKNOWN", imitates=other,
                             reason=f"shares the symbol of {other['name']} but may be a different project",
+                            **base)
+    if getattr(rec, "bought", False):
+        # A single sender is normal for a purchase (the pool): bought, it's not an airdrop.
+        return TokenVerdict(verdict="UNKNOWN", imitates=None, reason="not listed on CoinGecko; you got it in a swap",
                             **base)
     if (gt is None or gt < BAIT_GT_SCORE) and len(rec.senders) == 1:
         return TokenVerdict(verdict="BAIT", imitates=None,
