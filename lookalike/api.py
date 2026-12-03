@@ -303,6 +303,20 @@ def _market(mint):
     return {"pools": len(pools), "liquidity_usd": round(liq, 2), "volume_24h_usd": round(vol, 2), "dex": dex}
 
 
+def _sell_back(mint, raw):
+    """Can Jupiter sell `raw` units of this token for SOL right now? {"ok", "out_sol", "route"}, or None if
+    Jupiter itself didn't answer (busy, rate-limited), which isn't evidence either way."""
+    try:
+        q = jupiter.quote(mint, jupiter.WSOL, raw)
+    except jupiter.NoRoute as e:
+        if str(e).startswith("HTTP 5") or str(e).startswith("HTTP 429"):
+            return None
+        return {"ok": False}
+    except Exception:
+        return None
+    return {"ok": True, "out_sol": format(Decimal(int(q["outAmount"])) / 10 ** 9, "f"), "route": jupiter.route_labels(q)}
+
+
 def _usd_prices(mints):
     body = cg().get(f"/onchain/simple/networks/solana/token_price/{','.join(mints)}") or {}
     raw = ((body.get("data") or {}).get("attributes") or {}).get("token_prices") or {}
@@ -457,7 +471,7 @@ def inspect_any(req: InspectRequest):
         return signcheck.check(tx, signer, lookup_table=lookup_table, get_accounts=_accounts,
                                simulate=solana_tx.simulate_b64, recipient_check=recipient, token_names=token_names,
                                source=source, contract=lambda p: contract_mod.as_check(_contract(p)),
-                               prices=_usd_prices, market=_market,
+                               prices=_usd_prices, market=_market, sell_back=_sell_back,
                                token_verdict=lambda m: _token_verdict(m, history.setdefault("rows", _rows(signer, 5))))
     except signcheck.LinkError as e:
         raise HTTPException(400, str(e))

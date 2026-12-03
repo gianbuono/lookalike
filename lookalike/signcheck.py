@@ -323,8 +323,18 @@ def _market_row(m, sym, paying):
     """CoinGecko's pools for a token: none means you could never sell it; thin means selling moves the price."""
     n, liq, vol = m.get("pools", 0), m.get("liquidity_usd") or 0, m.get("volume_24h_usd") or 0
     if n == 0:
+        sb = m.get("sell_back")
+        if sb and sb.get("ok"):
+            via = f" (via {', '.join(sb['route'])})" if sb.get("route") else ""
+            return {"name": "market", "level": "warn", "title": f"{sym} isn't on CoinGecko's markets yet",
+                    "detail": f"CoinGecko lists no trading pool for it, but Jupiter can sell it back right now{via}"
+                              + (f", for about {sb['out_sol']} SOL" if sb.get("out_sol") else "") + ". New tokens "
+                              "often trade before they're indexed; still, there's little to go on."}
+        both = sb is not None and not sb.get("ok")
         return {"name": "market", "level": "block" if paying else "warn", "title": f"No market for {sym}",
-                "detail": "CoinGecko lists no trading pool for it: once you hold it, you couldn't sell it."}
+                "detail": "Neither CoinGecko nor Jupiter can find a way to sell it: once you hold it, you couldn't."
+                          if both else "CoinGecko lists no trading pool for it, and Jupiter didn't answer: once you "
+                                       "hold it, you may not be able to sell it."}
     where = f"{_usd(liq)} of liquidity across {n} pool{'s' if n != 1 else ''}" + \
             (f", {_usd(vol)} traded in 24 h" if vol else "") + f" (CoinGecko{', ' + m['dex'] if m.get('dex') else ''})"
     if liq < 10_000:
@@ -340,7 +350,7 @@ def _amount(raw, dec):
 
 
 def check(tx_b64, signer, *, lookup_table, get_accounts, simulate, recipient_check=None, token_names=None, source=None,
-          contract=None, prices=None, token_verdict=None, market=None):
+          contract=None, prices=None, token_verdict=None, market=None, sell_back=None):
     """The verdict for one transaction, run as `signer`. Every dependency is passed in (tests use fakes)."""
     checks = []
     out = {"signer": signer, "source": source, "programs": [], "changes": [], "checks": checks}
@@ -440,7 +450,13 @@ def check(tx_b64, signer, *, lookup_table, get_accounts, simulate, recipient_che
             checks.append(row)
         if market and m not in STABLES and (verdict or {}).get("verdict") not in ("IMPERSONATOR", "BAIT"):
             try:
-                checks.append(_market_row(market(m), sym, paying=bool(leaves)))
+                mk = market(m)
+                if mk.get("pools", 0) == 0 and sell_back:   # not on CoinGecko yet: can Jupiter sell it back?
+                    try:
+                        mk["sell_back"] = sell_back(m, r)
+                    except Exception:
+                        mk["sell_back"] = None
+                checks.append(_market_row(mk, sym, paying=bool(leaves)))
             except Exception:
                 pass
 

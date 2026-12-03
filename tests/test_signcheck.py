@@ -249,3 +249,24 @@ def test_a_fake_token_arriving_blocks_and_a_real_one_with_a_market_passes():
 def test_no_market_blocks_a_purchase_and_a_thin_one_warns():
     assert levels(buy(pools={"pools": 0}))["market"] == "block"
     assert levels(buy(meme_price=0.15, pools={"pools": 1, "liquidity_usd": 3000, "volume_24h_usd": 0}))["market"] == "warn"
+
+
+def sell_check(sell):
+    mine = Pubkey.new_unique()
+    tx = b64(Instruction(MYSTERY, bytes([1]), [AccountMeta(OWNER, True, True), AccountMeta(mine, False, True)]))
+    before, after = {str(OWNER): wallet(5 * 10**9)}, {str(OWNER): wallet(4 * 10**9), str(mine): meme_account(OWNER, 10**9)}
+    r = check(tx, str(OWNER), lookup_table=lambda a: [], get_accounts=lambda k: [before.get(x) for x in k],
+              simulate=lambda t, w: {"ok": True, "accounts_after": [after.get(x) for x in w]},
+              token_verdict=lambda m: ({"verdict": "UNKNOWN", "reason": "not listed on CoinGecko"}, "NEW"),
+              market=lambda m: {"pools": 0}, sell_back=lambda m, raw: sell)
+    return [c for c in r["checks"] if c["name"] == "market"][0]
+
+
+def test_no_coingecko_pool_but_jupiter_can_sell_it_only_warns():
+    row = sell_check({"ok": True, "out_sol": "0.9", "route": ["Pump.fun"]})
+    assert row["level"] == "warn" and "Jupiter can sell it back" in row["detail"] and "Pump.fun" in row["detail"]
+
+
+def test_no_market_anywhere_blocks_and_a_silent_jupiter_still_blocks_a_purchase():
+    assert sell_check({"ok": False})["level"] == "block" and "Neither CoinGecko nor Jupiter" in sell_check({"ok": False})["detail"]
+    assert sell_check(None)["level"] == "block"
