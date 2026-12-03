@@ -630,8 +630,18 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 .pv-link{display:flex;gap:.4rem;align-items:center;margin:.4rem 0;flex-wrap:wrap}
 .pv-link code{flex:1 1 16rem;min-width:0;overflow-wrap:anywhere;font-size:.82rem;padding:.4rem .55rem;border:1px solid var(--line);border-radius:8px}
 .pf-steps{margin:0 0 .4rem;padding-left:1.2rem;font-size:.9rem;display:grid;gap:.3rem}
-#pf-wallets{display:flex;flex-wrap:wrap;gap:.45rem}
-#pf-wallets button{display:inline-flex;align-items:center;gap:.45rem}
+.pf-wallets{display:flex;flex-wrap:wrap;gap:.45rem}
+.pf-wallets button{display:inline-flex;align-items:center;gap:.45rem}
+.rq-row{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.rq-row>div{display:grid;gap:.35rem}
+.py-amt{font:700 2rem var(--display);margin:.2rem 0}
+.py-addr{font-family:var(--mono,ui-monospace,monospace);font-size:.86rem;overflow-wrap:anywhere;padding:.55rem .7rem;border:1px solid var(--line);border-radius:10px}
+.py-ok{color:var(--real);font-weight:600;font-size:.88rem}
+.py-ways{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:.6rem}
+.py-ways>div{border:1px solid var(--line);border-radius:12px;padding:.8rem .9rem}
+.py-ways h3{margin:0 0 .3rem;font-size:.95rem}
+.py-ways .qr{max-width:220px;background:#fff;border-radius:10px;padding:6px}
+@media (max-width:620px){.py-ways,.rq-row{grid-template-columns:1fr}}
 .sg-prog{padding:.55rem 1rem .8rem;font-size:.78rem;color:var(--muted);border-top:1px solid var(--line)}
 </style>
 </head>
@@ -773,12 +783,39 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
         <li><b>Sign the message.</b> Your wallet shows it in full: it names Lookalike and a one-time code, and says it can't move money.</li>
         <li><b>Done.</b> The person who sent you the link sees that this address is yours.</li>
       </ol>
-      <div id="pf-wallets"></div>
+      <div id="pf-wallets" class="pf-wallets"></div>
       <button class="btn" type="button" id="pf-go">Connect and sign</button>
       <div class="err" id="pf-err" role="alert"></div>
       <div id="pf-result" aria-live="polite"></div>
       <p class="sg-note">Lookalike will never ask you for your seed phrase or for a transaction on this page. If anything asks for those, close it.</p>
     </div>
+  </section>
+
+  <section id="req-view" hidden aria-labelledby="req-title">
+    <div class="atk-head">
+      <h1 id="req-title">Get paid to the right address</h1>
+      <p class="sub">Send a payment link instead of an address. You sign it with the wallet that receives the money, so the link can only ever carry an address you control: nobody pays a copy from their history.</p>
+    </div>
+    <form class="panel pv" id="rq-form" novalidate>
+      <div class="rq-row">
+        <div><label for="rq-amount">Amount</label><input id="rq-amount" inputmode="decimal" autocomplete="off" placeholder="25"></div>
+        <div><label for="rq-token">Token</label><select id="rq-token" class="finput"><option>USDC</option><option>SOL</option><option>USDT</option></select></div>
+      </div>
+      <label for="rq-label">What it's for</label>
+      <input id="rq-label" maxlength="60" autocomplete="off" placeholder="Logo design, December">
+      <label for="rq-note">Note <small>(optional)</small></label>
+      <input id="rq-note" maxlength="140" autocomplete="off" placeholder="Invoice 12, thanks!">
+      <button class="btn" id="rq-go" type="submit">Sign with my wallet and create the link</button>
+      <div id="rq-wallets" class="pf-wallets"></div>
+      <div class="err" id="rq-err" role="alert"></div>
+      <p class="sg-note">Your wallet signs a message, not a transaction: it can't move money. The link lasts 30 days, shows as paid once the payment lands, and works from a browser or a phone wallet (Solana Pay).</p>
+    </form>
+    <div id="rq-list" aria-live="polite"></div>
+  </section>
+
+  <section id="pay-view" hidden aria-labelledby="pay-title">
+    <div class="atk-head"><h1 id="pay-title">Payment request</h1></div>
+    <div class="panel pv" id="py-box"><p class="sub">Loading the request…</p></div>
   </section>
 
   <section id="privacy-view" hidden aria-labelledby="privacy-title">
@@ -845,7 +882,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
         <a class="btn sm" href="/extension">Get the extension</a>
       </article>
     </div>
-    <p class="also"><b>Paying someone new?</b> <a href="/prove">Ask them to prove the address is theirs</a>: they sign a short message, and a copy can't.</p>
+    <p class="also"><b>Paying someone new?</b> <a href="/prove">Ask them to prove the address is theirs</a>: they sign a short message, and a copy can't. <b>Getting paid?</b> <a href="/request">Send a payment link</a> signed by your wallet instead of an address.</p>
     <p class="also"><b>Connect your wallet</b> when you want Lookalike to act: <span>send, checked</span><span>buy a coin, checked</span><span>remove fake coins</span><span>take back permissions</span><span>get stuck SOL back</span></p>
   </section>
 
@@ -988,7 +1025,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 
 <footer>
   <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Coingecko API</a>. CoinGecko's GT score is theirs; detection rules and verdicts are Lookalike's.</span>
-  <span><a href="/extension">Extension</a> · <a href="/prove">Prove a wallet</a> · <a href="/sign">Check before you sign</a> · <a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
+  <span><a href="/extension">Extension</a> · <a href="/prove">Prove a wallet</a> · <a href="/request">Request a payment</a> · <a href="/sign">Check before you sign</a> · <a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
 </footer>
 
 <script>
@@ -1095,7 +1132,7 @@ async function open(wallet, own=false){
   $("answer").innerHTML=""; $("addr").value="";
   $("send-result").innerHTML=""; $("send-to").value=""; $("send-amount").value=""; $("send-err").textContent="";
   $("swap-result").innerHTML=""; $("swap-out").value=""; $("swap-amount").value=""; $("swap-err").textContent="";
-  renderAll(); select("t-port");
+  renderAll(); select(S.payReq && own ? "t-send" : "t-port");     // paying a request: straight to the filled-in send
   const w=wallet;
   getJSON(`/api/portfolio/${w}`).then(d=>{ if(S.wallet===w){ S.port=d; renderAll(); } }).catch(e=>{ $("port-list").innerHTML=`<div class="empty">${esc(e.message)}</div>`; });
   getJSON(`/api/tokens/${w}`).then(d=>{ if(S.wallet===w){ S.tokens=d; renderAll(); } }).catch(()=>{ if(S.wallet===w){ S.tokens={tokens:[],counts:{IMPERSONATOR:0,BAIT:0}}; renderAll(); } });
@@ -1462,6 +1499,7 @@ function renderSend(){
   const opts=[{v:"SOL",l:"SOL"}].concat(hold.filter(h=>!h.native).map(h=>({v:h.mint,l:`${h.symbol} · ${amt(h.balance)}${h.verdict!=="REAL"?" · unverified":""}`})));
   const sol=hold.find(h=>h.native); if(sol) opts[0].l=`SOL · ${amt(sol.balance)}`;
   sel.innerHTML=opts.map(o=>`<option value="${o.v}">${esc(o.l)}</option>`).join(""); if(cur && opts.some(o=>o.v===cur)) sel.value=cur;
+  applyPayRequest();
 }
 
 let lastPrep=null;
@@ -1478,7 +1516,8 @@ async function prepareSend(ack=false){
     "Running the exact transfer as your wallet, without signing"]);
   try{
     const d=await api("/api/send/prepare",{method:"POST",headers:{"content-type":"application/json"},
-      body:JSON.stringify({sender:S.wallet,to,amount,mint:$("send-token").value,saved_contacts:savedContacts(),acknowledge:ack})});
+      body:JSON.stringify({sender:S.wallet,to,amount,mint:$("send-token").value,saved_contacts:savedContacts(),acknowledge:ack,
+        reference:(S.payReq && S.payReq.address===to)?S.payReq.reference:null})});
     stop(); lastPrep=d; renderSendResult(d); stagger($("send-result"));
   }catch(e){ stop(); $("send-result").innerHTML=""; $("send-err").textContent=e.message; }
   finally{ btn.disabled=false; btn.textContent=sendLabel(); }
@@ -1516,12 +1555,12 @@ function renderSendResult(d){
   }
 }
 
-async function drawQR(text){
+async function drawQR(text, id="pay-qr"){
   try{
     const {default:qrcode}=await import("https://esm.sh/qrcode-generator@2.0.4");
     const q=qrcode(0,"M"); q.addData(text); q.make();
-    $("pay-qr").innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});
-  }catch(e){ $("pay-qr").innerHTML=`<span class="note">QR unavailable</span>`; }
+    $(id).innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});
+  }catch(e){ $(id).innerHTML=`<span class="note">QR unavailable</span>`; }
 }
 
 const B58C="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -1693,7 +1732,7 @@ async function getAppKit(){
     features:{analytics:false, email:false, socials:false}
   });
   appKit.subscribeAccount(a=>{
-    if(a?.isConnected && a.address && PROOF_CODE){ proofFromAppKit(a.address); return; }
+    if(a?.isConnected && a.address && S.signerWaiting){ const w=S.signerWaiting; S.signerWaiting=null; w(a.address); return; }
     if(a?.isConnected && a.address && !(S.own && S.wallet===a.address)){
       $("connect").textContent=`Connected · ${short(a.address)}`; $("connect").classList.add("ghost"); track("connect");
       open(a.address, true);
@@ -2112,46 +2151,147 @@ async function finishProof(address, signBytes){
     $("pf-go").disabled=false; $("pf-go").textContent="Connect and sign";
   }
 }
-async function proveWith(w){
-  $("pf-err").textContent="";
-  try{
-    const r=await w.features["standard:connect"].connect();
-    const acct=(r?.accounts||w.accounts||[]).find(a=>(a.chains||[]).some(c=>c.startsWith("solana:")))||(r?.accounts||w.accounts||[])[0];
-    if(!acct) throw new Error(/metamask/i.test(w.name)?"MetaMask has no Solana account enabled. In MetaMask, open the account menu and add or select a Solana account, then try again.":"This wallet has no Solana account.");
-    const f=w.features["solana:signMessage"];
-    if(!f) throw new Error(`${w.name} can't sign messages here. Try another wallet, or open this link inside the wallet's own app.`);
-    await finishProof(acct.address, async bytes=>(await f.signMessage({account:acct, message:bytes}))[0].signature);
-  }catch(e){ $("pf-err").textContent=e.message||`${w.name} didn't connect.`; }
+// Connect a wallet just to sign a message (#39, #40). MetaMask first when it's there: on Solana it speaks Wallet
+// Standard like Phantom and Solflare. Resolves {address, signBytes}; on a phone without a wallet it shows how to
+// reopen the page in the wallet app instead.
+function getSigner(box){
+  return new Promise(async (resolve, reject)=>{
+    const use=async w=>{
+      try{
+        const r=await w.features["standard:connect"].connect();
+        const acct=(r?.accounts||w.accounts||[]).find(a=>(a.chains||[]).some(c=>c.startsWith("solana:")))||(r?.accounts||w.accounts||[])[0];
+        if(!acct) throw new Error(/metamask/i.test(w.name)?"MetaMask has no Solana account enabled. In MetaMask, open the account menu and add or select a Solana account, then try again.":"This wallet has no Solana account.");
+        const f=w.features["solana:signMessage"];
+        if(!f) throw new Error(`${w.name} can't sign messages here. Try another wallet, or open this page inside the wallet's own app.`);
+        box.innerHTML="";
+        resolve({address:acct.address, signBytes:async bytes=>(await f.signMessage({account:acct, message:bytes}))[0].signature});
+      }catch(e){ reject(e); }
+    };
+    const ws=[...WALLETS].sort((a,b)=>(/metamask/i.test(b.name)?1:0)-(/metamask/i.test(a.name)?1:0));
+    if(ws.length===1) return use(ws[0]);
+    if(ws.length>1){
+      box.innerHTML=`<p class="sub" style="width:100%;margin:0">Which wallet?</p>`+ws.map((w,i)=>`<button class="btn sm ghost" type="button" data-pw="${i}">${w.icon?`<img src="${esc(w.icon)}" alt="" width="18" height="18">`:""}${esc(w.name)}</button>`).join("");
+      box.querySelectorAll("[data-pw]").forEach(b=>b.addEventListener("click",()=>use(ws[+b.dataset.pw])));
+      return;
+    }
+    const lp=legacyProvider();
+    if(lp){
+      try{ const r=await lp.connect(); const pk=(r?.publicKey||lp.publicKey).toString();
+        return resolve({address:pk, signBytes:async bytes=>{ const o=await lp.signMessage(bytes,"utf8"); return o.signature||o; }}); }
+      catch(e){ return reject(new Error("The wallet didn't connect. Try again.")); }
+    }
+    if(IS_MOBILE){
+      box.innerHTML=`<p class="sub" style="width:100%;margin:0">Open this page inside your wallet app, then try again there:</p>`+
+        inWalletLinks().map(([n,href])=>`<a class="btn sm ghost" href="${href}">Open in ${esc(n)}</a>`).join("");
+      return reject(new Error(""));
+    }
+    const kit=await getAppKit().catch(()=>null);
+    if(!kit) return reject(new Error("No wallet found in this browser. Install MetaMask, Phantom or Solflare, or open this page on your phone inside the wallet app."));
+    box.innerHTML=`<p class="sub" style="width:100%;margin:0">Scan the QR code with your phone wallet's scanner (Phantom, Solflare, Backpack). <b>MetaMask</b> can't connect to Solana by QR: open this page in the MetaMask app's browser instead.</p>`;
+    S.signerWaiting=address=>{ const provider=appKit.getProvider("solana");
+      resolve({address, signBytes:async bytes=>{ const r=await provider.signMessage(bytes); return r.signature||r; }}); };
+    kit.open({view:"ConnectingWalletConnect"});
+  });
 }
 $("pf-go").addEventListener("click",async()=>{
   $("pf-err").textContent="";
-  // MetaMask first when it's there: it now speaks Solana through Wallet Standard, like Phantom and Solflare.
-  const ws=[...WALLETS].sort((a,b)=>(/metamask/i.test(b.name)?1:0)-(/metamask/i.test(a.name)?1:0));
-  if(ws.length===1) return proveWith(ws[0]);
-  if(ws.length>1){
-    $("pf-wallets").innerHTML=`<p class="sub" style="width:100%;margin:0">Which wallet holds the address?</p>`+ws.map((w,i)=>`<button class="btn sm ghost" type="button" data-pw="${i}">${w.icon?`<img src="${esc(w.icon)}" alt="" width="18" height="18">`:""}${esc(w.name)}</button>`).join("");
-    $("pf-wallets").querySelectorAll("[data-pw]").forEach(b=>b.addEventListener("click",()=>proveWith(ws[+b.dataset.pw])));
-    return;
-  }
-  const lp=legacyProvider();
-  if(lp){
-    try{ const r=await lp.connect(); const pk=(r?.publicKey||lp.publicKey).toString();
-      return finishProof(pk, async bytes=>{ const o=await lp.signMessage(bytes,"utf8"); return o.signature||o; }); }
-    catch(e){ $("pf-err").textContent="The wallet didn't connect. Try again."; return; }
-  }
-  if(IS_MOBILE){
-    $("pf-wallets").innerHTML=`<p class="sub" style="width:100%;margin:0">Open this page inside your wallet app, then tap Connect and sign there:</p>`+
-      inWalletLinks().map(([n,href])=>`<a class="btn sm ghost" href="${href}">Open in ${esc(n)}</a>`).join("");
-    return;
-  }
-  const kit=await getAppKit().catch(()=>null);
-  if(!kit){ $("pf-err").textContent="No wallet found in this browser. Install MetaMask, Phantom or Solflare, or open this link on your phone inside the wallet app."; return; }
-  $("pf-wallets").innerHTML=`<p class="sub" style="width:100%;margin:0">Scan the QR code with your phone wallet's scanner (Phantom, Solflare, Backpack). <b>MetaMask</b> can't connect to Solana by QR: open this link in the MetaMask app's browser instead.</p>`;
-  kit.open({view:"ConnectingWalletConnect"});
+  try{ const sg=await getSigner($("pf-wallets")); await finishProof(sg.address, sg.signBytes); }
+  catch(e){ $("pf-err").textContent=e.message||""; }
 });
-function proofFromAppKit(address){
-  const provider=appKit.getProvider("solana");
-  finishProof(address, async bytes=>{ const r=await provider.signMessage(bytes); return r.signature||r; });
+
+
+/* ---------- payment requests with a verified address (#40) ---------- */
+const RKEY="lookalike-requests";
+const reqList=()=>{ try{ return JSON.parse(localStorage.getItem(RKEY)||"[]"); }catch(e){ return []; } };
+const saveReqs=l=>localStorage.setItem(RKEY, JSON.stringify(l.slice(0,30)));
+function payUrl(r){
+  const q=new URLSearchParams({amount:r.amount}); if(r.mint) q.set("spl-token",r.mint);
+  q.set("reference",r.reference); q.set("label",r.label||"Payment request"); q.set("message",`Lookalike verified request${r.note?": "+r.note:""}`);
+  return `solana:${r.address}?${q.toString().replace(/\+/g,"%20")}`;
+}
+function showRequest(){
+  document.title="Request a payment · Lookalike"; hideMain(); $("req-view").hidden=false; drawReqs(); pollReqs();
+}
+function reqCard(r){
+  const link=`${location.origin}/r/${r.code}`;
+  const head=`${esc(r.amount)} ${esc(r.symbol)}${r.label?` · ${esc(r.label)}`:""}`;
+  if(r.status==="paid") return `<div class="pv-req ok"><h3>Paid: ${head}</h3><p>From ${esc(short(r.paid_by))} on ${new Date(r.paid_at*1000).toLocaleString()} · <a href="https://solscan.io/tx/${esc(r.paid_tx)}" target="_blank" rel="noopener">transaction</a></p></div>`;
+  if(r.status==="expired") return `<div class="pv-req"><h3>Expired: ${head}</h3><p>Requests last 30 days.</p></div>`;
+  return `<div class="pv-req"><h3>Waiting for payment: ${head}</h3>
+    <p>To ${esc(short(r.address))}, signed by that wallet. Send this link:</p>
+    <div class="pv-link"><code>${esc(link)}</code><button class="btn sm" type="button" data-copy="${esc(link)}">Copy link</button>${navigator.share?`<button class="btn sm ghost" type="button" data-share="${esc(link)}">Share</button>`:""}</div>
+    <p class="sub">It turns to "Paid" here by itself once the payment lands.</p></div>`;
+}
+function drawReqs(){ $("rq-list").innerHTML=reqList().map(reqCard).join(""); }
+let reqTimer=null;
+async function pollReqs(){
+  clearTimeout(reqTimer);
+  const l=reqList(); let changed=false;
+  for(const r of l.filter(r=>r.status==="open")){
+    try{ const n=await api(`/api/request/${encodeURIComponent(r.code)}`); if(n.status!==r.status){ Object.assign(r,n); changed=true; } }catch(e){}
+  }
+  if(changed){ saveReqs(l); drawReqs(); }
+  if(!$("req-view").hidden && l.some(r=>r.status==="open")) reqTimer=setTimeout(pollReqs, 6000);
+}
+$("rq-form").addEventListener("submit",async e=>{
+  e.preventDefault(); $("rq-err").textContent="";
+  const amount=$("rq-amount").value.trim(), symbol=$("rq-token").value, label=$("rq-label").value.trim(), note=$("rq-note").value.trim();
+  if(!(Number(amount.replace(",","."))>0)){ $("rq-err").textContent="Add the amount first."; return; }
+  const btn=$("rq-go"); btn.disabled=true;
+  try{
+    btn.textContent="Connect your wallet…";
+    const sg=await getSigner($("rq-wallets"));
+    const r=await api("/api/request", POST({address:sg.address, amount, symbol, label, note}));
+    btn.textContent="Sign the request in your wallet…";
+    const sig=await sg.signBytes(new TextEncoder().encode(r.message));
+    const done=await api(`/api/request/${r.code}/sign`, POST({signature:toB64(sig)}));
+    saveReqs([done, ...reqList()]); drawReqs(); pollReqs(); track("request_created");
+    $("rq-amount").value=""; $("rq-label").value=""; $("rq-note").value="";
+  }catch(err){
+    const m=String(err&&err.message||err);
+    $("rq-err").textContent=/reject|denied|cancel/i.test(m)?"You cancelled in your wallet. Nothing was created.":m;
+  }finally{ btn.disabled=false; btn.textContent="Sign with my wallet and create the link"; }
+});
+
+// The payer's side.
+const PAY_CODE=(location.pathname.match(/^\/r\/([A-Za-z0-9_-]{8,40})$/)||[])[1];
+let payTimer=null;
+async function showPay(){
+  document.title="Payment request · Lookalike"; hideMain(); $("pay-view").hidden=false;
+  let r;
+  try{ r=await api(`/api/request/${PAY_CODE}`); }catch(e){ $("py-box").innerHTML=`<p class="err">${esc(e.message)}</p>`; return; }
+  if(r.status==="unsigned"){ $("py-box").innerHTML=`<p>This request was never signed by its wallet, so Lookalike won't show it. Ask for a new link.</p>`; return; }
+  if(r.status==="expired"){ $("py-box").innerHTML=`<p>This request has expired (they last 30 days). Ask for a new link.</p>`; return; }
+  if(r.status==="paid"){ $("py-box").innerHTML=`<div class="answer known"><h3>Paid</h3><p>${esc(r.amount)} ${esc(r.symbol)} reached ${esc(short(r.address))} on ${new Date(r.paid_at*1000).toLocaleString()}. <a href="https://solscan.io/tx/${esc(r.paid_tx)}" target="_blank" rel="noopener">See the transaction</a>.</p></div>`; return; }
+  $("py-box").innerHTML=`<p class="sub" style="margin:0">Payment request${r.label?` for <b>${esc(r.label)}</b>`:""}</p>
+    <div class="py-amt">${esc(r.amount)} ${esc(r.symbol)}</div>
+    ${r.note?`<p style="margin:0">${esc(r.note)}</p>`:""}
+    <p style="margin:.6rem 0 .2rem">To this wallet:</p><div class="py-addr">${esc(r.address)}</div>
+    <p class="py-ok">✓ Verified: this request was signed by the wallet that receives the money. It's not an address copied from anyone's history.</p>
+    <div class="py-ways">
+      <div><h3>Pay from this browser</h3><p class="sub">Connect your wallet: Lookalike fills in the send, checks it and simulates it first.</p><button class="btn sm" type="button" id="py-browser">Pay with my wallet</button></div>
+      <div><h3>Pay from your phone</h3><p class="sub">Scan with your wallet app's scanner (Solana Pay).</p><div class="qr" id="py-qr"></div></div>
+    </div>
+    <p class="sub" id="py-wait">This page shows "Paid" by itself once the payment lands.</p>`;
+  drawQR(payUrl(r), "py-qr");
+  $("py-browser").addEventListener("click",()=>{
+    S.payReq={...r};
+    const v=verifiedMap(); v[r.address]={name:r.label?`request for ${r.label}`:"payment request", at:r.created}; localStorage.setItem(VKEY, JSON.stringify(v));
+    $("pay-view").hidden=true; $("scan-form").hidden=false; connect();
+  });
+  const tick=async()=>{ try{ const n=await api(`/api/request/${PAY_CODE}`); if(n.status==="paid"){ track("request_paid"); return showPay(); } }catch(e){} payTimer=setTimeout(tick,5000); };
+  clearTimeout(payTimer); payTimer=setTimeout(tick,5000);
+}
+// When paying a request from the browser: the send is filled in once the wallet is open.
+function applyPayRequest(){
+  const r=S.payReq; if(!r || !S.own) return;
+  if(!r.applied){ r.applied=true; select("t-send"); $("send-to").value=r.address; $("send-amount").value=r.amount;
+    $("send-token").addEventListener("change",()=>{ r.tokenTouched=true; }, {once:true}); }
+  const sel=$("send-token"), want=r.mint||"SOL";
+  if(!r.tokenTouched && [...sel.options].some(o=>o.value===want)) sel.value=want;
+  const held=[...sel.options].some(o=>o.value===want);
+  $("send-mode").innerHTML=`<b>Paying a verified request:</b> ${esc(r.amount)} ${esc(r.symbol)}${r.label?` for ${esc(r.label)}`:""} to ${esc(short(r.address))}, signed by that wallet.`+
+    (held||!S.port?"":` <span style="color:var(--warn)">This wallet doesn't hold ${esc(r.symbol)}.</span>`)+` Press Check to run the checks.`;
 }
 
 /* ---------- home: live proof numbers and the scan button ---------- */
@@ -2166,7 +2306,9 @@ function proofFromAppKit(address){
 })();
 $("way-scan").addEventListener("click",()=>{ window.scrollTo({top:0,behavior:"smooth"}); setTimeout(()=>$("wallet").focus(),350); });
 
-if(PROOF_CODE) showProof();
+if(PAY_CODE) showPay();
+else if(location.pathname==="/request") showRequest();
+else if(PROOF_CODE) showProof();
 else if(location.pathname==="/prove") showProve();
 else if(location.pathname==="/sign") showSign();
 else if(location.pathname==="/extension") showExt();

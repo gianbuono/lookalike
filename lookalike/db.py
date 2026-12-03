@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS pending (tx TEXT PRIMARY KEY, body TEXT);
 CREATE TABLE IF NOT EXISTS proofs (
     code TEXT PRIMARY KEY, expected TEXT, created REAL NOT NULL, expires REAL NOT NULL,
     address TEXT, signed_at REAL);
+CREATE TABLE IF NOT EXISTS pay_requests (
+    code TEXT PRIMARY KEY, address TEXT NOT NULL, amount TEXT NOT NULL, mint TEXT, symbol TEXT, label TEXT,
+    note TEXT, reference TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL, signed INTEGER DEFAULT 0,
+    paid_tx TEXT, paid_by TEXT, paid_at REAL, checked REAL);
 CREATE TABLE IF NOT EXISTS counters (day TEXT, name TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (day, name));
 """
 

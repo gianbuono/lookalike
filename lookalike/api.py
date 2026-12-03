@@ -21,6 +21,7 @@ from . import cleanup as cleanup_mod
 from . import contract as contract_mod
 from . import guard as guard_mod
 from . import prove as prove_mod
+from . import payreq as payreq_mod
 from . import db as dbmod
 from . import jupiter
 from . import portfolio as portfolio_mod
@@ -304,6 +305,7 @@ class SendRequest(BaseModel):
     mint: str | None = None           # None or "SOL" for SOL
     saved_contacts: list[str] = []
     acknowledge: bool = False         # send to a flagged recipient on purpose
+    reference: str | None = None      # Solana Pay reference of a payment request (#40), so it's found once paid
 
 
 def _token_verdict(mint, rows):
@@ -334,7 +336,8 @@ def send_prepare(req: SendRequest):
             # The wallet signs exactly what it gets, so the transaction carries a fresh blockhash (valid ~1 min)
             # and a priority fee, without which busy-network transfers get dropped.
             blockhash=solana_tx.rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"],
-            cu_price=solana_tx.priority_price([sender, to]), graph=_graph())
+            cu_price=solana_tx.priority_price([sender, to]), graph=_graph(),
+            reference=_valid(req.reference) if req.reference else None)
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
@@ -742,7 +745,7 @@ def balance(wallet: str, mint: str = "SOL"):
 
 
 # -- anonymous counters (#31) -------------------------------------------------------------------------------
-EVENTS = {"connect", "first_result", "signed_send", "signed_swap", "signed_reclaim", "signed_cleanup", "signed_revoke", "sign_checked", "ext_protect", "prove_link", "prove_signed"}
+EVENTS = {"connect", "first_result", "signed_send", "signed_swap", "signed_reclaim", "signed_cleanup", "signed_revoke", "sign_checked", "ext_protect", "prove_link", "prove_signed", "request_created", "request_paid"}
 
 
 class Event(BaseModel):
@@ -922,6 +925,68 @@ def prove_sign(code: str, req: ProveSign):
         return prove_mod.verify(dbmod.get(), code[:40], _valid(req.address.strip()), raw)
     except prove_mod.ProofError as e:
         raise HTTPException(400, str(e))
+
+
+class PayRequestCreate(BaseModel):
+    address: str
+    amount: str
+    symbol: str = "SOL"
+    label: str = ""
+    note: str = ""
+
+
+class PayRequestSign(BaseModel):
+    signature: str
+
+
+def _sig_bytes(text):
+    import base64
+    try:
+        raw = base64.b64decode(text, validate=True)
+        if len(raw) == 64:
+            return raw
+    except Exception:
+        pass
+    try:
+        from solders.signature import Signature
+        return bytes(Signature.from_string(text))
+    except Exception:
+        raise HTTPException(400, "That signature isn't readable.")
+
+
+@app.post("/api/request")
+def payreq_create(req: PayRequestCreate):
+    """A payment request (#40): the payee signs it with the receiving wallet next."""
+    try:
+        return payreq_mod.start(dbmod.get(), _valid(req.address.strip()), req.amount, req.symbol.upper(), req.label, req.note)
+    except prove_mod.ProofError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/request/{code}/sign")
+def payreq_sign(code: str, req: PayRequestSign):
+    try:
+        return payreq_mod.sign(dbmod.get(), code[:40], _sig_bytes(req.signature))
+    except prove_mod.ProofError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/request/{code}")
+def payreq_status(code: str):
+    try:
+        return payreq_mod.status(dbmod.get(), code[:40], rpc=solana_tx.rpc)
+    except prove_mod.ProofError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.get("/request")
+def payreq_page():
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/r/{code}")
+def payreq_link_page(code: str):
+    return FileResponse(WEB / "index.html")
 
 
 @app.get("/prove")

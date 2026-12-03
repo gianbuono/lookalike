@@ -69,10 +69,12 @@ def token_check(mint, symbol, token_verdict):
             "detail": "We can't confirm it's the token the recipient expects."}
 
 
-def solana_pay_url(to, amount, mint, label="Lookalike", message=None):
+def solana_pay_url(to, amount, mint, label="Lookalike", message=None, reference=None):
     params = {"amount": format(Decimal(str(amount)).normalize(), "f")}
     if mint and mint not in NATIVE_MINTS:
         params["spl-token"] = mint
+    if reference:
+        params["reference"] = reference
     params["label"] = label
     if message:
         params["message"] = message
@@ -81,14 +83,14 @@ def solana_pay_url(to, amount, mint, label="Lookalike", message=None):
 
 def prepare(sender, to, amount, mint, *, history, saved=(), token_verdict=None, symbol="SOL",
             mint_info=None, simulate=None, recipient_account_exists=None, acknowledge=False, blockhash=None,
-            cu_price=None, graph=None):
+            cu_price=None, graph=None, reference=None):
     checks = [recipient_check(history, to, saved, graph), token_check(mint, symbol, token_verdict)]
 
     kw = {}
     if mint and mint not in NATIVE_MINTS:
         dec, prog = mint_info(mint)
         kw = {"mint": mint, "decimals": dec, "token_program": prog}
-    tx, details = build_transfer(sender, to, amount, blockhash=blockhash, cu_price=cu_price, **kw)
+    tx, details = build_transfer(sender, to, amount, blockhash=blockhash, cu_price=cu_price, reference=reference, **kw)
 
     sim = simulate(tx, watch=[sender]) if simulate else None
     if sim is not None:
@@ -116,7 +118,8 @@ def prepare(sender, to, amount, mint, *, history, saved=(), token_verdict=None, 
         "amount": str(amount), "symbol": symbol, "to": to, "from": sender, "mint": mint,
         "raw": details["raw"], "decimals": details["decimals"],
         "transaction": tx_base64(tx) if signable else None,
-        "solana_pay": solana_pay_url(to, amount, mint, message=f"Checked by Lookalike: {symbol} to {_short(to)}")
+        "solana_pay": solana_pay_url(to, amount, mint, message=f"Checked by Lookalike: {symbol} to {_short(to)}",
+                                     reference=reference)
                       if signable else None,
     }
 

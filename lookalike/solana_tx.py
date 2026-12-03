@@ -86,7 +86,7 @@ def priority_price(accounts, url=None):
 
 
 def build_transfer(sender, recipient, amount, mint=None, decimals=None, token_program=None,
-                   blockhash=None, cu_price=None):
+                   blockhash=None, cu_price=None, reference=None):
     """Return (unsigned VersionedTransaction, details). For tokens, `decimals` and `token_program` come from
     the mint (see `mint_info`). `blockhash` defaults to a placeholder: simulation replaces it and the wallet
     refreshes it before signing."""
@@ -110,6 +110,12 @@ def build_transfer(sender, recipient, amount, mint=None, decimals=None, token_pr
         details = {"kind": "TOKEN", "raw": raw, "decimals": decimals, "token_program": str(prog),
                    "recipient_token_account": str(ata(to, m, prog))}
 
+    if reference:
+        # Solana Pay: a read-only key on the transfer instruction, so the payment can be found by it later.
+        last = ixs[-1]
+        ixs[-1] = Instruction(last.program_id, bytes(last.data),
+                              list(last.accounts) + [AccountMeta(Pubkey.from_string(reference), False, False)])
+        details["reference"] = reference
     if cu_price:
         limit = CU_LIMIT_SOL if details["kind"] == "SOL" else CU_LIMIT_TOKEN
         ixs = [set_compute_unit_limit(limit), set_compute_unit_price(int(cu_price))] + ixs
