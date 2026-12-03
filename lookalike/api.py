@@ -833,13 +833,14 @@ def sweep_prepare(req: SweepRequest):
         if req.step == "accounts":
             # straight from the chain at "confirmed": the step before this one has just landed
             accts = solana_tx._token_accounts(source, commitment="confirmed")
+            no_value = sweep_mod.burnable_unlisted({h["mint"]: h for h in portfolio(source).get("holdings", [])})
             tx, done, left = sweep_mod.build_accounts_step(source, to, accts,
                                                            _fake_mints(source), set(req.move), set(req.burn),
-                                                           price, bh)
+                                                           price, bh, no_value=no_value)
             if tx is None:
                 return {"status": "done", "transaction": None, "done": [], "left": 0}
             n = {op: sum(d["op"] == op for d in done) for op in ("move", "burn", "close")}
-            what = ", ".join(f"{v} {k}" for k, v in (("moved to your wallet", n["move"]), ("burned (fake)", n["burn"]),
+            what = ", ".join(f"{v} {k}" for k, v in (("moved to your wallet", n["move"]), ("burned", n["burn"]),
                                                      ("emptied account closed", n["close"])) if v)
             net, checks = _simulated(source, tx, lambda net: (
                 f"We ran this exact transaction as the old wallet: {what}. Coins go only to {to[:4]}…{to[-4:]}; "

@@ -176,10 +176,24 @@ def _token_accounts(owner, url=None, commitment=None):
 
 
 def closable(accounts, owner):
-    """Empty accounts the owner can close: zero balance, not frozen, no withheld Token-2022 fees, and closable
-    by the owner (no other close authority)."""
-    return [a for a in accounts if a["amount"] == "0" and a["state"] != "frozen" and not a["withheld"]
+    """Empty accounts the owner can close: zero balance, not frozen, and closable by the owner (no other close
+    authority). Token-2022 transfer fees held in one are harvested to the mint first (see `close_ixs`)."""
+    return [a for a in accounts if a["amount"] == "0" and a["state"] != "frozen"
             and a["close_authority"] in (None, owner)]
+
+
+def harvest_ix(mint, accounts, program=None):
+    """Token-2022: transfer fees held in token accounts go back to the coin's mint. Anyone may do this, and an
+    account holding such fees can't be closed until it's done (TransferFeeExtension, HarvestWithheldTokensToMint)."""
+    return Instruction(Pubkey.from_string(str(program or TOKEN_2022_PROGRAM)), bytes([26, 4]),
+                       [AccountMeta(Pubkey.from_string(mint), False, True)] +
+                       [AccountMeta(Pubkey.from_string(a), False, True) for a in accounts])
+
+
+def close_ixs(a, owner):
+    """Close one account, harvesting any Token-2022 fees it holds first."""
+    pre = [harvest_ix(a["mint"], [a["address"]], a["program"])] if a.get("withheld") else []
+    return pre + [close_account_ix(a["address"], owner, a["program"])]
 
 
 def close_account_ix(account, owner, program):
@@ -195,7 +209,7 @@ def build_close(owner, accounts, cu_price=None, blockhash=None):
     accounts = accounts[:MAX_CLOSES_PER_TX]
     if not accounts:
         raise SendError("There are no empty token accounts to close.")
-    ixs = [close_account_ix(a["address"], owner, a["program"]) for a in accounts]
+    ixs = [ix for a in accounts for ix in close_ixs(a, owner)]
     if cu_price:
         ixs = [set_compute_unit_limit(1_000 + CU_PER_CLOSE * len(accounts)), set_compute_unit_price(int(cu_price))] + ixs
     bh = Hash.from_string(blockhash) if blockhash else Hash.default()

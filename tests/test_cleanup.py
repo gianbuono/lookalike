@@ -24,8 +24,9 @@ def test_only_fake_tokens_are_planned_and_blocked_ones_say_why():
     accts = [acct(MINTS[0]), acct(MINTS[1], amount="0"), acct(MINTS[2]), acct(MINTS[3]),
              acct(MINTS[4], state="frozen"), acct(MINTS[5], withheld=7), acct("NotRatedMint1111111111111111111111")]
     clean, skipped = cleanup.plan_cleanup(accts, VERDICTS, OWNER)
-    assert [a["symbol"] for a in clean] == ["USDC", "WIN"]                 # real, unknown, unrated: never touched
-    assert {a["symbol"]: a["reason"] for a in skipped}.keys() == {"ICE", "FEE"}
+    # real, unknown, unrated: never touched; held Token-2022 fees no longer block (they're harvested first)
+    assert [a["symbol"] for a in clean] == ["USDC", "WIN", "FEE"]
+    assert {a["symbol"]: a["reason"] for a in skipped}.keys() == {"ICE"}
     assert "froze" in skipped[0]["reason"]
 
 

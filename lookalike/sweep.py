@@ -23,12 +23,13 @@ from solders.transaction import VersionedTransaction
 
 from .cleanup import FAKE_VERDICTS, burn_checked_ix
 from .portfolio import LEFTOVER_USD
-from .solana_tx import (SendError, close_account_ix, create_ata_idempotent, transfer_checked)
+from .solana_tx import (SendError, close_ixs, create_ata_idempotent, transfer_checked)
 
 MAX_TX_BYTES = 1232
 CU_MOVE, CU_BURN, CU_CLOSE = 45_000, 12_000, 4_000
 CU_SOL = 2_000                 # a plain SOL transfer with the two budget instructions
 BASE_FEE = 5_000               # lamports per signature
+NO_VALUE_USD = 0.01            # an unlisted token CoinGecko values below this may be burned, if you choose
 RENT_MIN = 890_880             # an account holding SOL must keep at least this, or exactly zero
 KEEP_LAMPORTS = 2_000_000      # left behind when the wallet may change the fee: rent minimum + ~0.0011 SOL of room
 
@@ -38,15 +39,14 @@ def _stuck(a, owner):
         return "its creator froze it in that wallet, so it can't move or be closed"
     if a["close_authority"] not in (None, owner):
         return "someone else controls closing this account"
-    if a["withheld"]:
-        return "it holds transfer fees its creator must collect first"
-    return None
+    return None                  # Token-2022 fees held in an account are harvested before it closes
 
 
 def plan(source, accounts, holdings, fake, dest_mints, sol_lamports, under=LEFTOVER_USD):
     """What a sweep would do, before anything is signed. `holdings` = {mint: portfolio holding}, `fake` = mints
     Lookalike rates as fake, `dest_mints` = mints the main wallet already holds (moving those is free)."""
     items, empties, stuck = [], [], []
+    no_value = burnable_unlisted(holdings)
     for a in accounts:
         why = _stuck(a, source)
         if a["amount"] == "0":
@@ -66,14 +66,21 @@ def plan(source, accounts, holdings, fake, dest_mints, sol_lamports, under=LEFTO
             small = it["value_usd"] is not None and it["value_usd"] < under
             it.update(action="move" if a["mint"] in dest_mints or not small else "swap",
                       options=["swap", "move", "leave"])
-        else:                    # unlisted and not rated fake: moving it would plant an unknown token in the main wallet
-            it.update(action="leave", options=["move", "leave"])
+        else:                    # unlisted and not rated fake: left by default, so no unknown token lands in the main wallet
+            it.update(action="leave", options=["leave", "move"] + (["burn"] if a["mint"] in no_value else []))
         items.append(it)
     items.sort(key=lambda i: (["swap", "move", "burn", "leave"].index(i["action"]), -(i["value_usd"] or 0)))
     return {"source": source, "sol_lamports": sol_lamports,
             "empties": {"count": len(empties), "lamports": sum(a["lamports"] for a in empties)},
             "items": items, "stuck": [{k: s.get(k) for k in ("account", "address", "mint", "symbol", "reason")}
                                       for s in stuck]}
+
+
+def burnable_unlisted(holdings):
+    """Unlisted tokens CoinGecko gives no value (or under a cent): burning them, if the person chooses it, gets the
+    account deposit back. Only tokens in the portfolio view count; a listed (real) coin is never burnable."""
+    return {m for m, h in holdings.items() if h.get("verdict") == "UNKNOWN"
+            and (h.get("value_usd") is None or h["value_usd"] < NO_VALUE_USD)}
 
 
 def _tx(payer, ixs, cu, cu_price, blockhash):
@@ -87,17 +94,17 @@ def _tx(payer, ixs, cu, cu_price, blockhash):
 def _ops(source, dest, a, op):
     s, d = Pubkey.from_string(source), Pubkey.from_string(dest)
     m, prog = Pubkey.from_string(a["mint"]), Pubkey.from_string(a["program"])
-    close = close_account_ix(a["address"], source, a["program"])
+    close = close_ixs(a, source)            # harvests any Token-2022 fees it holds, then closes
     if op == "close":
-        return [close], CU_CLOSE
+        return close, CU_CLOSE + (6_000 if a.get("withheld") else 0)
     if op == "burn":
-        return [burn_checked_ix(a["address"], a["mint"], source, a["amount"], a["decimals"], a["program"]), close], CU_BURN
+        return [burn_checked_ix(a["address"], a["mint"], source, a["amount"], a["decimals"], a["program"])] + close, CU_BURN
     # move: the main wallet's account for this coin (made if missing, paid by the old wallet), all of it, then close
-    return [create_ata_idempotent(s, d, m, prog), transfer_checked(s, d, m, int(a["amount"]), int(a["decimals"]), prog),
-            close], CU_MOVE
+    return [create_ata_idempotent(s, d, m, prog), transfer_checked(s, d, m, int(a["amount"]), int(a["decimals"]), prog)] \
+        + close, CU_MOVE
 
 
-def build_accounts_step(source, dest, accounts, fake, move=(), burn=(), cu_price=None, blockhash=None):
+def build_accounts_step(source, dest, accounts, fake, move=(), burn=(), cu_price=None, blockhash=None, no_value=()):
     """One transaction doing as much of the accounts step as fits in Solana's size limit. Returns (tx, done, left):
     `done` lists {"op", "mint"} for what it does, `left` how many accounts still need a transaction after it.
     Nothing is assumed: only coins in `move` move, only fakes in `burn` are burned, every empty account is closed,
@@ -111,7 +118,7 @@ def build_accounts_step(source, dest, accounts, fake, move=(), burn=(), cu_price
             continue
         if a["amount"] == "0":
             work.append((a, "close"))
-        elif a["mint"] in burn and a["mint"] in fake:
+        elif a["mint"] in burn and (a["mint"] in fake or a["mint"] in no_value):
             work.append((a, "burn"))
         elif a["mint"] in move and a["mint"] not in fake and str(ata(
                 Pubkey.from_string(source), Pubkey.from_string(a["mint"]), Pubkey.from_string(a["program"]))) == a["address"]:

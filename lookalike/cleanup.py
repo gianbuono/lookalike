@@ -17,7 +17,7 @@ from solders.signature import Signature
 from solders.transaction import VersionedTransaction
 from solders.compute_budget import set_compute_unit_limit, set_compute_unit_price
 
-from .solana_tx import SendError, TOKEN_2022_PROGRAM, close_account_ix, rpc
+from .solana_tx import SendError, TOKEN_2022_PROGRAM, close_account_ix, close_ixs, rpc
 
 FAKE_VERDICTS = {"IMPERSONATOR", "BAIT"}
 MAX_CLEAN_PER_TX = 8          # burn + close each: keeps the transaction well under 1232 bytes
@@ -55,8 +55,6 @@ def plan_cleanup(accounts, verdicts, owner):
             skipped.append(dict(a, reason="its creator froze it in your wallet, so it can't be burned or closed"))
         elif a["close_authority"] not in (None, owner):
             skipped.append(dict(a, reason="someone else controls closing this account"))
-        elif a["withheld"]:
-            skipped.append(dict(a, reason="it holds transfer fees its creator must collect first"))
         else:
             clean.append(a)
     return clean, skipped
@@ -79,7 +77,7 @@ def build_cleanup(owner, accounts, cu_price=None, blockhash=None):
     for a in accounts:
         if a["amount"] != "0":
             ixs.append(burn_checked_ix(a["address"], a["mint"], owner, a["amount"], a["decimals"], a["program"]))
-        ixs.append(close_account_ix(a["address"], owner, a["program"]))
+        ixs += close_ixs(a, owner)        # harvests any Token-2022 fees it holds first
     tx = _tx(owner, ixs, 2_000 + CU_PER_CLEAN * len(accounts), cu_price, blockhash)
     return tx, sum(a["lamports"] for a in accounts), len(accounts)
 

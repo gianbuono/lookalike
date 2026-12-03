@@ -63,8 +63,11 @@ def test_accounts_step_moves_and_burns_only_what_was_chosen():
 
 def test_accounts_step_skips_stuck_and_non_associated_accounts():
     tx, done, left = sweep.build_accounts_step(
-        SRC, DEST, [acct(amount="5", state="frozen"), acct(amount="5", own=False), acct(withheld=3)], set())
+        SRC, DEST, [acct(amount="5", state="frozen"), acct(amount="5", own=False)], set())
     assert tx is None and done == [] and left == 0
+    # an empty account holding Token-2022 fees is harvested, then closed
+    tx, done, _ = sweep.build_accounts_step(SRC, DEST, [acct(withheld=3)], set())
+    assert [d["op"] for d in done] == ["close"] and [bytes(i.data)[:2] for i in tx.message.instructions] == [bytes([26, 4]), bytes([9])]
 
 
 def test_sol_step_leaves_exactly_zero():
@@ -90,3 +93,16 @@ def test_sol_step_keeps_room_when_the_wallet_may_change_the_fee():
     kept = 12_345_678 - amount - fee
     assert kept == sweep.KEEP_LAMPORTS and kept > sweep.RENT_MIN     # valid whatever fee the wallet adds, up to ~0.0011
     assert sweep.build_sol_step(SRC, DEST, 1_500_000, cu_price=price, exact=False)[0] is None   # too little to bother
+
+
+def test_unlisted_tokens_are_shown_left_by_default_and_burnable_only_without_value():
+    junk, priced = acct(amount="9"), acct(amount="9")
+    holdings = {junk["mint"]: {"symbol": "CATWIFI", "value_usd": None, "verdict": "UNKNOWN"},
+                priced["mint"]: {"symbol": "NEW", "value_usd": 4.0, "verdict": "UNKNOWN"}}
+    p = sweep.plan(SRC, [junk, priced], holdings, set(), set(), 0)
+    opts = {i["symbol"]: (i["action"], i["options"]) for i in p["items"]}
+    assert opts["CATWIFI"] == ("leave", ["leave", "move", "burn"]) and opts["NEW"] == ("leave", ["leave", "move"])
+    nv = sweep.burnable_unlisted(holdings)
+    tx, done, _ = sweep.build_accounts_step(SRC, DEST, [junk, priced], set(), burn={junk["mint"], priced["mint"]},
+                                            no_value=nv)
+    assert [(d["op"], d["mint"]) for d in done] == [("burn", junk["mint"])]      # a token with a value is never burned

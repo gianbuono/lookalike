@@ -1850,7 +1850,9 @@ async function sweepConnect(w){
 function drawSweepPlan(){
   const p=SW.plan, c=SW.choice;
   const of=act=>p.items.filter(i=>c[i.mint]===act), val=l=>l.reduce((s,i)=>s+(i.value_usd||0),0);
-  const shown=p.items.filter(i=>!(i.verdict==="UNKNOWN" && c[i.mint]==="leave")).slice(0,40);
+  // Unlisted tokens are listed too (left by default), up to 15 of them; a wallet with hundreds keeps the rest quiet.
+  const known=p.items.filter(i=>i.verdict!=="UNKNOWN"), unl=p.items.filter(i=>i.verdict==="UNKNOWN");
+  const shown=known.slice(0,40).concat(unl.filter(i=>c[i.mint]!=="leave"), unl.filter(i=>c[i.mint]==="leave").slice(0,15));
   const quiet=p.items.length-shown.length, swaps=of("swap"), moves=of("move"), burns=of("burn");
   const closing=p.empties.count+swaps.length+moves.length+burns.length;
   const steps=swaps.length+Math.max(1,Math.ceil(closing/6))+1;
@@ -1861,11 +1863,11 @@ function drawSweepPlan(){
   $("sweep-box").innerHTML=`<h3 class="ch-title">Sweep ${short(p.source)} into this wallet</h3>
     <p>Everything goes to <b>${short(SW.dest)}</b>, the wallet you're logged in with. ${esc(SW.w.name)} asks you to approve each step as ${short(p.source)}; each one is checked and simulated first.</p>
     ${shown.length?`<div class="sw-list">${shown.map(i=>`<div class="lo-row"><span class="lo-t"><b>${esc(i.symbol)}</b> <span class="sub">${amt(i.ui_amount)}${i.verdict==="REAL"?"":i.verdict==="UNKNOWN"?" · not listed":" · fake"}</span></span><span class="lo-v">${i.value_usd!=null?usd(i.value_usd):""}</span>
-      <select class="sw-sel" data-sw-mint="${esc(i.mint)}" aria-label="What to do with ${esc(i.symbol)}">${i.options.map(o=>`<option value="${o}"${c[i.mint]===o?" selected":""}>${SW_LABEL[o]}</option>`).join("")}</select></div>`).join("")}</div>`:""}
-    ${quiet?`<p class="sub">${quiet} unlisted token${quiet>1?"s stay":" stays"} in the old wallet: moving ${quiet>1?"them":"it"} would plant unknown tokens in this one.</p>`:""}
+      <select class="sw-sel" data-sw-mint="${esc(i.mint)}" aria-label="What to do with ${esc(i.symbol)}">${i.options.map(o=>`<option value="${o}"${c[i.mint]===o?" selected":""}>${o==="burn"&&i.verdict==="UNKNOWN"?"Burn (no value)":SW_LABEL[o]}</option>`).join("")}</select></div>`).join("")}</div>`:""}
+    ${unl.length?`<p class="sub">Tokens not listed on CoinGecko stay in the old wallet unless you choose otherwise, so no unknown token lands in this one.${quiet?` ${quiet} more stay without being shown.`:""}</p>`:""}
     ${p.stuck.length?`<p class="sub">${p.stuck.length} account${p.stuck.length>1?"s":""} can't be touched: frozen by the coin's creator, or controlled by someone else.</p>`:""}
     <p class="sw-sum">This wallet gets: ${parts.join(", ")}. The old wallet pays the network fees and ends at zero SOL, or keeps 0.002 SOL if ${esc(SW.w.name)} adds to the fee as it signs.</p>
-    <div class="prot-act"><button class="btn" type="button" id="sw-go">Start: about ${steps} approval${steps>1?"s":""} in ${esc(SW.w.name)}</button><button class="mini" type="button" id="sw-cancel">Cancel</button></div>
+    <div class="prot-act"><button class="btn" type="button" id="sw-go">Start: about ${steps} approval${steps>1?"s":""} in ${esc(SW.w.name)}</button><button class="mini" type="button" id="sw-cancel">Cancel</button><button class="mini" type="button" id="sw-stop" hidden>Stop</button></div>
     <div id="sw-steps" aria-live="polite"></div>`;
 }
 async function sweepSign(b64, el, title){
@@ -1875,16 +1877,21 @@ async function sweepSign(b64, el, title){
        b64=r.transaction; }catch(e){}
   const bytes=Uint8Array.from(atob(b64),ch=>ch.charCodeAt(0)), f=SW.w.features||{};
   let sig;
+  // The wallet's window may open out of sight: say so if it takes long. Stop ends the wait (nothing gets signed).
+  const hint=setTimeout(()=>{ el.insertAdjacentHTML("beforeend",` <span class="sub">Still waiting for ${esc(SW.w.name)}: click its icon in your browser's toolbar, the request may be waiting there.</span>`); },15000);
+  const stoppable=pr=>Promise.race([pr, new Promise((_,rej)=>{ SW.onStop=()=>rej(new Error("stopped")); })]);
+  try{
   if(f["solana:signTransaction"]){
-    const [res]=await f["solana:signTransaction"].signTransaction({account:SW.acct, transaction:bytes, chain:"solana:mainnet"});
+    const [res]=await stoppable(f["solana:signTransaction"].signTransaction({account:SW.acct, transaction:bytes, chain:"solana:mainnet"}));
     const out=res.signedTransaction, skip=1+64*bytes[0];      // the message starts after the signatures
     if(out.length!==bytes.length || out.slice(skip).some((x,k)=>x!==bytes[skip+k])) SW.edits=true;
     sig=(await api("/api/tx/send", POST({transaction:toB64(out)}))).signature;
   }else if(f["solana:signAndSendTransaction"]){
     SW.edits=true;                                             // can't see what it signed: assume it may change the fee
-    const [res]=await f["solana:signAndSendTransaction"].signAndSendTransaction({account:SW.acct, transaction:bytes, chain:"solana:mainnet"});
+    const [res]=await stoppable(f["solana:signAndSendTransaction"].signAndSendTransaction({account:SW.acct, transaction:bytes, chain:"solana:mainnet"}));
     sig=b58(res.signature);
   }else throw new Error(`${SW.w.name} can't sign transactions here.`);
+  }finally{ clearTimeout(hint); }
   SW.signed++;
   el.innerHTML=`${title}: confirming on Solana…`;
   const res=await confirmTx(sig), link=`<a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener">Solscan</a>`;
@@ -1894,40 +1901,48 @@ async function sweepSign(b64, el, title){
 }
 async function runSweep(){
   const p=SW.plan, c=SW.choice, box=$("sweep-box");
-  SW.busy=true; SW.ran=true; SW.signed=0; SW.edits=false; $("sw-go").disabled=true; $("sw-cancel").hidden=true; box.querySelectorAll("select").forEach(s=>s.disabled=true);
+  SW.busy=true; SW.ran=true; SW.signed=0; SW.edits=false; $("sw-go").disabled=true; $("sw-cancel").hidden=true; $("sw-stop").hidden=false;
+  const stopped=()=>{ if(SW.halt) throw new Error("stopped"); }; SW.halt=false; box.querySelectorAll("select").forEach(s=>s.disabled=true);
   const log=$("sw-steps"), line=t=>{ const d=document.createElement("div"); d.className="sw-step"; d.innerHTML=t; log.appendChild(d); return d; };
   const move=new Set(p.items.filter(i=>c[i.mint]==="move").map(i=>i.mint)), burn=p.items.filter(i=>c[i.mint]==="burn").map(i=>i.mint);
   let finished=false;
   try{
     for(const i of p.items.filter(i=>c[i.mint]==="swap")){
-      const el=line(`Swap ${esc(i.symbol)} to SOL: checking…`);
+      stopped();
+      const el=line(`<span class="spin" aria-hidden="true"></span> Swap ${esc(i.symbol)} to SOL: checking…`);
       let d=null; try{ d=await api("/api/swap/prepare", POST({sender:p.source, input_mint:i.mint, output_mint:"SOL", amount:i.ui_amount, acknowledge:false})); }catch(e){}
       if(!d?.transaction){ move.add(i.mint); el.innerHTML=`${esc(i.symbol)} can't be swapped right now: it moves as it is instead.`; continue; }
       if(!await sweepSign(d.transaction, el, `Swap ${esc(i.symbol)} to SOL`)) throw new Error("step");
     }
     for(let k=0; k<15; k++){
+      stopped();
+      const el=line(`<span class="spin" aria-hidden="true"></span> Preparing the next step: reading ${short(p.source)} as it is now…`);
       const d=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"accounts", move:[...move], burn}));
-      if(d.status==="done") break;
-      const n=op=>d.done.filter(x=>x.op===op).length, what=[n("move")&&`move ${n("move")} coin${n("move")>1?"s":""}`, n("burn")&&`burn ${n("burn")} fake`, n("close")&&`close ${n("close")} empty account${n("close")>1?"s":""}`].filter(Boolean).join(", ");
-      const el=line(`Accounts: ${what}…`);
+      if(d.status==="done"){ el.remove(); break; }
+      const n=op=>d.done.filter(x=>x.op===op).length, what=[n("move")&&`move ${n("move")} coin${n("move")>1?"s":""}`, n("burn")&&`burn ${n("burn")} token${n("burn")>1?"s":""}`, n("close")&&`close ${n("close")} empty account${n("close")>1?"s":""}`].filter(Boolean).join(", ");
+      el.innerHTML=`Accounts: ${what}…`;
       if(!d.transaction){ el.innerHTML=`Accounts: ${esc(d.checks?.[0]?.detail||"it would fail")}`; el.classList.add("bad"); throw new Error("step"); }
       if(!await sweepSign(d.transaction, el, `Accounts: ${what}`)) throw new Error("step");
       if(!d.left) break;
     }
     // Exact zero only once this wallet has signed a step here without changing it; else keep a little room.
+    stopped();
+    const el=line(`<span class="spin" aria-hidden="true"></span> Preparing the last step: the SOL…`);
     const d=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"sol", exact:SW.signed>0 && !SW.edits}));
+    if(!d.transaction) el.remove();
     if(d.transaction){
-      const el=line(`Send ${d.amount_sol.toFixed(6)} SOL here…`);
+      el.innerHTML=`Send ${d.amount_sol.toFixed(6)} SOL here…`;
       if(!await sweepSign(d.transaction, el, `Send ${d.amount_sol.toFixed(6)} SOL to ${short(SW.dest)}`)) throw new Error("step");
     }
     finished=true;
     line(`<b>Done.</b> ${short(p.source)} is swept into this wallet.${SW.w===S.walletObj?` Switch ${esc(SW.w.name)} back to ${short(SW.dest)} before you sign anything else here.`:""}`).classList.add("ok");
   }catch(e){
-    if(e.message!=="step") line(/reject|denied|cancel/i.test(String(e.message||e))?"Stopped: you declined in the wallet. What's done stays done; nothing else was signed."
+    if(e.message==="stopped") line("Stopped by you. What's done stays done; nothing else was signed.").classList.add("bad");
+    else if(e.message!=="step") line(/reject|denied|cancel/i.test(String(e.message||e))?"Stopped: you declined in the wallet. What's done stays done; nothing else was signed."
       :`Stopped: ${esc(String(e.message||e).replace(/\.+$/,""))}. What's done stays done; nothing else was signed.`).classList.add("bad");
     else line("Stopped here. What's done stays done; run the sweep again to finish.").classList.add("bad");
   }finally{
-    SW.busy=false; refreshPortfolio();
+    SW.busy=false; SW.onStop=null; if($("sw-stop")) $("sw-stop").hidden=true; refreshPortfolio();
     const again=document.createElement("button"); again.className="mini"; again.type="button"; again.textContent=finished?"Sweep another wallet":"Read it again";
     again.addEventListener("click",()=>{ SW.ran=false; if(finished){ SW.plan=null; renderSweep(); } else sweepConnect(SW.w); });
     log.appendChild(again);
@@ -1937,6 +1952,7 @@ document.addEventListener("click",e=>{
   const w=e.target.closest("[data-sw-w]"); if(w) return sweepConnect(WALLETS[+w.dataset.swW]);
   if(e.target.closest("#sw-go")) return runSweep();
   if(e.target.closest("#sw-cancel")){ SW.plan=null; SW.ran=false; renderSweep(); }
+  if(e.target.closest("#sw-stop")){ SW.halt=true; SW.onStop?.(); }
 });
 document.addEventListener("change",e=>{ const s=e.target.closest("[data-sw-mint]"); if(s && !SW.busy){ SW.choice[s.dataset.swMint]=s.value; drawSweepPlan(); } });
 

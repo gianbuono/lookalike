@@ -93,7 +93,19 @@ def test_closable_filters_what_cant_be_closed():
     from lookalike.solana_tx import closable
     accts = [_acct("E1"), _acct("Full", amount="5"), _acct("Frozen", state="frozen"),
              _acct("Fees", withheld=3), _acct("OtherAuth", close_authority=B), _acct("MyAuth", close_authority=A)]
-    assert [a["address"] for a in closable(accts, A)] == ["E1", "MyAuth"]
+    assert [a["address"] for a in closable(accts, A)] == ["E1", "Fees", "MyAuth"]      # fees: harvested, then closed
+
+
+def test_held_token2022_fees_are_harvested_before_closing():
+    from solders.keypair import Keypair
+    from lookalike.solana_tx import TOKEN_2022_PROGRAM, close_ixs
+    owner, mint, acc = (str(Keypair().pubkey()) for _ in range(3))
+    a = {"address": acc, "mint": mint, "program": str(TOKEN_2022_PROGRAM), "withheld": 40}
+    harvest, close = close_ixs(a, owner)
+    assert bytes(harvest.data) == bytes([26, 4]) and [str(m.pubkey) for m in harvest.accounts] == [mint, acc]
+    assert all(m.is_writable and not m.is_signer for m in harvest.accounts)     # anyone may harvest: no signature
+    assert bytes(close.data) == bytes([9])
+    assert len(close_ixs(dict(a, withheld=0), owner)) == 1
 
 
 def test_build_close_shape_and_reclaimed_total():
