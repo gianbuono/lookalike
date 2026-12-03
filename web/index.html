@@ -517,6 +517,12 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .prot{padding:1rem 1.1rem;margin-top:12px}
 .prot p{font-size:.88rem;margin:.2rem 0 .5rem}
 .prot-act{display:flex;gap:.5rem;flex-wrap:wrap}
+.ready{border:2px solid var(--real);border-radius:14px;padding:1rem 1.1rem;background:var(--surface);margin:.2rem 0 .7rem}
+.ready h3{margin:0 0 .35rem;font:700 1.08rem var(--display);color:var(--real)}
+.ready p{margin:.25rem 0;font-size:.9rem}
+.pv-link.big code{font-size:.9rem;padding:.6rem .7rem}
+.pv-h{font:700 .95rem var(--display);margin:1.3rem 0 .2rem}
+#pv-done>.btn,#rq-done>.btn{margin-top:.2rem}
 .more{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:10px;align-items:stretch;margin-top:.9rem}
 .more>b{align-self:center;font:700 .9rem var(--display);padding-right:.4rem}
 .more a{display:grid;gap:.15rem;padding:.6rem .8rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-decoration:none}
@@ -867,6 +873,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <div class="err" id="pv-err" role="alert"></div>
       <p class="sg-note">They sign a message, not a transaction: it can't move money. The link works once and lasts 24 hours. It proves who controls the wallet, not who the person is, so send it through a channel you trust (a call, a chat you started).</p>
     </form>
+    <div id="pv-done" aria-live="polite" hidden></div>
     <div id="pv-list" aria-live="polite"></div>
   </section>
 
@@ -908,6 +915,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <div class="err" id="rq-err" role="alert"></div>
       <p class="sg-note">Your wallet signs a message, not a transaction: it can't move money. The link lasts 30 days, shows as paid once the payment lands, and works from a browser or a phone wallet (Solana Pay).</p>
     </form>
+    <div id="rq-done" aria-live="polite" hidden></div>
     <div id="rq-list" aria-live="polite"></div>
   </section>
 
@@ -1511,8 +1519,8 @@ $("ct-box").addEventListener("click",e=>{
 // One copy of the Request and Prove forms: inside the wallet page when a wallet is open, on their own pages otherwise.
 function placeTools(inWallet){
   const put=(ids, panel, page)=>{ for(const id of ids) (inWallet?$(panel):$(page)).appendChild($(id)); };
-  put(["rq-form","rq-list"], "p-req", "req-view");
-  put(["pv-form","pv-list"], "p-prove", "prove-view");
+  put(["rq-form","rq-done","rq-list"], "p-req", "req-view");
+  put(["pv-form","pv-done","pv-list"], "p-prove", "prove-view");
 }
 // Inside the wallet page, links to those tools switch section instead of leaving it.
 document.addEventListener("click",e=>{
@@ -2405,7 +2413,25 @@ function proofCard(p){
     <div class="pv-link"><code>${esc(link)}</code><button class="btn sm" type="button" data-copy="${esc(link)}">Copy link</button>${navigator.share?`<button class="btn sm ghost" type="button" data-share="${esc(link)}">Share</button>`:""}</div>
     <p class="sub">This page updates by itself when they've signed.${p.expected?` You'll see whether it matches ${esc(short(p.expected))}.`:""}</p></div>`;
 }
-function drawProofs(){ const l=proofList(); $("pv-list").innerHTML=l.map(proofCard).join(""); }
+function linkBox(link){
+  return `<div class="pv-link big"><code>${esc(link)}</code><button class="btn" type="button" data-copy="${esc(link)}">Copy link</button>${navigator.share?`<button class="btn ghost" type="button" data-share="${esc(link)}">Share</button>`:""}</div>`;
+}
+function drawProofs(){
+  const l=proofList(), cur=l.find(p=>p.code===S.pvCurrent);
+  $("pv-form").hidden=!!cur; $("pv-done").hidden=!cur;
+  if(cur){
+    const who=cur.name?esc(cur.name):"them";
+    $("pv-done").innerHTML=(cur.status==="waiting"
+      ? `<div class="ready"><h3>Link ready: send it to ${who}</h3>
+          <p>They open it, connect their wallet and sign a short message (it can't move money). This updates by itself as soon as they have.</p>
+          ${linkBox(`${location.origin}/p/${cur.code}`)}
+          <p class="sub">It works once, for 24 hours. Send it through a channel you trust: a call, or a chat you started.</p></div>`
+      : proofCard(cur))
+      +`<button class="btn sm ghost" type="button" data-pv-new>Create another link</button>`;
+  }
+  const rest=l.filter(p=>p.code!==S.pvCurrent);
+  $("pv-list").innerHTML=rest.length?`<h3 class="pv-h">Your links</h3>`+rest.map(proofCard).join(""):"";
+}
 let proofTimer=null;
 async function pollProofs(){
   clearTimeout(proofTimer);
@@ -2425,9 +2451,14 @@ $("pv-form").addEventListener("submit",async e=>{
   try{
     const r=await api("/api/prove", POST({expected:expected||null}));
     saveProofs([{...r, name}, ...proofList()]); $("pv-name").value=""; $("pv-expected").value="";
-    drawProofs(); pollProofs(); track("prove_link");
+    S.pvCurrent=r.code; drawProofs(); pollProofs(); track("prove_link");
+    $("pv-done").scrollIntoView({block:"nearest",behavior:"smooth"});
   }catch(err){ $("pv-err").textContent=err.message; }
 });
+document.addEventListener("click",e=>{
+  if(e.target.closest("[data-pv-new]")){ S.pvCurrent=null; drawProofs(); $("pv-name").focus(); return; }
+  if(e.target.closest("[data-rq-new]")){ S.rqCurrent=null; drawReqs(); $("rq-amount").focus(); return; }
+}, true);
 document.addEventListener("click",e=>{
   const c=e.target.closest("[data-copy]"); if(c){ navigator.clipboard?.writeText(c.dataset.copy); c.textContent="Copied"; setTimeout(()=>c.textContent=c.dataset.copy.startsWith("http")?"Copy link":"Copy address",1500); }
   const sh=e.target.closest("[data-share]"); if(sh) navigator.share({title:"Prove it's your wallet", text:"Please confirm your Solana address by signing this one-time message (it can't move money):", url:sh.dataset.share}).catch(()=>{});
@@ -2528,7 +2559,22 @@ function reqCard(r){
     <div class="pv-link"><code>${esc(link)}</code><button class="btn sm" type="button" data-copy="${esc(link)}">Copy link</button>${navigator.share?`<button class="btn sm ghost" type="button" data-share="${esc(link)}">Share</button>`:""}</div>
     <p class="sub">It turns to "Paid" here by itself once the payment lands.</p></div>`;
 }
-function drawReqs(){ $("rq-list").innerHTML=reqList().map(reqCard).join(""); }
+function drawReqs(){
+  const l=reqList(), cur=l.find(r=>r.code===S.rqCurrent);
+  $("rq-form").hidden=!!cur; $("rq-done").hidden=!cur;
+  if(cur){
+    const what=`${esc(cur.amount)} ${esc(cur.symbol)}${cur.label?` for ${esc(cur.label)}`:""}`;
+    $("rq-done").innerHTML=(cur.status==="open"
+      ? `<div class="ready"><h3>Payment link ready: ${what}</h3>
+          <p>Send it to whoever pays you. It shows your address as verified (your wallet signed it), and they can pay from a browser or by scanning a QR code with their phone wallet.</p>
+          ${linkBox(`${location.origin}/r/${cur.code}`)}
+          <p class="sub">It turns to "Paid" here by itself once the payment lands. It lasts 30 days.</p></div>`
+      : reqCard(cur))
+      +`<button class="btn sm ghost" type="button" data-rq-new>Create another request</button>`;
+  }
+  const rest=l.filter(r=>r.code!==S.rqCurrent);
+  $("rq-list").innerHTML=rest.length?`<h3 class="pv-h">Your requests</h3>`+rest.map(reqCard).join(""):"";
+}
 let reqTimer=null;
 async function pollReqs(){
   clearTimeout(reqTimer);
@@ -2551,8 +2597,9 @@ $("rq-form").addEventListener("submit",async e=>{
     btn.textContent="Sign the request in your wallet…";
     const sig=await sg.signBytes(new TextEncoder().encode(r.message));
     const done=await api(`/api/request/${r.code}/sign`, POST({signature:toB64(sig)}));
-    saveReqs([done, ...reqList()]); drawReqs(); pollReqs(); track("request_created");
-    $("rq-amount").value=""; $("rq-label").value=""; $("rq-note").value="";
+    saveReqs([done, ...reqList()]); $("rq-amount").value=""; $("rq-label").value=""; $("rq-note").value="";
+    S.rqCurrent=done.code; drawReqs(); pollReqs(); track("request_created");
+    $("rq-done").scrollIntoView({block:"nearest",behavior:"smooth"});
   }catch(err){
     const m=String(err&&err.message||err);
     $("rq-err").textContent=/reject|denied|cancel/i.test(m)?"You cancelled in your wallet. Nothing was created.":m;

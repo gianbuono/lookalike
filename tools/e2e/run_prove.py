@@ -48,8 +48,9 @@ def main():
         req.fill("#pv-name", "Ana")
         req.fill("#pv-expected", str(ANA.pubkey()))
         req.click("#pv-create")
-        link = req.locator(".pv-link code").first.inner_text(timeout=10000)
+        link = req.locator("#pv-done .pv-link code").first.inner_text(timeout=10000)
         assert "/p/" in link, link
+        assert req.is_hidden("#pv-form") and "Link ready: send it to Ana" in req.inner_text("#pv-done")
         print("ok  requester: a one-time link was created:", link.split("/p/")[1][:6] + "…")
 
         signer_ctx = b.new_context(viewport={"width": 420, "height": 860})
@@ -76,10 +77,12 @@ def main():
         print("ok  the link can't be used twice")
 
         # A link where the expected address is a copy: Ana proves her real one, the requester is warned.
+        req.click("[data-pv-new]")                                # the form comes back for another link
         req.fill("#pv-name", "Ana again")
         req.fill("#pv-expected", str(Keypair().pubkey()))
         req.click("#pv-create")
-        link2 = req.locator(".pv-req:not(.ok) .pv-link code").first.inner_text(timeout=10000)
+        link2 = req.locator("#pv-done .pv-link code").first.inner_text(timeout=10000)
+        assert "Your links" in req.inner_text("#pv-list")       # the first one moved below
         sp.goto(link2)
         sp.click("#pf-go")
         sp.wait_for_selector("#pf-result .answer.known", timeout=15000)

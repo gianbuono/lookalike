@@ -56,7 +56,8 @@ def main():
         ana.fill("#rq-label", "Logo design")
         ana.fill("#rq-note", "Invoice 12")
         ana.click("#rq-go")
-        link = ana.locator("#rq-list .pv-link code").first.inner_text(timeout=15000)
+        link = ana.locator("#rq-done .pv-link code").first.inner_text(timeout=15000)
+        assert ana.is_hidden("#rq-form") and "Payment link ready: 0.25 USDC for Logo design" in ana.inner_text("#rq-done")
         assert "/r/" in link, link
         code = link.split("/r/")[1]
         print("ok  Ana: request signed with her wallet, link created")
