@@ -90,10 +90,13 @@ def test_fake_seen_before_original_in_window_still_flagged():
 
 def test_bait_tokens_count_as_dust():
     bait = "BaitMint1111111111111111111111111111111111"
-    hist = [t("out", REAL, minutes=0), t("in", FAKE, token=bait, amount="1000000", minutes=2, symbol="USDC")]
-    assert find_lookalikes(hist)[0].verdict == "ask"
+    hist = [t("out", REAL, minutes=0), t("in", FAKE, token=bait, amount="1000000", minutes=2, symbol="FOO")]
+    assert find_lookalikes(hist)[0].verdict == "ask"              # an unknown token: the person decides
     (f,) = find_lookalikes(hist, bait_tokens={bait})
     assert f.verdict == "fake" and [x.address for x in f.fakes] == [FAKE]
+    # a copied symbol on another mint ("USDC" that isn't USDC) is bait on its own (QA round)
+    spoof = [t("out", REAL, minutes=0), t("in", FAKE, token=bait, amount="1000000", minutes=2, symbol="USDC")]
+    assert find_lookalikes(spoof)[0].verdict == "fake"
 
 
 def test_three_plus_three_is_low_confidence():

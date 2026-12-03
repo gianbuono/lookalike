@@ -28,3 +28,23 @@ def test_unknown():
 def test_real_case_pair():
     r = check_address(load_real(), FAKE)
     assert r["verdict"] == "fake" and r["imitates"] == REAL and r["delay_s"] == 133
+
+
+
+def test_forged_outbound_entries_never_make_a_twin_a_known_contact():
+    # QA round: 'payments' in a look-alike-letter token (SՕԼ) are forged entries, not dealings
+    hist = [t("out", REAL), dust(FAKE, 2), t("out", FAKE, token="FakeSoL1111111111111111111111111111111111111",
+                                              amount="10", minutes=3, symbol="SՕԼ")]
+    r = check_address(hist, FAKE)
+    assert r["verdict"] == "fake" and r["imitates"] == REAL
+
+
+def test_a_fake_mint_usdc_airdrop_is_bait_not_value():
+    hist = [t("out", REAL), t("in", FAKE, token="FakeUSDC111111111111111111111111111111111111", amount="5",
+                              minutes=2, symbol="USDC")]
+    r = check_address(hist, FAKE)
+    assert r["verdict"] == "fake" and r["imitates"] == REAL
+
+
+def test_a_contact_you_saved_stays_known():
+    assert check_address([t("out", REAL)], REAL, saved_contacts={REAL})["verdict"] == "known"

@@ -20,7 +20,9 @@ def check_address(transfers, address, saved_contacts=frozenset(), bait_tokens=fr
     r = _rule_verdict(transfers, address, saved_contacts, bait_tokens)
     s = score_address(transfers, address, graph=graph, saved_contacts=saved_contacts, bait_tokens=bait_tokens)
     r["twin_score"] = s
-    if r["verdict"] == "unknown" and s["level"] == "twin":
+    # The score overrides "unknown", and also a "known" the person didn't save themselves: a history can be
+    # made to look like dealings (forged entries, bait tokens), and a twin-level score has the evidence.
+    if s["level"] == "twin" and (r["verdict"] == "unknown" or (r["verdict"] == "known" and not r.get("saved"))):
         r.update(verdict="fake", imitates=s["imitates"], confidence="high", delay_s=None, paid_before=False,
                  reason="; ".join(s["reasons"][:2]))
     return r

@@ -22,6 +22,17 @@ NATIVE_SOL = {"11111111111111111111111111111111", "So111111111111111111111111111
 DUST_SOL = Decimal("0.0001")
 STABLES = {"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "USDC", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": "USDT"}
 DUST_STABLE = Decimal("0.01")         # 0.001 USDT is the poisoners' favourite bait: never value
+# Symbols poisoners copy onto their own mints ("USDC" from a fake mint): with any other mint, it's bait, not value.
+COPIED_SYMBOLS = {"SOL", "WSOL", "USDC", "USDT"}
+
+
+def spoofed(t):
+    """A token that pretends to be another: look-alike letters in its symbol ('SՕԼ'), or a copied symbol on a
+    mint that isn't the real one. Received, it's bait; 'sent', it's a forged history entry, not a payment."""
+    sym = (t.symbol or "").strip()
+    if not sym.isascii():
+        return True
+    return sym.upper() in COPIED_SYMBOLS and t.token not in NATIVE_SOL and t.token not in STABLES
 
 
 @dataclass(frozen=True)
@@ -44,6 +55,7 @@ class Contact:
     n_in: int = 0
     n_out: int = 0
     n_in_dust: int = 0                    # inbound transfers that were dust or bait
+    n_forged: int = 0                     # "outbound" entries in a spoofed token: forged, never a real payment
     sent_to_it: list = field(default_factory=list)   # outbound transfers: (token, symbol, amount, at)
 
     @property
@@ -97,7 +109,7 @@ def is_dust(t, bait_tokens=frozenset()):
         return t.amount <= DUST_SOL
     if t.token in STABLES and t.amount < DUST_STABLE:
         return True
-    return t.token in bait_tokens
+    return t.token in bait_tokens or spoofed(t)
 
 
 def build_contacts(transfers, bait_tokens=frozenset()):
@@ -112,6 +124,8 @@ def build_contacts(transfers, bait_tokens=frozenset()):
             c.first_in = c.first_in or t.at
             if is_dust(t, bait_tokens):
                 c.n_in_dust += 1
+        elif spoofed(t):
+            c.n_forged += 1                 # a fake entry planted in the history: the wallet never paid it
         else:
             c.n_out += 1
             c.sent_to_it.append((t.token, t.symbol, t.amount, t.at))
