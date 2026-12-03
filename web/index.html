@@ -495,6 +495,9 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .pm-addr{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere;margin:.15rem 0}
 .pm-who{font-size:.83rem;color:var(--muted)} .pm.block .pm-who b{color:var(--fake)} .pm.ok .pm-who b{color:var(--real)} .pm.warn .pm-who b{color:var(--warn)}
 .pm .btn{flex:none}
+.seg .seg-link{display:inline-flex;align-items:center;padding:.35rem .75rem;border-radius:7px;font-size:.84rem;color:var(--muted);text-decoration:none}
+.seg .seg-link:hover{color:var(--ink)}
+.send-req{margin:.2rem 0 .6rem;font-size:.84rem}
 .more{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:10px;align-items:stretch;margin-top:.9rem}
 .more>b{align-self:center;font:700 .9rem var(--display);padding-right:.4rem}
 .more a{display:grid;gap:.15rem;padding:.6rem .8rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-decoration:none}
@@ -1106,7 +1109,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <button class="tab" role="tab" id="t-clean" aria-controls="p-clean">Clean up</button>
     </div>
     <div class="seg" id="seg-alert" role="group" aria-label="What to show" hidden><button type="button" id="s-alert">Alerts</button><button type="button" id="t-act">All activity</button></div>
-    <div class="seg" id="seg-trade" role="group" aria-label="Send or swap" hidden><button type="button" id="t-send">Send</button><button type="button" id="t-swap">Swap</button><button type="button" id="t-chk">Check an address</button></div>
+    <div class="seg" id="seg-trade" role="group" aria-label="Send or swap" hidden><button type="button" id="t-send">Send</button><button type="button" id="t-swap">Swap</button><button type="button" id="t-chk">Check an address</button><a class="seg-link" href="/request">Request</a></div>
 
     <div id="p-port" role="tabpanel" aria-labelledby="t-port"><div class="list"><div class="toolbar"><span id="port-note">Holdings from CoinGecko, top 50 by value</span><span class="total" id="port-total"></span></div><div id="port-list"></div></div></div>
 
@@ -1138,6 +1141,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     <div id="p-send" role="tabpanel" aria-labelledby="t-trade" hidden>
       <form class="panel" id="send-form" novalidate>
         <p id="send-mode"></p>
+        <p class="sub send-req">Getting paid instead? <a href="/request">Request a payment</a>: a link signed by your wallet, so nobody pays a copy.</p>
         <label class="flabel" for="send-to">To</label>
         <div class="contacts" id="send-contacts"></div>
         <input class="finput mono" id="send-to" autocomplete="off" spellcheck="false" placeholder="Pick a contact above, or paste an address">
