@@ -1480,6 +1480,11 @@ function select(id){
   if(location.pathname.startsWith("/wallet/")) history.replaceState(null,"",location.pathname+"#"+SECTION[top]);
 }
 
+window.addEventListener("hashchange",()=>{
+  const t=SECTION_TAB[location.hash.slice(1)];
+  if(t && !$("results").hidden && $(t).getAttribute("aria-selected")!=="true") select(t);
+});
+
 // Contacts: the people this wallet really deals with, the ones you saved, and the ones who proved their address.
 function rawSaved(){ try{ return JSON.parse(localStorage.getItem(CKEY(S.wallet))||"[]"); }catch(e){ return []; } }
 function renderContacts(){
@@ -1974,8 +1979,7 @@ async function connectWith(w){
     const r=await w.features["standard:connect"].connect();
     const acct=(r?.accounts||w.accounts||[]).find(a=>(a.chains||[]).some(c=>c.startsWith("solana:")))||(r?.accounts||w.accounts)[0];
     if(!acct) throw new Error("no account");
-    S.walletObj=w;
-    $("connect").innerHTML=`<span class="cw-name">${esc(w.name)} · </span>${short(acct.address)}`; $("connect").classList.add("ghost"); track("connect");
+    S.walletObj=w; connected(w.name, acct.address); track("connect");
     open(acct.address, true);
   }catch(e){ $("scan-err").textContent=`${w.name} didn't connect. If it's MetaMask, make sure a Solana account is enabled in it. You can also view any wallet read-only below.`; }
 }
@@ -1997,8 +2001,10 @@ async function getAppKit(){
   });
   appKit.subscribeAccount(a=>{
     if(a?.isConnected && a.address && S.signerWaiting){ const w=S.signerWaiting; S.signerWaiting=null; w(a.address); return; }
+    // A restored phone-wallet session on a page that isn't about a wallet: just show it in the header.
+    if(a?.isConnected && a.address && !(location.pathname==="/" || location.pathname.startsWith("/wallet/")) && !S.wantOpen){ connected("walletconnect", a.address); return; }
     if(a?.isConnected && a.address && !(S.own && S.wallet===a.address)){
-      $("connect").innerHTML=`<span class="cw-name">Connected · </span>${short(a.address)}`; $("connect").classList.add("ghost"); track("connect");
+      connected("walletconnect", a.address); track("connect");
       open(a.address, true);
     }
   });
@@ -2021,7 +2027,42 @@ function inWalletLinks(){
 const CONNECT_WHY=`<p class="pick-why"><b>Connecting only shares your public address.</b> Every action (send, swap, reclaim, clean-up) is a separate approval in your wallet, after Lookalike shows you what it will do. Nothing is ever signed for you.</p>`;
 function showPicker(html){ $("wallet-pick").innerHTML=CONNECT_WHY+html; $("wallet-pick").hidden=false; }
 
+// Remember the connection (which wallet, which public address: nothing else) so a reload can reconnect silently.
+const LAST="lookalike-last-wallet";
+function connected(name, address){
+  S.connectedAddr=address;
+  const label={walletconnect:"Connected", legacy:"Connected"}[name]||name;
+  $("connect").innerHTML=`<span class="cw-name">${esc(label)} · </span>${short(address)}`; $("connect").classList.add("ghost");
+  try{ localStorage.setItem(LAST, JSON.stringify({name, address})); }catch(e){}
+}
+// On load, ask the wallet used last time, silently: no popup if it already trusts this site, nothing otherwise.
+// Returns the address when it reconnected, else null.
+async function silentReconnect(){
+  let last=null; try{ last=JSON.parse(localStorage.getItem(LAST)||"null"); }catch(e){}
+  if(!last || !B58.test(last.address||"")) return null;
+  const within=(pr,ms)=>Promise.race([pr, new Promise(r=>setTimeout(()=>r(null),ms))]);
+  for(let i=0; i<15 && !WALLETS.some(w=>w.name===last.name) && !(last.name==="legacy" && legacyProvider()); i++)
+    await new Promise(r=>setTimeout(r,100));          // wallets register as their own scripts load
+  try{
+    if(last.name==="walletconnect"){ getAppKit().catch(()=>{}); return null; }   // AppKit restores its own session, then opens the wallet
+    if(last.name==="legacy"){
+      const p=legacyProvider(); if(!p) return null;
+      const r=await within(p.connect({onlyIfTrusted:true}), 3000);
+      const pk=(r?.publicKey||p.publicKey)?.toString();
+      if(pk!==last.address) return null;
+      S.legacy=p; connected("legacy", pk); return pk;
+    }
+    const w=WALLETS.find(w=>w.name===last.name); if(!w) return null;
+    const r=await within(w.features["standard:connect"].connect({silent:true}), 3000);
+    const acct=(r?.accounts||[]).find(a=>a.address===last.address);
+    if(!acct) return null;
+    S.walletObj=w; connected(w.name, acct.address); return acct.address;
+  }catch(e){ return null; }
+}
+
 async function connect(){
+  // Already connected (a silent reconnect on this page): the button opens your wallet page.
+  if(S.connectedAddr && !(S.own && S.wallet===S.connectedAddr)) return open(S.connectedAddr, true);
   $("scan-err").textContent="";
   // 1. A wallet is right here (extension on desktop, or we're inside a wallet's own browser on a phone).
   if(WALLETS.length===1) return connectWith(WALLETS[0]);
@@ -2048,7 +2089,7 @@ async function connect(){
       <button type="button" class="pick" id="pick-phone"><b>Phone wallet</b><span>Scan a QR code from your wallet app's scanner (not the phone camera). Works with Phantom, Solflare and Backpack.</span></button>
       <p class="pick-note"><b>Using MetaMask?</b> It can't connect to Solana by QR code. On your phone, open <a href="https://metamask.app.link/dapp/${location.host}" target="_blank" rel="noopener">${esc(location.host)} in the MetaMask app's browser</a> instead.</p>
       <button type="button" class="pick" id="pick-ext"><b>Browser extension</b><span>MetaMask, Phantom, Solflare or Backpack installed in this browser</span></button>`;
-    $("pick-phone").addEventListener("click",()=>{ $("wallet-pick").hidden=true; kit.open({view:"ConnectingWalletConnect"}); });
+    $("pick-phone").addEventListener("click",()=>{ $("wallet-pick").hidden=true; S.wantOpen=true; kit.open({view:"ConnectingWalletConnect"}); });
     $("pick-ext").addEventListener("click",()=>{ $("wallet-pick").hidden=true; kit.open(); });
     $("wallet-pick").hidden=false;
     return;
@@ -2066,7 +2107,7 @@ async function connectLegacy(){
   }
   try{
     const r=await p.connect(); const pk=(r?.publicKey||p.publicKey).toString(); S.legacy=p;
-    $("connect").textContent=short(pk); $("connect").classList.add("ghost"); track("connect");
+    connected("legacy", pk); track("connect");
     open(pk, true);
   }catch(e){ $("scan-err").textContent="The wallet didn't connect. Try again, or view any wallet read-only below."; }
 }
@@ -2583,7 +2624,8 @@ $("sec-go").addEventListener("click",()=>{
 $("way-scan").addEventListener("click",()=>{ window.scrollTo({top:0,behavior:"smooth"}); setTimeout(()=>$("wallet").focus(),350); });
 
 const WALLET_PATH=(location.pathname.match(/^\/wallet\/([1-9A-HJ-NP-Za-km-z]{32,44})$/)||[])[1];
-if(WALLET_PATH){ $("wallet").value=WALLET_PATH; S.afterOpen=SECTION_TAB[location.hash.slice(1)]||null; open(WALLET_PATH); }
+if(WALLET_PATH){ $("wallet").value=WALLET_PATH; S.afterOpen=SECTION_TAB[location.hash.slice(1)]||null;
+  silentReconnect().then(a=>open(WALLET_PATH, a===WALLET_PATH)); }
 else if(location.pathname==="/security") showSecurity();
 else if(PAY_CODE) showPay();
 else if(location.pathname==="/request") showRequest();
@@ -2600,8 +2642,11 @@ else if(location.pathname==="/privacy"){
 }
 else{
   const q=new URLSearchParams(location.search).get("wallet");
-  if(q && B58.test(q)){ $("wallet").value=q; open(q); }
+  if(q && B58.test(q)){ $("wallet").value=q; silentReconnect().then(a=>open(q, a===q)); }
 }
+// Anywhere else (not the proof and payment link pages, which sign with whichever wallet): show the remembered
+// connection in the header, so the button opens your wallet page.
+if(!WALLET_PATH && !PROOF_CODE && !PAY_CODE && !new URLSearchParams(location.search).get("wallet")) silentReconnect();
 </script>
 </body>
 </html>
