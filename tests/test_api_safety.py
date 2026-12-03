@@ -115,3 +115,21 @@ def test_one_coin_that_cant_be_handled_is_left_out_not_a_jam(monkeypatch):
                                                           lambda net: "ok")
     assert net is not None and skipped == [a_bad] and built[0].accts == [a_ok]
     assert any(c["name"] == "skipped" and "HOOK" in c["title"] for c in checks)
+
+
+
+def test_housekeeping_deletes_expired_proofs_and_requests_and_forgets_idle_ips(monkeypatch):
+    from lookalike import api, db as dbmod
+    from lookalike.db import DB
+    d = DB(":memory:")
+    monkeypatch.setattr(dbmod, "get", lambda: d)
+    now = 10_000_000
+    d.run("INSERT INTO proofs (code, created, expires) VALUES ('old', 1, ?)", (now - 8 * 86400,))
+    d.run("INSERT INTO proofs (code, created, expires) VALUES ('new', 1, ?)", (now - 86400,))
+    d.run("INSERT INTO pay_requests (code, address, amount, reference, created, expires) VALUES ('oldr','a','1','r',1,?)",
+          (now - 8 * 86400,))
+    api._limits._hits["1.2.3.4"].append(0)
+    api.housekeeping(now)
+    assert [r["code"] for r in d.all("SELECT code FROM proofs")] == ["new"]
+    assert d.all("SELECT code FROM pay_requests") == []
+    assert "1.2.3.4" not in api._limits._hits

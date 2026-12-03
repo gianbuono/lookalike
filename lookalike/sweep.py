@@ -11,7 +11,8 @@ from the chain as it is right then:
                Some wallets (Phantom) raise the fee as they sign, which would overdraw an exact amount: then the
                other wallet keeps KEEP_LAMPORTS (above the rent minimum, so the network accepts it either way)
 
-Coins are never sent anywhere but the main wallet, and only tokens Lookalike rates as fake are ever burned.
+Coins are never sent anywhere but the main wallet. Only what the person chooses is burned, and only fakes, unlisted
+tokens worth under $1, or coins worth under a cent; nothing that still sells is burned by default.
 """
 from solders.compute_budget import set_compute_unit_limit, set_compute_unit_price
 from solders.hash import Hash

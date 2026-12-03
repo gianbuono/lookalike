@@ -802,7 +802,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 <main id="app">
   <noscript><div class="panel" style="padding:1rem 1.1rem;margin-bottom:1rem">
     <b>Lookalike's live pages need JavaScript.</b> Scans, checks, <a href="/attacks">live attacks</a> and <a href="/cases">case history</a> load in your browser.
-    On 3 Dec 2026 the live tracker had seen 37,856 poisoning attempts by 1,550 twin addresses on about 8,400 Solana wallets (0 paid victims caught live);
+    By the evening of 3 Dec 2026 the live tracker had seen 46,520 poisoning attempts by 2,402 twin addresses on about 11,500 Solana wallets (0 paid victims caught live);
     the case history has two real losses, $194,000 between them, verified transaction by transaction. Data by CoinGecko API.
   </div></noscript>
   <form class="search" id="scan-form" novalidate>
@@ -1009,34 +1009,36 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 
   <section id="privacy-view" hidden aria-labelledby="privacy-title">
     <div class="atk-head"><h1 id="privacy-title">Privacy</h1>
-      <p class="sub">Short version: Lookalike never asks for keys, seed phrases, an email or an account, and it keeps nothing that identifies you.</p></div>
+      <p class="sub">Short version: Lookalike never asks for keys, seed phrases, an email or an account. It keeps no account, email or IP on disk; public addresses are stored only where a feature needs them (proofs, payment requests), and deleted after they expire.</p></div>
     <div class="panel priv">
       <h3>When you scan an address</h3>
-      <p>The address you paste goes to our server, which reads its <b>public</b> on-chain history from CoinGecko's API and the Solana network. The results are cached for about 5 minutes so a reload is fast, then discarded. Token and price data, which isn't about you, is cached for up to a day.</p>
+      <p>The address you paste goes to our server, which reads its <b>public</b> on-chain history from CoinGecko's API and the Solana network. The results are cached for about 5 minutes so a reload is fast, then discarded. A wallet's History pages (its public transactions, read from the Solana network) are cached for up to 30 days, since transactions never change. Token and price data, which isn't about you, is cached for up to a day.</p>
       <h3>When you connect a wallet</h3>
       <p>Your wallet shares only your public address. Lookalike never sees your keys. Every action (send, swap, reclaim, clean-up) is built and simulated first, then approved by you in your wallet. A signed transaction passes through our server on its way to the Solana network, where it becomes public anyway.</p>
       <h3>The browser extension</h3>
-      <p>The extension can read every site because a wallet can be asked to sign, or an address pasted, on any of them. It sends Lookalike only two things, and only when they happen: an address you copy or paste (with the public addresses of the wallets you asked it to protect, and their saved contacts, to compare with), and a transaction a site asks your wallet to sign (to simulate it as your wallet). Never your browsing, never keys. "Check this page" runs only when you ask, and matches the page's addresses on your device against lists the extension keeps (known twins, and your wallets' contacts): no address on the page is sent. Its settings and the wallets it protects stay in the extension's own storage on your device.</p>
+      <p>The extension can read every site because a wallet can be asked to sign, or an address pasted, on any of them. It sends Lookalike data only when something happens: an address you copy or paste (with the public addresses of the wallets you asked it to protect, the names you gave them, and their saved and verified contacts, to compare with), and a transaction a site asks your wallet to sign (to simulate it as your wallet). Never your browsing, never keys. "Check this page" runs only when you ask, and matches the page's addresses on your device against lists the extension keeps (known twins, and your wallets' contacts): no address on the page is sent. Its settings and the wallets it protects stay in the extension's own storage on your device. In the background it also downloads the public list of known twins, and the contacts and twins of the wallets you protect, so "Check this page" can match on your device.</p>
       <h3>Saved contacts and settings</h3>
       <p>Saved contacts and your light or dark choice stay in your browser's storage. Contacts are sent to our server only to check a send, and aren't kept. There are no cookies.</p>
+      <h3>Proofs and payment requests</h3>
+      <p>A "Prove it's your wallet" link stores the address that signed it (and the one you expected, if you gave one); the name you typed stays in your browser. A payment request stores the receiving address, the amount, its label and note, and who paid it. Proof links expire after 24 hours and requests after 30 days; both are deleted a week after they expire.</p>
       <h3>Live attacks and case history</h3>
       <p>The attack tracker stores public on-chain data about address poisoning: twin addresses, the wallets they targeted, and the wallets that fund them. It's about attacks seen on Solana, not about visitors to this site, and it's kept so the attack graph can grow.</p>
       <h3>What we count</h3>
-      <p>Anonymous daily totals only: scans started and finished, wallets connected, actions signed, and how long a first result takes. No addresses, no IPs, no visitor identifiers.</p>
+      <p>Anonymous daily totals only: scans started and finished, wallets connected, actions signed (sends, swaps, reclaims, clean-ups, revokes, sweep steps), proof and payment links created and completed, extension protections set up, and how long a first result takes. No addresses, no IPs, no visitor identifiers.</p>
       <h3>Logs and rate limits</h3>
-      <p>The server keeps no request logs. To share the CoinGecko allowance fairly, your IP address is held in memory for 10 minutes to limit request rates, and is never written to disk.</p>
+      <p>Lookalike's server keeps no request logs; the web proxy in front of it may keep standard access logs for a short time. To share the CoinGecko allowance fairly, your IP address is held in memory to limit request rates (10 minutes for most requests, a day for the heaviest reads) and is never written to disk.</p>
       <h3>Services involved</h3>
-      <p>CoinGecko (on-chain and market data), a public Solana node (balances, simulation, sending), Jupiter (swap quotes), Google Fonts (the typefaces), and Reown / WalletConnect only if you connect a phone wallet by QR code. Each sees the requests it serves.</p>
+      <p>CoinGecko (on-chain and market data), a Solana node provider (Helius) with the public Solana node as backup (balances, simulation, sending), Jupiter (swap quotes and sell checks), OtterSec (verified program builds, in Check before you sign), Google Fonts (the typefaces), and Reown / WalletConnect only if you connect a phone wallet by QR code. Each sees the requests it serves.</p>
       <h3>Deleting your data</h3>
-      <p>There's nothing personal to delete: scan caches expire within minutes, and contacts live in your own browser. Clear the site's storage in your browser to remove them.</p>
+      <p>Scan caches expire within minutes and History caches within 30 days; proofs and payment requests are deleted a week after they expire. Contacts live in your own browser: clear the site's storage to remove them.</p>
     </div>
   </section>
 
   <section class="offer" id="landing" aria-label="What Lookalike offers">
     <div class="proof" id="proof" aria-label="Live numbers">
-      <div><b id="pf-att">36,000+</b><span>poisoning attempts tracked live since 2 Dec</span></div>
-      <div><b id="pf-twins">1,500+</b><span>twin addresses caught by our tracker</span></div>
-      <div><b id="pf-targets">8,000+</b><span>wallets they targeted</span></div>
+      <div><b id="pf-att">46,000+</b><span>poisoning attempts tracked live since 2 Dec</span></div>
+      <div><b id="pf-twins">2,400+</b><span>twin addresses caught by our tracker</span></div>
+      <div><b id="pf-targets">11,000+</b><span>wallets they targeted</span></div>
       <div><b>99.7%</b><span>Twin Score precision in our internal test: 310 twins, 786 real contacts, 1 false alarm. <a href="https://github.com/gianbuono/lookalike#how-well-it-works-measured" target="_blank" rel="noopener">Method and limits</a></span></div>
     </div>
     <p class="cg-src" style="padding:.4rem 0 0">Live from our tracker, which reads Solana through the CoinGecko API. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>.</p>
@@ -1159,7 +1161,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <details><summary>Do I need to connect my wallet?</summary><p>Not to check anything: the scan, address and link checks, the extension and proof requests work with nothing connected. Your wallet signs a message only to prove an address is yours or to request a payment (that can't move money), and you connect it only when you want Lookalike to prepare a send, a swap or a clean-up, which your wallet then asks you to approve.</p></details>
       <details><summary>Does a green result mean it's safe?</summary><p>It means no known threat in the checks we ran, and the result says which checks those were. Nobody can promise "safe"; we tell you what we checked.</p></details>
       <details><summary>Someone sent me a tiny amount I don't recognise. What do I do?</summary><p>Nothing: don't send it back and don't copy that address. It's usually a scammer planting a twin. Scan your wallet to see which contact it copies.</p></details>
-      <details><summary>Is it free?</summary><p>Yes, all of it, connected or not. You only pay Solana's usual network fee (a fraction of a cent) on transactions you approve yourself. Lookalike's data comes from CoinGecko and the Solana network.</p></details>
+      <details><summary>Is it free?</summary><p>Yes, all of it, connected or not. You only pay Solana's usual network fee (a fraction of a cent) on transactions you approve yourself, plus a refundable deposit of about 0.002 SOL when a transfer opens a token account the recipient didn't have yet. Lookalike's data comes from CoinGecko and the Solana network.</p></details>
     </div>
 
     <div class="evid">
@@ -1279,7 +1281,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 </main>
 
 <footer>
-  <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Coingecko API</a>. CoinGecko's GT score is theirs; detection rules and verdicts are Lookalike's.</span>
+  <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a>. CoinGecko's GT score is theirs; detection rules and verdicts are Lookalike's.</span>
   <span><a href="/extension">Extension</a> · <a href="/prove">Prove a wallet</a> · <a href="/request">Request a payment</a> · <a href="/security">Security checkup</a> · <a href="/sign">Check before you sign</a> · <a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
 </footer>
 

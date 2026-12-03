@@ -202,7 +202,7 @@ def scan(wallet: str, pages: int = Query(5, ge=1, le=5)):
         "fakes": sum(len(f["fakes"]) for f in out),
         "victim": any(f["victim"] for f in out),
         "findings": out,
-        "source": "Data by Coingecko API (onchain wallet transfers). Verdicts are Lookalike's.",
+        "source": "Data by CoinGecko API (onchain wallet transfers). Verdicts are Lookalike's.",
     }
 
 
@@ -317,7 +317,7 @@ def tokens(wallet: str, pages: int = Query(5, ge=1, le=5)):
         "wallet": wallet,
         "counts": counts,
         "tokens": [vars(v) for v in verdicts],
-        "source": "Data by Coingecko API (token info, listings, search). GT score is CoinGecko's; verdicts are Lookalike's.",
+        "source": "Data by CoinGecko API (token info, listings, search). GT score is CoinGecko's; verdicts are Lookalike's.",
     }
 
 
@@ -335,7 +335,7 @@ def portfolio(wallet: str, fresh: bool = False):
     rows = _rows(wallet, 5)
     p = portfolio_mod.gather(cg(), wallet, rows)
     p["wallet"] = wallet
-    p["source"] = "Data by Coingecko API (wallet balances, token info, listings). Verdicts are Lookalike's."
+    p["source"] = "Data by CoinGecko API (wallet balances, token info, listings). Verdicts are Lookalike's."
     db.cache_put(f"port:{wallet}", SCAN_TTL, p)
     return p
 
@@ -378,7 +378,7 @@ def history(wallet: str, limit: int = Query(200, ge=1, le=500)):
         out.append({"at": t.at.isoformat(), "direction": t.direction, "counterparty": t.counterparty,
                     "token": t.token, "symbol": t.symbol, "amount": str(t.amount), "tx": t.tx,
                     "dust": is_dust(t), "fake_of": fake_of.get(t.counterparty)})
-    return {"wallet": wallet, "transfers": out, "source": "Data by Coingecko API (onchain wallet transfers)."}
+    return {"wallet": wallet, "transfers": out, "source": "Data by CoinGecko API (onchain wallet transfers)."}
 
 
 class SendRequest(BaseModel):
@@ -764,7 +764,7 @@ def cleanup_list(wallet: str):
         "permanent": [{"mint": m, "symbol": _sym(verdicts, m), "delegate": d,
                        "fake": (verdicts.get(m) or {}).get("verdict") in cleanup_mod.FAKE_VERDICTS}
                       for m, d in perm.items()],
-        "source": "Data by Coingecko API (listings, token info). Fake-token verdicts are Lookalike's.",
+        "source": "Data by CoinGecko API (listings, token info). Fake-token verdicts are Lookalike's.",
     }
 
 
@@ -948,7 +948,7 @@ def sweep_plan(source: str, to: str):
         raise HTTPException(502, _net(e))
     for it in p["items"]:
         it["dest_has"] = it["mint"] in dest_mints
-    p.update(to=to, source_note="Data by Coingecko API (holdings, values, listings). Verdicts are Lookalike's.")
+    p.update(to=to, source_note="Data by CoinGecko API (holdings, values, listings). Verdicts are Lookalike's.")
     return p
 
 
@@ -1086,6 +1086,35 @@ def usage():
 
 
 _tracker = None
+
+
+KEEP_AFTER_EXPIRY_S = 7 * 86400     # proofs and payment requests are deleted a week after they expire
+
+
+def housekeeping(now=None):
+    """What the privacy page promises: expired proofs and payment requests are deleted a week after they expire,
+    and rate-limit memory forgets idle visitors."""
+    now = now or time.time()
+    db = dbmod.get()
+    db.run("DELETE FROM proofs WHERE expires < ?", (now - KEEP_AFTER_EXPIRY_S,))
+    db.run("DELETE FROM pay_requests WHERE expires < ?", (now - KEEP_AFTER_EXPIRY_S,))
+    for lim in (_limits, _tx_limits, _heavy_limits, _heavy_daily):
+        lim.prune()
+
+
+def _housekeeping_loop():
+    while True:
+        try:
+            housekeeping()
+        except Exception as e:
+            _log.warning("housekeeping: %s", e)
+        time.sleep(600)
+
+
+@app.on_event("startup")
+def _start_housekeeping():
+    if os.environ.get("LOOKALIKE_HOUSEKEEPING", "1") == "1":
+        threading.Thread(target=_housekeeping_loop, daemon=True).start()
 
 
 @app.on_event("startup")

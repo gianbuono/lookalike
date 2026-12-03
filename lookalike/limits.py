@@ -38,6 +38,13 @@ class RateLimiter:
                     del self._hits[k]
             return True
 
+    def prune(self):
+        """Forget every visitor with no request inside the window (run on a timer: IPs never linger in memory)."""
+        now = self.clock()
+        with self._lock:
+            for k in [k for k, v in self._hits.items() if not v or v[-1] <= now - self.window_s]:
+                del self._hits[k]
+
     def retry_after(self, ip):
         q = self._hits.get(ip)
         return int(max(1, q[0] + self.window_s - self.clock())) if q else 1
