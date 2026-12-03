@@ -41,7 +41,12 @@ KNOWN = {**BASE_NAMES,
          "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s": "Metaplex",
          "Stake11111111111111111111111111111111111111": "Stake",
          "AddressLookupTab1e1111111111111111111111111": "Address lookup table"}
-MAX_WATCH = 40                 # accounts compared before and after (the writable ones, signer first)
+MAX_WATCH = 40                 # accounts compared before and after (signer, then the signer's token accounts first)
+MAX_WRITABLE = 128             # writable accounts read before simulating (a real transaction has far fewer)
+
+
+class _TooMany(Exception):
+    """More of the signer's accounts are writable than we compare: the check fails closed."""
 MAX_RECIPIENTS = 3             # wallets put through the Twin Score
 MAX_BYTES = 512 * 1024
 
@@ -371,12 +376,29 @@ def check(tx_b64, signer, *, lookup_table, get_accounts, simulate, recipient_che
                        "detail": f"It's signed by {', '.join(_short(s) for s in signers)}. What follows is what it "
                                  "would do to your wallet, which may be nothing."})
 
-    # Simulate as the signer and compare every writable account (signer first) before and after.
-    watch = list(dict.fromkeys([signer] + [k for k in writable if k != signer]))[:MAX_WATCH]
-    sim, changes, sim_blocks, received = None, {}, [], {}
+    # Simulate as the signer and compare accounts before and after: the signer, then EVERY token account of the
+    # signer's that the transaction can write (wherever it sits in the list: lookup tables let an attacker push it
+    # past any fixed cut-off), then the other writable accounts up to MAX_WATCH. If the signer's own accounts alone
+    # don't fit, fail closed: we can't vouch for what we didn't compare.
+    uniq = list(dict.fromkeys([signer] + [k for k in writable if k != signer]))[:MAX_WRITABLE]
+    sim, changes, sim_blocks, received, watch, before = None, {}, [], {}, [signer], []
+    too_many = len(dict.fromkeys(writable)) > MAX_WRITABLE
     try:
-        before = get_accounts(watch)
+        before_all = get_accounts(uniq)
+        mine = [k for k, acc in zip(uniq[1:], before_all[1:]) if (_token(acc) or {}).get("owner") == signer]
+        rest = [k for k in uniq[1:] if k not in set(mine)]
+        too_many = too_many or 1 + len(mine) > MAX_WATCH
+        watch = ([signer] + mine + rest)[:MAX_WATCH]
+        idx = {k: i for i, k in enumerate(uniq)}
+        before = [before_all[idx[k]] for k in watch]
+        if too_many:
+            raise _TooMany()
         sim = simulate(tx_b64, watch)
+    except _TooMany:
+        checks.append({"name": "accounts", "level": "warn", "title": "Too many of your accounts to compare",
+                       "detail": f"This transaction can change more accounts of yours than we compare ({MAX_WATCH}), so "
+                                 "we can't say what it would move. Real apps rarely do this: don't sign it unless you "
+                                 "know exactly why."})
     except Exception as e:
         checks.append({"name": "simulation", "level": "warn", "title": "Couldn't simulate it",
                        "detail": f"The Solana network didn't answer ({type(e).__name__}), so we can't say what it "

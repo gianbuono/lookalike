@@ -270,3 +270,32 @@ def test_no_coingecko_pool_but_jupiter_can_sell_it_only_warns():
 def test_no_market_anywhere_blocks_and_a_silent_jupiter_still_blocks_a_purchase():
     assert sell_check({"ok": False})["level"] == "block" and "Neither CoinGecko nor Jupiter" in sell_check({"ok": False})["detail"]
     assert sell_check(None)["level"] == "block"
+
+
+def _transfer_ix(src, dst, owner, amount):
+    data = bytes([3]) + amount.to_bytes(8, "little")                      # SPL Token Transfer
+    return Instruction(TOKEN_PROGRAM, data, [AccountMeta(src, False, True), AccountMeta(dst, False, True),
+                                             AccountMeta(owner, True, False)])
+
+
+def test_a_drain_hidden_behind_many_writable_accounts_is_still_seen():
+    # QA round: 45 throwaway writable accounts listed before the victim's USDC account used to push it past the
+    # 40 compared, and the drain came back "No known threat". The signer's own token accounts now go first.
+    pads = [Pubkey.new_unique() for _ in range(45)]
+    pad_ixs = [transfer(TransferParams(from_pubkey=OWNER, to_pubkey=p, lamports=0)) for p in pads]
+    loot = Pubkey.new_unique()
+    tx = b64(*pad_ixs[:20], _transfer_ix(ACCT, loot, OWNER, 5_000_000), *pad_ixs[20:])
+    before = {str(OWNER): wallet(10**9), str(ACCT): usdc_account(OWNER, 5_000_000)}
+    after = {str(OWNER): wallet(10**9), str(ACCT): usdc_account(OWNER, 0)}
+    r = run(tx, before, after)
+    assert {"mint": USDC, "symbol": "USDC", "amount": "-5", "usd": None} in r["changes"], r["changes"]
+    assert any("Leaves your wallet: 5 USDC" in c["detail"] for c in r["checks"])
+
+
+def test_more_of_your_accounts_than_we_compare_fails_closed():
+    mine = [Pubkey.new_unique() for _ in range(signcheck.MAX_WATCH + 2)]
+    tx = b64(*[_transfer_ix(a, Pubkey.new_unique(), OWNER, 1) for a in mine[:6]],
+             *[transfer(TransferParams(from_pubkey=OWNER, to_pubkey=a, lamports=0)) for a in mine[6:]])
+    before = {str(OWNER): wallet(10**9), **{str(a): usdc_account(OWNER, 1) for a in mine}}
+    r = run(tx, before, before)
+    assert r["status"] != "ok" and levels(r).get("accounts") == "warn"
