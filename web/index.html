@@ -498,6 +498,25 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .seg .seg-link{display:inline-flex;align-items:center;padding:.35rem .75rem;border-radius:7px;font-size:.84rem;color:var(--muted);text-decoration:none}
 .seg .seg-link:hover{color:var(--ink)}
 .send-req{margin:.2rem 0 .6rem;font-size:.84rem}
+.wgrid .tabs{margin-bottom:.8rem}
+@media (min-width:900px){
+  .wgrid{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;align-items:start}
+  .wgrid>.tabs{flex-direction:column;position:sticky;top:76px;margin:0;overflow:visible}
+  .wgrid>.tabs .tab{text-align:left;width:100%;display:flex;align-items:center;justify-content:space-between}
+  .wgrid>.tabs .tab[aria-selected="true"]::after{left:6px;right:auto;top:22%;bottom:22%;width:3px;height:auto}
+}
+.ct-box{padding:.9rem 1rem}
+.ct-row{display:flex;gap:.8rem;align-items:center;justify-content:space-between;padding:.6rem 0;border-top:1px solid var(--line)}
+.ct-row:first-of-type{border-top:0}
+.ct-main{min-width:0}
+.ct-addr{font-family:var(--mono);font-size:.85rem;overflow-wrap:anywhere}
+.ct-tags{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.2rem;font-size:.75rem}
+.ct-tags span{padding:.05rem .45rem;border-radius:999px;border:1px solid var(--line-strong);color:var(--muted)}
+.ct-tags .ver{color:var(--real);border-color:color-mix(in srgb,var(--real) 45%,var(--line-strong))}
+.ct-acts{display:flex;gap:.35rem;flex:none}
+.prot{padding:1rem 1.1rem;margin-top:12px}
+.prot p{font-size:.88rem;margin:.2rem 0 .5rem}
+.prot-act{display:flex;gap:.5rem;flex-wrap:wrap}
 .more{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:10px;align-items:stretch;margin-top:.9rem}
 .more>b{align-self:center;font:700 .9rem var(--display);padding-right:.4rem}
 .more a{display:grid;gap:.15rem;padding:.6rem .8rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-decoration:none}
@@ -1102,14 +1121,18 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <button class="chip" type="button" id="rescan">Refresh</button>
     </div>
     <div class="summary" id="summary" role="status"></div>
+    <div class="wgrid">
     <div class="tabs" role="tablist" aria-label="Wallet">
       <button class="tab" role="tab" id="t-port" aria-controls="p-port">Overview</button>
       <button class="tab" role="tab" id="t-alert" aria-controls="p-alert">Alerts<span class="count" id="c-alert">…</span></button>
-      <button class="tab" role="tab" id="t-trade" aria-controls="p-send">Send &amp; swap</button>
-      <button class="tab" role="tab" id="t-clean" aria-controls="p-clean">Clean up</button>
+      <button class="tab" role="tab" id="t-trade" aria-controls="p-send">Pay</button>
+      <button class="tab" role="tab" id="t-contacts" aria-controls="p-contacts">Contacts</button>
+      <button class="tab" role="tab" id="t-clean" aria-controls="p-clean">Protect</button>
     </div>
+    <div class="wmain">
     <div class="seg" id="seg-alert" role="group" aria-label="What to show" hidden><button type="button" id="s-alert">Alerts</button><button type="button" id="t-act">All activity</button></div>
-    <div class="seg" id="seg-trade" role="group" aria-label="Send or swap" hidden><button type="button" id="t-send">Send</button><button type="button" id="t-swap">Swap</button><button type="button" id="t-chk">Check an address</button><a class="seg-link" href="/request">Request</a></div>
+    <div class="seg" id="seg-trade" role="group" aria-label="Pay" hidden><button type="button" id="t-send">Send</button><button type="button" id="t-swap">Swap</button><button type="button" id="t-req">Request a payment</button></div>
+    <div class="seg" id="seg-contacts" role="group" aria-label="Contacts" hidden><button type="button" id="s-contacts">Contacts</button><button type="button" id="t-chk">Check an address</button><button type="button" id="t-prove">Ask to prove</button></div>
 
     <div id="p-port" role="tabpanel" aria-labelledby="t-port"><div class="list"><div class="toolbar"><span id="port-note">Holdings from CoinGecko, top 50 by value</span><span class="total" id="port-total"></span></div><div id="port-list"></div></div></div>
 
@@ -1141,7 +1164,6 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     <div id="p-send" role="tabpanel" aria-labelledby="t-trade" hidden>
       <form class="panel" id="send-form" novalidate>
         <p id="send-mode"></p>
-        <p class="sub send-req">Getting paid instead? <a href="/request">Request a payment</a>: a link signed by your wallet, so nobody pays a copy.</p>
         <label class="flabel" for="send-to">To</label>
         <div class="contacts" id="send-contacts"></div>
         <input class="finput mono" id="send-to" autocomplete="off" spellcheck="false" placeholder="Pick a contact above, or paste an address">
@@ -1169,9 +1191,24 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
         <div id="swap-result" aria-live="polite"></div>
       </form>
     </div>
+    <div id="p-req" role="tabpanel" aria-labelledby="t-trade" hidden></div>
+    <div id="p-contacts" role="tabpanel" aria-labelledby="t-contacts" hidden><div class="panel ct-box" id="ct-box"></div></div>
+    <div id="p-prove" role="tabpanel" aria-labelledby="t-contacts" hidden></div>
     <div id="p-clean" role="tabpanel" aria-labelledby="t-clean" hidden>
       <div id="reclaim" hidden></div>
       <div class="panel" id="clean-box" aria-live="polite"></div>
+      <div class="panel prot">
+        <h3 class="ch-title">Protect this wallet on every site</h3>
+        <p>The browser extension checks what this wallet is asked to sign, on any site, before the wallet opens, and every address you copy or paste.</p>
+        <div class="prot-act"><button class="btn sm" type="button" id="prot-ext" hidden>Protect this wallet in the extension</button><a class="btn sm ghost" id="prot-get" href="/extension">Get the extension</a></div>
+        <p class="sub" id="prot-note"></p>
+        <h3 class="ch-title">Apps connected to this wallet</h3>
+        <p>Connecting only shares an address: there's no login to log out of. Remove apps you no longer use inside your wallet: Phantom › Settings › Connected apps; MetaMask › All permissions; Solflare and Backpack › Settings.</p>
+        <h3 class="ch-title">If you typed your seed phrase anywhere</h3>
+        <p>No revoke can help: move your coins to a new wallet now, most valuable first. Lookalike never asks for it.</p>
+      </div>
+    </div>
+    </div>
     </div>
   </section>
 </main>
@@ -1272,7 +1309,7 @@ async function open(wallet, own=false){
     track("first_result",{ms:Math.round(performance.now()-t0)});
   }catch(e){ $("scan-err").textContent=e.message; setBusy(false); return; }
   setBusy(false);
-  if(!own) history.replaceState(null,"",`?wallet=${wallet}`);
+  history.replaceState(null,"",`/wallet/${wallet}${location.pathname==="/wallet/"+wallet?location.hash:""}`);   // the wallet page
   document.body.classList.add("compact");
   $("landing").hidden=true; $("stops").hidden=true; $("results").hidden=false;
   $("w-short").textContent=long(wallet); drawAvatar(wallet);
@@ -1285,6 +1322,7 @@ async function open(wallet, own=false){
   $("answer").innerHTML=""; $("addr").value="";
   $("send-result").innerHTML=""; $("send-to").value=""; $("send-amount").value=""; $("send-err").textContent="";
   $("swap-result").innerHTML=""; $("swap-out").value=""; $("swap-amount").value=""; $("swap-err").textContent="";
+  placeTools(true); drawProtect();
   renderAll(); select(S.payReq && own ? "t-send" : S.afterOpen || "t-port");     // paying a request: straight to the filled-in send
   S.afterOpen=null;
   const w=wallet;
@@ -1317,7 +1355,8 @@ function alerts(){
 }
 
 /* ---------- render ---------- */
-function renderAll(){ renderSummary(); renderPortfolio(); renderAlerts(); renderActivity(); renderSend(); renderSwap(); }
+function renderAll(){ renderSummary(); renderPortfolio(); renderAlerts(); renderActivity(); renderSend(); renderSwap();
+  if(!$("p-contacts").hidden) renderContacts(); }
 
 // One card on top: what's wrong, what you can get back, and the single most useful next step.
 // "Data by CoinGecko API" where their data is shown; the verdicts are always labelled as Lookalike's.
@@ -1421,17 +1460,71 @@ function renderActivity(){
       <div class="num sub">${when(t.at)}</div></div>`;}).join("")+CG("Transfers read from on-chain data.") : `<div class="empty">Nothing to show with this filter.</div>`;
 }
 
-// Four tabs; Alerts and Send & swap have a small switch for their sub-views.
-const PANEL={"t-port":"p-port","t-alert":"p-alert","s-alert":"p-alert","t-act":"p-act","t-trade":"p-send","t-send":"p-send",
-  "t-swap":"p-swap","t-chk":"p-chk","t-clean":"p-clean"};
-const TOP={"p-port":"t-port","p-alert":"t-alert","p-act":"t-alert","p-send":"t-trade","p-swap":"t-trade","p-chk":"t-trade","p-clean":"t-clean"};
+// The wallet page: five sections (a sidebar on computers, tabs on phones); three have a small switch.
+const PANEL={"t-port":"p-port","t-alert":"p-alert","s-alert":"p-alert","t-act":"p-act",
+  "t-trade":"p-send","t-send":"p-send","t-swap":"p-swap","t-req":"p-req",
+  "t-contacts":"p-contacts","s-contacts":"p-contacts","t-chk":"p-chk","t-prove":"p-prove","t-clean":"p-clean"};
+const TOP={"p-port":"t-port","p-alert":"t-alert","p-act":"t-alert","p-send":"t-trade","p-swap":"t-trade","p-req":"t-trade",
+  "p-contacts":"t-contacts","p-chk":"t-contacts","p-prove":"t-contacts","p-clean":"t-clean"};
+const SECTION={"t-port":"overview","t-alert":"alerts","t-trade":"pay","t-contacts":"contacts","t-clean":"protect"};
+const SECTION_TAB=Object.fromEntries(Object.entries(SECTION).map(([k,v])=>[v,k]));
 function select(id){
   const panel=PANEL[id], top=TOP[panel];
-  for(const t of ["t-port","t-alert","t-trade","t-clean"]) $(t).setAttribute("aria-selected", t===top);
+  for(const t of Object.keys(SECTION)) $(t).setAttribute("aria-selected", t===top);
   for(const p of Object.keys(TOP)) $(p).hidden = p!==panel;
-  $("seg-alert").hidden = top!=="t-alert"; $("seg-trade").hidden = top!=="t-trade";
-  for(const b of ["s-alert","t-act","t-send","t-swap","t-chk"]) $(b).setAttribute("aria-pressed", PANEL[b]===panel);
+  $("seg-alert").hidden = top!=="t-alert"; $("seg-trade").hidden = top!=="t-trade"; $("seg-contacts").hidden = top!=="t-contacts";
+  for(const b of ["s-alert","t-act","t-send","t-swap","t-req","s-contacts","t-chk","t-prove"]) $(b).setAttribute("aria-pressed", PANEL[b]===panel);
+  if(panel==="p-contacts") renderContacts();
+  if(panel==="p-req"){ drawReqs(); pollReqs(); }
+  if(panel==="p-prove"){ drawProofs(); pollProofs(); }
+  if(location.pathname.startsWith("/wallet/")) history.replaceState(null,"",location.pathname+"#"+SECTION[top]);
 }
+
+// Contacts: the people this wallet really deals with, the ones you saved, and the ones who proved their address.
+function rawSaved(){ try{ return JSON.parse(localStorage.getItem(CKEY(S.wallet))||"[]"); }catch(e){ return []; } }
+function renderContacts(){
+  if(!S.scan){ return; }
+  const ver=verifiedMap(), saved=rawSaved(), paid={};
+  for(const t of (S.hist?.transfers||[])) if(t.direction==="out") paid[t.counterparty]=(paid[t.counterparty]||0)+1;
+  const list=[...new Set([...Object.keys(ver), ...saved, ...suggestedContacts()])].filter(a=>a!==S.wallet).slice(0,40);
+  const intro=S.own?"The people this wallet pays, the ones you saved, and the ones who proved their address with a signature. Pay them from here: no copying from history."
+                   :"This wallet's real contacts, from its history. Saved and verified contacts are kept in your browser.";
+  $("ct-box").innerHTML=`<p class="sub" style="margin:0 0 .5rem">${intro}</p>`+(list.length?list.map(a=>{
+    const v=ver[a], tags=[v?`<span class="ver">Verified${v.name?" · "+esc(v.name):""}</span>`:"", saved.includes(a)?"<span>Saved</span>":"", paid[a]?`<span>Paid ${paid[a]}×</span>`:""].join("");
+    return `<div class="ct-row"><div class="ct-main"><div class="ct-addr">${esc(a)}</div><div class="ct-tags">${tags||"<span>Contact</span>"}</div></div>
+      <div class="ct-acts"><button class="btn sm" type="button" data-ct-send="${esc(a)}">Send</button>${v?"":`<button class="btn sm ghost" type="button" data-ct-prove="${esc(a)}">Ask to prove</button>`}${saved.includes(a)?`<button class="mini" type="button" data-ct-del="${esc(a)}" aria-label="Remove from saved">Remove</button>`:""}</div></div>`;
+  }).join(""):`<p class="sub">No contacts yet. After a checked send you can save the recipient, or ask someone new to prove their address.</p>`)
+    +`<p class="sub" style="margin:.7rem 0 0">Someone new? <button class="linkbtn" type="button" data-ct-new>Ask them to prove their address</button> before you pay.</p>`;
+}
+$("ct-box").addEventListener("click",e=>{
+  const s=e.target.closest("[data-ct-send]"), pr=e.target.closest("[data-ct-prove]"), d=e.target.closest("[data-ct-del]"), n=e.target.closest("[data-ct-new]");
+  if(s){ select("t-send"); $("send-to").value=s.dataset.ctSend; $("send-result").innerHTML=""; $("send-amount").focus(); }
+  if(pr||n){ select("t-prove"); $("pv-expected").value=pr?pr.dataset.ctProve:""; $("pv-name").focus(); }
+  if(d){ removeContact(d.dataset.ctDel); renderContacts(); }
+});
+
+// One copy of the Request and Prove forms: inside the wallet page when a wallet is open, on their own pages otherwise.
+function placeTools(inWallet){
+  const put=(ids, panel, page)=>{ for(const id of ids) (inWallet?$(panel):$(page)).appendChild($(id)); };
+  put(["rq-form","rq-list"], "p-req", "req-view");
+  put(["pv-form","pv-list"], "p-prove", "prove-view");
+}
+// Inside the wallet page, links to those tools switch section instead of leaving it.
+document.addEventListener("click",e=>{
+  const a=e.target.closest("a[href]"); if(!a || $("results").hidden || !S.wallet) return;
+  const go={"/request":"t-req","/prove":"t-prove","/security":"t-clean"}[a.getAttribute("href")];
+  if(go){ e.preventDefault(); select(go); $("t-port").scrollIntoView({block:"nearest",behavior:"smooth"}); }
+});
+// Protect: hand this wallet to the extension, when it's installed.
+function drawProtect(){
+  const v=document.documentElement.dataset.lookalikeExtension;
+  $("prot-ext").hidden=!v || !S.wallet; $("prot-get").hidden=!!v;
+}
+$("prot-ext").addEventListener("click",()=>{
+  let contacts=[]; try{ contacts=JSON.parse(localStorage.getItem(CKEY(S.wallet))||"[]"); }catch(e){}
+  const verified=Object.fromEntries(Object.entries(verifiedMap()).map(([a,v])=>[a,v.name||""]));
+  window.postMessage({ch:"lookalike-site", type:"protect", wallets:[S.wallet], contacts:{[S.wallet]:contacts}, verified}, location.origin);
+});
 
 async function check(address){
   $("check-err").textContent="";
@@ -2239,6 +2332,7 @@ window.addEventListener("message",e=>{
   const r=d.result||{};
   if(r.error){ $("ext-err").textContent=r.error; return; }
   $("ext-state").textContent=`Protected: ${r.wallets.length} wallet${r.wallets.length===1?"":"s"} on this browser. You can name or remove them from the extension's icon.`;
+  $("prot-note").textContent=`Protected in the extension (${r.wallets.length} wallet${r.wallets.length===1?"":"s"} on this browser).`;
   $("ext-wallet").value=""; track("ext_protect");
 });
 
@@ -2250,7 +2344,7 @@ function saveProofs(l){ localStorage.setItem(PKEY, JSON.stringify(l.slice(0,30))
 function hideMain(){ for(const id of ["scan-form","landing","stops","results"]) $(id).hidden=true; }
 
 function showProve(){
-  document.title="Prove it's their wallet · Lookalike"; hideMain(); $("prove-view").hidden=false;
+  document.title="Prove it's their wallet · Lookalike"; hideMain(); placeTools(false); $("prove-view").hidden=false;
   drawProofs(); pollProofs();
 }
 function proofCard(p){
@@ -2281,7 +2375,7 @@ async function pollProofs(){
         if(r.status==="verified" && r.matches!==false){ const v=verifiedMap(); v[r.address]={name:p.name||"", at:r.signed_at}; localStorage.setItem(VKEY, JSON.stringify(v)); } } }catch(e){}
   }
   if(changed){ saveProofs(l); drawProofs(); }
-  if(!$("prove-view").hidden && l.some(p=>p.status==="waiting")) proofTimer=setTimeout(pollProofs, 4000);
+  if((!$("prove-view").hidden || !$("p-prove").hidden) && l.some(p=>p.status==="waiting")) proofTimer=setTimeout(pollProofs, 4000);
 }
 $("pv-form").addEventListener("submit",async e=>{
   e.preventDefault(); $("pv-err").textContent="";
@@ -2381,7 +2475,7 @@ function payUrl(r){
   return `solana:${r.address}?${q.toString().replace(/\+/g,"%20")}`;
 }
 function showRequest(){
-  document.title="Request a payment · Lookalike"; hideMain(); $("req-view").hidden=false; drawReqs(); pollReqs();
+  document.title="Request a payment · Lookalike"; hideMain(); placeTools(false); $("req-view").hidden=false; drawReqs(); pollReqs();
 }
 function reqCard(r){
   const link=`${location.origin}/r/${r.code}`;
@@ -2402,7 +2496,7 @@ async function pollReqs(){
     try{ const n=await api(`/api/request/${encodeURIComponent(r.code)}`); if(n.status!==r.status){ Object.assign(r,n); changed=true; } }catch(e){}
   }
   if(changed){ saveReqs(l); drawReqs(); }
-  if(!$("req-view").hidden && l.some(r=>r.status==="open")) reqTimer=setTimeout(pollReqs, 6000);
+  if((!$("req-view").hidden || !$("p-req").hidden) && l.some(r=>r.status==="open")) reqTimer=setTimeout(pollReqs, 6000);
 }
 $("rq-form").addEventListener("submit",async e=>{
   e.preventDefault(); $("rq-err").textContent="";
@@ -2488,7 +2582,9 @@ $("sec-go").addEventListener("click",()=>{
 })();
 $("way-scan").addEventListener("click",()=>{ window.scrollTo({top:0,behavior:"smooth"}); setTimeout(()=>$("wallet").focus(),350); });
 
-if(location.pathname==="/security") showSecurity();
+const WALLET_PATH=(location.pathname.match(/^\/wallet\/([1-9A-HJ-NP-Za-km-z]{32,44})$/)||[])[1];
+if(WALLET_PATH){ $("wallet").value=WALLET_PATH; S.afterOpen=SECTION_TAB[location.hash.slice(1)]||null; open(WALLET_PATH); }
+else if(location.pathname==="/security") showSecurity();
 else if(PAY_CODE) showPay();
 else if(location.pathname==="/request") showRequest();
 else if(PROOF_CODE) showProof();

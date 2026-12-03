@@ -105,7 +105,8 @@ def main():
             pg.wait_for_timeout(6000)
             shot("wallet-overview")
             for tab, name in [("t-alert", "wallet-alerts"), ("t-act", "wallet-activity"), ("t-trade", "wallet-send"),
-                              ("t-swap", "wallet-swap"), ("t-chk", "wallet-check"), ("t-clean", "wallet-cleanup")]:
+                              ("t-swap", "wallet-swap"), ("t-req", "wallet-request"), ("t-contacts", "wallet-contacts"),
+                              ("t-chk", "wallet-check"), ("t-prove", "wallet-prove"), ("t-clean", "wallet-protect")]:
                 pg.evaluate(f"document.getElementById('{tab}').click()")
                 shot(name, 700)
             pg.evaluate("document.getElementById('t-trade').click()")

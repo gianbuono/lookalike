@@ -1000,6 +1000,12 @@ def payreq_status(code: str):
         raise HTTPException(404, str(e))
 
 
+@app.get("/wallet/{address}")
+def wallet_page(address: str):
+    """The wallet page: any address read-only, yours once connected (#51)."""
+    return FileResponse(WEB / "index.html")
+
+
 @app.get("/security")
 def security_page():
     return FileResponse(WEB / "index.html")
