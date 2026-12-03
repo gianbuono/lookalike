@@ -82,3 +82,11 @@ def test_never_sweeps_into_itself():
         sweep.build_sol_step(SRC, SRC, 10_000_000)
     with pytest.raises(SendError):
         sweep.build_accounts_step(SRC, SRC, [acct()], set())
+
+
+def test_sol_step_keeps_room_when_the_wallet_may_change_the_fee():
+    price = 150_000
+    tx, amount, fee = sweep.build_sol_step(SRC, DEST, 12_345_678, cu_price=price, exact=False)
+    kept = 12_345_678 - amount - fee
+    assert kept == sweep.KEEP_LAMPORTS and kept > sweep.RENT_MIN     # valid whatever fee the wallet adds, up to ~0.0011
+    assert sweep.build_sol_step(SRC, DEST, 1_500_000, cu_price=price, exact=False)[0] is None   # too little to bother

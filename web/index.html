@@ -1815,7 +1815,7 @@ document.addEventListener("click",e=>{
 });
 
 /* ---------- sweep an old wallet into this one (#55): only the old wallet signs, everything lands here ---------- */
-const SW={dest:null, w:null, acct:null, source:null, plan:null, choice:{}, busy:false, ran:false};
+const SW={dest:null, w:null, acct:null, source:null, plan:null, choice:{}, busy:false, ran:false, signed:0, edits:false};
 const SW_LABEL={swap:"Swap to SOL", move:"Move as it is", burn:"Burn (fake)", leave:"Leave it"};
 function renderSweep(){
   const box=$("sweep-box");
@@ -1864,7 +1864,7 @@ function drawSweepPlan(){
       <select class="sw-sel" data-sw-mint="${esc(i.mint)}" aria-label="What to do with ${esc(i.symbol)}">${i.options.map(o=>`<option value="${o}"${c[i.mint]===o?" selected":""}>${SW_LABEL[o]}</option>`).join("")}</select></div>`).join("")}</div>`:""}
     ${quiet?`<p class="sub">${quiet} unlisted token${quiet>1?"s stay":" stays"} in the old wallet: moving ${quiet>1?"them":"it"} would plant unknown tokens in this one.</p>`:""}
     ${p.stuck.length?`<p class="sub">${p.stuck.length} account${p.stuck.length>1?"s":""} can't be touched: frozen by the coin's creator, or controlled by someone else.</p>`:""}
-    <p class="sw-sum">This wallet gets: ${parts.join(", ")}. The old wallet pays the network fees and ends at zero SOL.</p>
+    <p class="sw-sum">This wallet gets: ${parts.join(", ")}. The old wallet pays the network fees and ends at zero SOL, or keeps 0.002 SOL if ${esc(SW.w.name)} adds to the fee as it signs.</p>
     <div class="prot-act"><button class="btn" type="button" id="sw-go">Start: about ${steps} approval${steps>1?"s":""} in ${esc(SW.w.name)}</button><button class="mini" type="button" id="sw-cancel">Cancel</button></div>
     <div id="sw-steps" aria-live="polite"></div>`;
 }
@@ -1877,11 +1877,15 @@ async function sweepSign(b64, el, title){
   let sig;
   if(f["solana:signTransaction"]){
     const [res]=await f["solana:signTransaction"].signTransaction({account:SW.acct, transaction:bytes, chain:"solana:mainnet"});
-    sig=(await api("/api/tx/send", POST({transaction:toB64(res.signedTransaction)}))).signature;
+    const out=res.signedTransaction, skip=1+64*bytes[0];      // the message starts after the signatures
+    if(out.length!==bytes.length || out.slice(skip).some((x,k)=>x!==bytes[skip+k])) SW.edits=true;
+    sig=(await api("/api/tx/send", POST({transaction:toB64(out)}))).signature;
   }else if(f["solana:signAndSendTransaction"]){
+    SW.edits=true;                                             // can't see what it signed: assume it may change the fee
     const [res]=await f["solana:signAndSendTransaction"].signAndSendTransaction({account:SW.acct, transaction:bytes, chain:"solana:mainnet"});
     sig=b58(res.signature);
   }else throw new Error(`${SW.w.name} can't sign transactions here.`);
+  SW.signed++;
   el.innerHTML=`${title}: confirming on Solana…`;
   const res=await confirmTx(sig), link=`<a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener">Solscan</a>`;
   if(res.status==="confirmed"||res.status==="finalized"){ el.innerHTML=`✓ ${title} · ${link}`; el.classList.add("ok"); track("signed_sweep"); return true; }
@@ -1890,7 +1894,7 @@ async function sweepSign(b64, el, title){
 }
 async function runSweep(){
   const p=SW.plan, c=SW.choice, box=$("sweep-box");
-  SW.busy=true; SW.ran=true; $("sw-go").disabled=true; $("sw-cancel").hidden=true; box.querySelectorAll("select").forEach(s=>s.disabled=true);
+  SW.busy=true; SW.ran=true; SW.signed=0; SW.edits=false; $("sw-go").disabled=true; $("sw-cancel").hidden=true; box.querySelectorAll("select").forEach(s=>s.disabled=true);
   const log=$("sw-steps"), line=t=>{ const d=document.createElement("div"); d.className="sw-step"; d.innerHTML=t; log.appendChild(d); return d; };
   const move=new Set(p.items.filter(i=>c[i.mint]==="move").map(i=>i.mint)), burn=p.items.filter(i=>c[i.mint]==="burn").map(i=>i.mint);
   let finished=false;
@@ -1910,7 +1914,8 @@ async function runSweep(){
       if(!await sweepSign(d.transaction, el, `Accounts: ${what}`)) throw new Error("step");
       if(!d.left) break;
     }
-    const d=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"sol"}));
+    // Exact zero only once this wallet has signed a step here without changing it; else keep a little room.
+    const d=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"sol", exact:SW.signed>0 && !SW.edits}));
     if(d.transaction){
       const el=line(`Send ${d.amount_sol.toFixed(6)} SOL here…`);
       if(!await sweepSign(d.transaction, el, `Send ${d.amount_sol.toFixed(6)} SOL to ${short(SW.dest)}`)) throw new Error("step");

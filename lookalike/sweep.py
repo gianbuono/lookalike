@@ -7,7 +7,9 @@ from the chain as it is right then:
   1. swaps:    small real coins to SOL (Lookalike's checked swap, as the old wallet), chosen per coin
   2. accounts: real coins moved to the main wallet; fake ones burned; every emptied account closed, its deposit
                back to the old wallet so it can pay the next fees (a few transactions if there are many)
-  3. sol:      all the SOL left, minus the exact network fee, to the main wallet: the old wallet ends at zero
+  3. sol:      all the SOL left, minus the exact network fee, to the main wallet: the old wallet ends at zero.
+               Some wallets (Phantom) raise the fee as they sign, which would overdraw an exact amount: then the
+               old wallet keeps KEEP_LAMPORTS (above the rent minimum, so the network accepts it either way)
 
 Coins are never sent anywhere but the main wallet, and only tokens Lookalike rates as fake are ever burned.
 """
@@ -27,6 +29,8 @@ MAX_TX_BYTES = 1232
 CU_MOVE, CU_BURN, CU_CLOSE = 45_000, 12_000, 4_000
 CU_SOL = 2_000                 # a plain SOL transfer with the two budget instructions
 BASE_FEE = 5_000               # lamports per signature
+RENT_MIN = 890_880             # an account holding SOL must keep at least this, or exactly zero
+KEEP_LAMPORTS = 2_000_000      # left behind when the wallet may change the fee: rent minimum + ~0.0011 SOL of room
 
 
 def _stuck(a, owner):
@@ -132,13 +136,14 @@ def sol_fee(cu_price):
     return BASE_FEE + (-(-CU_SOL * int(cu_price or 0) // 1_000_000))
 
 
-def build_sol_step(source, dest, lamports, cu_price=None, blockhash=None):
+def build_sol_step(source, dest, lamports, cu_price=None, blockhash=None, exact=True):
     """All the old wallet's SOL to the main wallet, minus the exact fee, so it ends at exactly zero (an account
-    may hold zero, never an amount below the rent minimum). Returns (tx, amount_lamports, fee_lamports)."""
+    may hold zero, never an amount below the rent minimum). With `exact` off (a wallet that changes the fee as it
+    signs), it keeps KEEP_LAMPORTS instead. Returns (tx, amount_lamports, fee_lamports)."""
     if source == dest:
         raise SendError("That's the wallet you're logged in with: pick another one to sweep.")
     fee = sol_fee(cu_price)
-    amount = int(lamports) - fee
+    amount = int(lamports) - fee - (0 if exact else KEEP_LAMPORTS)
     if amount <= 0:
         return None, 0, fee
     ix = transfer(TransferParams(from_pubkey=Pubkey.from_string(source), to_pubkey=Pubkey.from_string(dest),
