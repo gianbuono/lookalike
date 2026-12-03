@@ -61,7 +61,7 @@ def test_a_clean_transfer_to_a_known_contact_passes():
     r = run(tx, {str(OWNER): wallet(5 * 10**9), str(FRIEND): wallet(10**9)},
             {str(OWNER): wallet(4 * 10**9 - 5000), str(FRIEND): wallet(2 * 10**9)})
     assert r["status"] == "ok" and r["summary"] == "No known threat in the checks performed."
-    assert r["changes"] == [{"mint": "SOL", "symbol": "SOL", "amount": "-1"}] and r["fee_sol"] == "0.000005"
+    assert r["changes"] == [{"mint": "SOL", "symbol": "SOL", "amount": "-1", "usd": None}] and r["fee_sol"] == "0.000005"
     assert levels(r) == {"changes": "ok", "control": "ok", "programs": "ok", "recipient": "ok"}
     assert "1 SOL" in [c for c in r["checks"] if c["name"] == "recipient"][0]["title"]
 
@@ -108,7 +108,7 @@ def test_usdc_drained_to_another_wallet_shows_what_leaves_and_who_gets_it():
             {str(OWNER): wallet(10**9 - 5000), str(ACCT): usdc_account(OWNER, 100_000_000),
              str(thief_acct): usdc_account(THIEF, 400_000_000)},
             recipient=lambda a: seen.append(a) or {"name": "recipient", "level": "warn", "title": "New address", "detail": ""})
-    assert seen == [str(THIEF)] and {"mint": USDC, "symbol": "USDC", "amount": "-400"} in r["changes"]
+    assert seen == [str(THIEF)] and {"mint": USDC, "symbol": "USDC", "amount": "-400", "usd": None} in r["changes"]
     assert "400 USDC" in r["checks"][0]["detail"] and r["status"] == "warn"
 
 
@@ -202,3 +202,50 @@ def test_each_unknown_program_gets_its_contract_check():
               simulate=lambda t, w: {"ok": True, "accounts_after": [wallet(10**9 - 5000)] + [None] * (len(w) - 1)},
               contract=contract)
     assert seen == [str(MYSTERY)] and levels(r)["contract"] == "warn" and "programs" not in levels(r)
+
+
+# -- CoinGecko on every change: dollars, the token that arrives, and its market ---------------------------------
+MEME = str(Pubkey.new_unique())
+
+
+def meme_account(owner, amount):
+    info = {"mint": MEME, "owner": str(owner), "tokenAmount": {"amount": str(amount), "decimals": 6}}
+    return {"lamports": 2_039_280, "owner": TOKEN, "data": {"parsed": {"type": "account", "info": info}}}
+
+
+def buy(verdict="REAL", pools=None, meme_price=0.001, got=1_000_000_000):
+    """Pay 1 SOL, get `got` base units of MEME, with CoinGecko faked."""
+    mine = Pubkey.new_unique()
+    tx = b64(Instruction(MYSTERY, bytes([1]), [AccountMeta(OWNER, True, True), AccountMeta(mine, False, True)]))
+    before = {str(OWNER): wallet(5 * 10**9)}
+    after = {str(OWNER): wallet(4 * 10**9 - 5000), str(mine): meme_account(OWNER, got)}
+    return check(tx, str(OWNER), lookup_table=lambda a: [], get_accounts=lambda k: [before.get(x) for x in k],
+                 simulate=lambda t, w: {"ok": True, "accounts_after": [after.get(x) for x in w]},
+                 prices=lambda mints: {"So11111111111111111111111111111111111111112": 150.0, MEME: meme_price},
+                 token_verdict=lambda m: ({"verdict": verdict, "reason": "listed on CoinGecko as meme",
+                                           "imitates": {"name": "Bonk", "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"}}, "MEME"),
+                 market=lambda m: pools if pools is not None else {"pools": 3, "liquidity_usd": 250_000, "volume_24h_usd": 90_000, "dex": "raydium"})
+
+
+def test_changes_are_shown_in_dollars_with_coingecko_prices():
+    r = buy()
+    assert {c["symbol"]: c["usd"] for c in r["changes"]} == {"SOL": 150.0, "MEME": 1.0}
+    assert "1 SOL ($150)" in r["checks"][0]["detail"] and "CoinGecko" in r["checks"][0]["detail"]
+
+
+def test_getting_far_less_than_you_give_warns():
+    assert levels(buy(meme_price=0.001))["value"] == "warn"
+    assert "value" not in levels(buy(meme_price=0.15))
+
+
+def test_a_fake_token_arriving_blocks_and_a_real_one_with_a_market_passes():
+    fake = buy(verdict="IMPERSONATOR")
+    assert fake["status"] == "blocked" and "fake MEME" in fake["summary"] and "market" not in levels(fake)
+    real = buy(verdict="REAL", meme_price=0.15)
+    assert levels(real)["token"] == "ok" and levels(real)["market"] == "ok" and "raydium" in \
+        [c for c in real["checks"] if c["name"] == "market"][0]["detail"]
+
+
+def test_no_market_blocks_a_purchase_and_a_thin_one_warns():
+    assert levels(buy(pools={"pools": 0}))["market"] == "block"
+    assert levels(buy(meme_price=0.15, pools={"pools": 1, "liquidity_usd": 3000, "volume_24h_usd": 0}))["market"] == "warn"

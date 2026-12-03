@@ -553,6 +553,7 @@ details.alert>summary:hover{background:var(--raised)}
 .sg-src b{color:var(--ink)}
 .sg-chg{display:flex;flex-wrap:wrap;gap:.4rem;padding:.7rem 1rem;border-top:1px solid var(--line)}
 .sg-chg span{font:600 .84rem var(--mono,ui-monospace,monospace);padding:.25rem .55rem;border-radius:8px;border:1px solid var(--line)}
+.sg-chg small{font-weight:500;opacity:.75}
 .sg-chg .out{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 40%,transparent)}
 .sg-chg .in{color:var(--real);border-color:color-mix(in srgb,var(--real) 40%,transparent)}
 .sg-acts{display:grid;gap:.5rem;padding:.8rem 1rem;border-top:1px solid var(--line)}
@@ -1786,7 +1787,7 @@ function renderSign(d){
     S.sgActions=src.actions;
   }
   if(d.changes && d.changes.length)
-    h+=`<div class="sg-chg" aria-label="Balance changes">${d.changes.map(c=>`<span class="${c.amount[0]==="-"?"out":"in"}">${esc(c.amount)} ${esc(c.symbol)}</span>`).join("")}</div>`;
+    h+=`<div class="sg-chg" aria-label="Balance changes">${d.changes.map(c=>`<span class="${c.amount[0]==="-"?"out":"in"}">${esc(c.amount)} ${esc(c.symbol)}${c.usd!=null?` <small>${usd(c.usd)}</small>`:""}</span>`).join("")}</div>`;
   h+=(d.checks||[]).map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p>${c.twin_score?scoreBox(c.twin_score):""}</div>`).join("");
   if(d.programs && d.programs.length) h+=`<div class="sg-prog">Programs: ${d.programs.map(esc).join(", ")}${d.fee_sol?` · network fee about ${esc(d.fee_sol)} SOL`:""}</div>`;
   h+=`</div>`;

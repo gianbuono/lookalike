@@ -292,6 +292,17 @@ class SwapRequest(BaseModel):
     acknowledge: bool = False
 
 
+def _market(mint):
+    """A token's trading pools on CoinGecko (top 20): how many, total liquidity, 24 h volume, the biggest DEX."""
+    body = cg().get(f"/onchain/networks/solana/tokens/{mint}/pools", ttl=600) or {}
+    pools = body.get("data") or []
+    liq = sum(float(p["attributes"].get("reserve_in_usd") or 0) for p in pools)
+    vol = sum(float(((p["attributes"].get("volume_usd") or {}).get("h24")) or 0) for p in pools)
+    top = max(pools, key=lambda p: float(p["attributes"].get("reserve_in_usd") or 0), default=None)
+    dex = (((top or {}).get("relationships") or {}).get("dex") or {}).get("data", {}).get("id")
+    return {"pools": len(pools), "liquidity_usd": round(liq, 2), "volume_24h_usd": round(vol, 2), "dex": dex}
+
+
 def _usd_prices(mints):
     body = cg().get(f"/onchain/simple/networks/solana/token_price/{','.join(mints)}") or {}
     raw = ((body.get("data") or {}).get("attributes") or {}).get("token_prices") or {}
@@ -445,7 +456,9 @@ def inspect_any(req: InspectRequest):
                         "programs": [], "changes": [], "checks": []}
         return signcheck.check(tx, signer, lookup_table=lookup_table, get_accounts=_accounts,
                                simulate=solana_tx.simulate_b64, recipient_check=recipient, token_names=token_names,
-                               source=source, contract=lambda p: contract_mod.as_check(_contract(p)))
+                               source=source, contract=lambda p: contract_mod.as_check(_contract(p)),
+                               prices=_usd_prices, market=_market,
+                               token_verdict=lambda m: _token_verdict(m, history.setdefault("rows", _rows(signer, 5))))
     except signcheck.LinkError as e:
         raise HTTPException(400, str(e))
 

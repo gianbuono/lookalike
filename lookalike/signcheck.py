@@ -29,6 +29,7 @@ from .solana_tx import SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM
 SYSTEM = str(SYSTEM_PROGRAM)
 TOKENS = {str(TOKEN_PROGRAM), str(TOKEN_2022_PROGRAM)}
 SOL = "SOL"
+WSOL = "So11111111111111111111111111111111111111112"
 STABLES = {"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "USDC", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": "USDT"}
 KNOWN = {**BASE_NAMES,
          "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8": "Raydium",
@@ -288,13 +289,58 @@ def _sym(mint, names=None):
     return (names or {}).get(mint) or STABLES.get(mint) or _short(mint)
 
 
+def _usd(x):
+    return f"${x:,.2f}" if x < 100 else f"${x:,.0f}"
+
+
+def _token_row(v, sym, paying):
+    """What arrives, judged against CoinGecko's listing (the same classifier as the wallet scan)."""
+    v = v or {}
+    kind = v.get("verdict")
+    if kind == "REAL":
+        return {"name": "token", "level": "ok", "title": f"Real {sym} arrives",
+                "detail": f"It's {v.get('reason', 'listed on CoinGecko')}."}
+    if kind == "IMPERSONATOR":
+        im = v.get("imitates") or {}
+        return {"name": "token", "level": "block", "title": f"You'd get a fake {sym}",
+                "detail": f"It copies {im.get('name', 'a listed coin')}, whose official token is a different address "
+                          f"({_short(im['mint']) if im.get('mint') else 'per CoinGecko'}). It's worthless."}
+    if kind == "BAIT":
+        return {"name": "token", "level": "block" if paying else "warn", "title": f"{sym} looks like a bait token",
+                "detail": "It isn't listed on CoinGecko, has a low safety score and comes from a single wallet. "
+                          "Tokens like this lure people into trades and fake sites."}
+    if kind == "UNVERIFIED":
+        return {"name": "token", "level": "warn", "title": f"Couldn't verify {sym}",
+                "detail": "CoinGecko didn't answer just now. Run the check again in a moment."}
+    if kind:
+        return {"name": "token", "level": "warn", "title": f"{sym} isn't listed on CoinGecko",
+                "detail": f"We can't confirm what it is ({v.get('reason', 'not listed')}). Check the token address "
+                          "on the project's official site."}
+    return None
+
+
+def _market_row(m, sym, paying):
+    """CoinGecko's pools for a token: none means you could never sell it; thin means selling moves the price."""
+    n, liq, vol = m.get("pools", 0), m.get("liquidity_usd") or 0, m.get("volume_24h_usd") or 0
+    if n == 0:
+        return {"name": "market", "level": "block" if paying else "warn", "title": f"No market for {sym}",
+                "detail": "CoinGecko lists no trading pool for it: once you hold it, you couldn't sell it."}
+    where = f"{_usd(liq)} of liquidity across {n} pool{'s' if n != 1 else ''}" + \
+            (f", {_usd(vol)} traded in 24 h" if vol else "") + f" (CoinGecko{', ' + m['dex'] if m.get('dex') else ''})"
+    if liq < 10_000:
+        return {"name": "market", "level": "warn", "title": f"Thin market for {sym}",
+                "detail": f"{where}. Selling even a little would move the price a lot, and pools this small are "
+                          "easy to pull."}
+    return {"name": "market", "level": "ok", "title": f"{sym} has a real market", "detail": where + "."}
+
+
 def _amount(raw, dec):
     s = f"{abs(raw) / 10 ** dec:.{dec}f}".rstrip("0").rstrip(".")
     return s or "0"
 
 
 def check(tx_b64, signer, *, lookup_table, get_accounts, simulate, recipient_check=None, token_names=None, source=None,
-          contract=None):
+          contract=None, prices=None, token_verdict=None, market=None):
     """The verdict for one transaction, run as `signer`. Every dependency is passed in (tests use fakes)."""
     checks = []
     out = {"signer": signer, "source": source, "programs": [], "changes": [], "checks": checks}
@@ -341,11 +387,21 @@ def check(tx_b64, signer, *, lookup_table, get_accounts, simulate, recipient_che
     names = token_names([m for m in changes if m != SOL]) if token_names and changes else {}
     leaves = [(m, r, d) for m, (r, d) in changes.items() if r < 0]
     arrives = [(m, r, d) for m, (r, d) in changes.items() if r > 0]
-    out["changes"] = [{"mint": m, "symbol": _sym(m, names), "amount": ("-" if r < 0 else "+") + _amount(r, d)}
-                      for m, r, d in leaves + arrives]
+    # CoinGecko prices: every change in dollars, so "what leaves" reads as money.
+    px = {}
+    if prices and changes:
+        try:
+            got = prices([WSOL if m == SOL else m for m in changes])
+            px = {m: got.get(WSOL if m == SOL else m) for m in changes}
+        except Exception:
+            px = {}
+    usd = {m: abs(r) / 10 ** d * px[m] for m, r, d in leaves + arrives if px.get(m) is not None}
+    out["changes"] = [{"mint": m, "symbol": _sym(m, names), "amount": ("-" if r < 0 else "+") + _amount(r, d),
+                       "usd": round(usd[m], 2) if m in usd else None} for m, r, d in leaves + arrives]
     if sim is not None and sim["ok"]:
         def says(items):
-            return ", ".join(f"{_amount(r, d)} {_sym(m, names)}" for m, r, d in items)
+            return ", ".join(f"{_amount(r, d)} {_sym(m, names)}" + (f" ({_usd(usd[m])})" if m in usd else "")
+                             for m, r, d in items)
         if not leaves and not arrives:
             detail = "Nothing leaves or arrives in your wallet."
         else:
@@ -353,8 +409,40 @@ def check(tx_b64, signer, *, lookup_table, get_accounts, simulate, recipient_che
                      (f". Arrives: {says(arrives)}." if arrives else ". Nothing arrives.")
         if fee:
             detail += f" Network fee: about {_amount(fee, 9)} SOL."
+        if px:
+            detail += " Prices: CoinGecko."
         checks.insert(0, {"name": "changes", "level": "ok", "title": "What leaves and what arrives",
                           "detail": "Run as your wallet right now. " + detail})
+        # A trade that hands back far less than it takes is the Blink scam in one line.
+        out_usd = sum(usd.get(m, 0) for m, _, _ in leaves)
+        in_usd = sum(usd.get(m, 0) for m, _, _ in arrives)
+        priced = leaves and arrives and all(m in usd for m, _, _ in leaves + arrives)
+        if priced and out_usd >= 5 and in_usd < 0.5 * out_usd:
+            checks.append({"name": "value", "level": "warn", "title": "You'd get far less than you give",
+                           "detail": f"At CoinGecko prices you'd give about {_usd(out_usd)} and get about "
+                                     f"{_usd(in_usd)} back. Sign only if that's what you meant to do."})
+
+    # Every token that would arrive: is it the real one (CoinGecko listing), and could you ever sell it (pools)?
+    for m, r, d in [a for a in arrives if a[0] != SOL][:3]:
+        sym = _sym(m, names)
+        verdict = None
+        if token_verdict:
+            try:
+                verdict, sym = token_verdict(m)
+                sym = sym or _sym(m, names)
+                for c in out["changes"]:
+                    if c["mint"] == m:
+                        c["symbol"] = sym
+            except Exception:
+                verdict = None
+        row = _token_row(verdict, sym, paying=bool(leaves))
+        if row:
+            checks.append(row)
+        if market and m not in STABLES and (verdict or {}).get("verdict") not in ("IMPERSONATOR", "BAIT"):
+            try:
+                checks.append(_market_row(market(m), sym, paying=bool(leaves)))
+            except Exception:
+                pass
 
     named = " ".join(sim_blocks)
     hands = list(dict.fromkeys(sim_blocks + [b for b in blocks
@@ -409,7 +497,8 @@ def check(tx_b64, signer, *, lookup_table, get_accounts, simulate, recipient_che
 
 def _summary(status, checks, verb):
     if status == "blocked":
-        return f"Don't {verb}: " + next(c["title"] for c in checks if c["level"] == "block").lower() + "."
+        t = next(c["title"] for c in checks if c["level"] == "block")
+        return f"Don't {verb}: " + t[:1].lower() + t[1:] + "."
     return f"Check the warnings before you {verb}." if status == "warn" else "No known threat in the checks performed."
 
 
