@@ -91,8 +91,8 @@ def test_sol_step_keeps_room_when_the_wallet_may_change_the_fee():
     price = 150_000
     tx, amount, fee = sweep.build_sol_step(SRC, DEST, 12_345_678, cu_price=price, exact=False)
     kept = 12_345_678 - amount - fee
-    assert kept == sweep.KEEP_LAMPORTS and kept > sweep.RENT_MIN     # valid whatever fee the wallet adds, up to ~0.0011
-    assert sweep.build_sol_step(SRC, DEST, 1_500_000, cu_price=price, exact=False)[0] is None   # too little to bother
+    assert kept == sweep.KEEP_LAMPORTS and kept > sweep.RENT_MIN     # valid whatever fee the wallet adds, up to ~0.0001
+    assert sweep.build_sol_step(SRC, DEST, 1_000_000, cu_price=price, exact=False)[0] is None   # too little to bother
 
 
 def test_unlisted_tokens_are_shown_left_by_default_and_burnable_only_without_value():
@@ -106,3 +106,15 @@ def test_unlisted_tokens_are_shown_left_by_default_and_burnable_only_without_val
     tx, done, _ = sweep.build_accounts_step(SRC, DEST, [junk, priced], set(), burn={junk["mint"], priced["mint"]},
                                             no_value=nv)
     assert [(d["op"], d["mint"]) for d in done] == [("burn", junk["mint"])]      # a token with a value is never burned
+
+
+def test_crumbs_a_swap_leaves_are_burned_so_the_account_closes():
+    rest, real = acct(amount="190", decimals=2), acct(amount="500000000", decimals=6)
+    rest["ui_amount"], real["ui_amount"] = "1.9", "500"
+    held = {rest["mint"]: {"verdict": "REAL", "price_usd": 1e-8}, real["mint"]: {"verdict": "REAL", "price_usd": 0.5}}
+    dust = sweep.crumbs([rest, real], held)
+    assert dust == {rest["mint"]}                                                 # 1.9 x $0.00000001: a crumb
+    tx, done, _ = sweep.build_accounts_step(SRC, DEST, [rest, real], set(), move={rest["mint"], real["mint"]},
+                                            burn={rest["mint"], real["mint"]}, no_value=dust)
+    assert sorted(d["op"] for d in done) == ["burn", "move"]                      # crumbs burned, the real balance moved
+    assert next(d for d in done if d["op"] == "burn")["mint"] == rest["mint"]

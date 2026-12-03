@@ -31,7 +31,8 @@ CU_SOL = 2_000                 # a plain SOL transfer with the two budget instru
 BASE_FEE = 5_000               # lamports per signature
 NO_VALUE_USD = 0.01            # an unlisted token CoinGecko values below this may be burned, if you choose
 RENT_MIN = 890_880             # an account holding SOL must keep at least this, or exactly zero
-KEEP_LAMPORTS = 2_000_000      # left behind when the wallet may change the fee: rent minimum + ~0.0011 SOL of room
+KEEP_LAMPORTS = 1_000_000      # left when the wallet may change the fee: rent minimum + ~0.0001 SOL of room
+                               # (Phantom adds ~300-500 lamports and its Lighthouse checks as it signs)
 
 
 def _stuck(a, owner):
@@ -81,6 +82,18 @@ def burnable_unlisted(holdings):
     account deposit back. Only tokens in the portfolio view count; a listed (real) coin is never burnable."""
     return {m for m, h in holdings.items() if h.get("verdict") == "UNKNOWN"
             and (h.get("value_usd") is None or h["value_usd"] < NO_VALUE_USD)}
+
+
+def crumbs(accounts, holdings):
+    """Coins whose remaining balance is worth under a cent: what a swap can leave behind (Jupiter took 479,999,810
+    of 480,000,000 units of a taxed coin). Burned only if the person chose to swap that coin, so the account closes."""
+    out = set()
+    for a in accounts:
+        h = holdings.get(a["mint"]) or {}
+        price = h.get("price_usd")
+        if a["amount"] != "0" and price is not None and float(a["ui_amount"] or 0) * price < NO_VALUE_USD:
+            out.add(a["mint"])
+    return out
 
 
 def _tx(payer, ixs, cu, cu_price, blockhash):

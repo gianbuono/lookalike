@@ -833,7 +833,9 @@ def sweep_prepare(req: SweepRequest):
         if req.step == "accounts":
             # straight from the chain at "confirmed": the step before this one has just landed
             accts = solana_tx._token_accounts(source, commitment="confirmed")
-            no_value = sweep_mod.burnable_unlisted({h["mint"]: h for h in portfolio(source).get("holdings", [])})
+            held = {h["mint"]: h for h in portfolio(source).get("holdings", [])}
+            # burnable when chosen: unlisted with no value, and the sub-cent crumbs a swap left of a coin
+            no_value = sweep_mod.burnable_unlisted(held) | sweep_mod.crumbs(accts, held)
             tx, done, left = sweep_mod.build_accounts_step(source, to, accts,
                                                            _fake_mints(source), set(req.move), set(req.burn),
                                                            price, bh, no_value=no_value)
