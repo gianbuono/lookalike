@@ -80,11 +80,15 @@ def sign(db, code, signature, now=None):
     return status(db, code, now=now)
 
 
+DECIMALS = {None: 9, TOKENS["USDC"]: 6, TOKENS["USDT"]: 6}
+
+
 def _paid_by(tx, address, mint, amount):
-    """Who paid `amount` of `mint` (None = SOL) to `address` in this transaction, or None."""
+    """Who paid at least `amount` of `mint` (None = SOL) to `address` in this transaction, or None. Exact to the
+    token's smallest unit (one unit of slack for display rounding), never a percentage short."""
     from .watch import NATIVE as SOL_MINT, parse_tx
     p = parse_tx(tx, address)
-    want = Decimal(amount) * Decimal("0.999")          # rounding in decimals
+    want = Decimal(amount) - Decimal(1) / (Decimal(10) ** DECIMALS.get(mint, 9))
     for payer, m, _, amt in p["in"]:
         if (m == (mint or SOL_MINT)) and Decimal(str(amt)) >= want:
             return payer
@@ -98,9 +102,20 @@ def find_payment(db, code, rpc, now=None, every=10):
     if r["paid_tx"] or (r["checked"] and now - r["checked"] < every):
         return
     db.run("UPDATE pay_requests SET checked=? WHERE code=?", (now, code))
-    sigs = rpc("getSignaturesForAddress", [r["reference"], {"limit": 10}]) or []
+    # Every transaction carrying the reference since the request was made (the reference is public: later ones
+    # can't push the payment out of view), a few pages at most.
+    sigs, before = [], None
+    for _ in range(5):
+        page = rpc("getSignaturesForAddress", [r["reference"], {"limit": 25, **({"before": before} if before else {})}]) or []
+        sigs += page
+        if len(page) < 25 or (page[-1].get("blockTime") or 0) < r["created"]:
+            break
+        before = page[-1]["signature"]
     for s in sigs:
         if s.get("err"):
+            continue
+        # one transaction pays one request: a payment already counted for another request isn't this one's
+        if db.one("SELECT code FROM pay_requests WHERE paid_tx=? AND code<>?", (s["signature"], code)):
             continue
         tx = rpc("getTransaction", [s["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1}])
         payer = tx and _paid_by(tx, r["address"], r["mint"], r["amount"])

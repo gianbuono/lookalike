@@ -66,3 +66,28 @@ def test_the_payment_is_found_by_its_reference_and_must_be_the_full_amount():
         s = payreq.status(db, r["code"], rpc=rpc, now=NOW + 120)
         assert s["status"] == expect, (paid, s)
     assert s["paid_by"] == M and s["paid_tx"] == "paysig"
+
+
+def _pay_tx(payer, payee, amount, sig="paysig"):
+    return {"blockTime": NOW + 60, "transaction": {"signatures": [sig], "message": {
+        "accountKeys": [{"pubkey": payer, "signer": True}, {"pubkey": payee, "signer": False}]}},
+        "meta": {"err": None, "fee": 5000, "preBalances": [10**9, 10**9], "postBalances": [10**9 - 5000, 10**9],
+                 "preTokenBalances": [{"owner": payer, "mint": USDC, "uiTokenAmount": {"uiAmount": 100.0}},
+                                      {"owner": payee, "mint": USDC, "uiTokenAmount": {"uiAmount": 0.0}}],
+                 "postTokenBalances": [{"owner": payer, "mint": USDC, "uiTokenAmount": {"uiAmount": 100.0 - amount}},
+                                       {"owner": payee, "mint": USDC, "uiTokenAmount": {"uiAmount": amount}}]}}
+
+
+def test_a_shortfall_is_not_a_payment_and_one_transaction_pays_one_request():
+    # Money-path review: 0.1% short used to count, and one transaction carrying two references paid both
+    db, ana, marco = DB(":memory:"), Keypair(), Keypair()
+    A, M = str(ana.pubkey()), str(marco.pubkey())
+    r1, r2 = signed_request(db, ana), signed_request(db, ana)
+    rpc = lambda method, params: [{"signature": "paysig", "err": None}] if method == "getSignaturesForAddress" \
+        else _pay_tx(M, A, 24.99)
+    assert payreq.status(db, r1["code"], rpc=rpc, now=NOW + 120)["status"] == "open"          # 24.99 of 25
+    rpc = lambda method, params: [{"signature": "paysig", "err": None}] if method == "getSignaturesForAddress" \
+        else _pay_tx(M, A, 25.0)
+    db.run("UPDATE pay_requests SET checked=NULL")
+    assert payreq.status(db, r1["code"], rpc=rpc, now=NOW + 120)["status"] == "paid"
+    assert payreq.status(db, r2["code"], rpc=rpc, now=NOW + 120)["status"] == "open"          # same transaction
