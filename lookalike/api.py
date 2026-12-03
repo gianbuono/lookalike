@@ -278,8 +278,9 @@ def tokens(wallet: str, pages: int = Query(5, ge=1, le=5)):
 
 @app.get("/api/portfolio/{wallet}")
 def portfolio(wallet: str, fresh: bool = False):
+    wallet = _valid(wallet)          # before anything: it goes into a LIKE pattern and CoinGecko's URL path
     db = dbmod.get()
-    hit = None if fresh else db.cache_get(f"port:{_valid(wallet)}")
+    hit = None if fresh else db.cache_get(f"port:{wallet}")
     if hit is not None:
         return hit
     if fresh:   # after the user's own transaction: re-read balances (token verdicts stay cached in the client)

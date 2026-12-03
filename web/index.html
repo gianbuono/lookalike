@@ -594,6 +594,9 @@ details.alert>summary:hover{background:var(--raised)}
 #port-list .v-REAL,.cl-list .v-REAL{color:var(--real);border-color:color-mix(in srgb,var(--real) 45%,var(--line-strong));animation:none}
 #port-list .v-IMPERSONATOR,#port-list .v-BAIT,.cl-list .v-IMPERSONATOR,.cl-list .v-BAIT{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))}
 #p-clean #reclaim{margin-bottom:.8rem}
+#results.reloading .wgrid,#results.reloading #summary{opacity:.55;pointer-events:none;transition:opacity .2s}
+.w-status{font-size:.84rem;color:var(--fake);min-height:0}
+.w-status:empty{display:none}
 /* leftovers: small real coins worth swapping to SOL */
 #leftovers{background:var(--surface);border:1px solid color-mix(in srgb,var(--real) 30%,var(--line));border-radius:var(--r);margin-bottom:.8rem;overflow:hidden}
 #leftovers .rc{display:flex;align-items:center;gap:.9rem;flex-wrap:wrap;padding:.9rem 1rem .4rem}
@@ -1172,6 +1175,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <div class="id">
         <div class="addr"><span id="w-short"></span><span class="mode" id="w-mode"></span><button class="mini" type="button" id="copy">Copy</button></div>
         <div class="meta" id="w-meta"></div>
+        <div class="w-status" id="w-status" role="status" aria-live="polite"></div>
       </div>
       <div class="whead-acts"><button class="chip" type="button" id="scan-other" hidden>Scan another wallet</button><button class="chip" type="button" id="rescan">Refresh</button></div>
     </div>
@@ -1353,7 +1357,14 @@ async function api(url, opts){
 }
 async function getJSON(url){ return api(url); }
 
-function setBusy(b){ const btn=$("scan-btn"); btn.disabled=b; btn.innerHTML=b?'<span class="spin" aria-hidden="true"></span>Reading the wallet…':"Scan wallet"; }
+function setBusy(b){
+  const btn=$("scan-btn"); btn.disabled=b; btn.innerHTML=b?'<span class="spin" aria-hidden="true"></span>Reading the wallet…':"Scan wallet";
+  // On a wallet page the scan box may be hidden (your own wallet): Refresh shows the work and can't be pressed twice.
+  const r=$("rescan"); r.disabled=b; r.innerHTML=b?'<span class="spin" aria-hidden="true"></span>Reading…':"Refresh";
+  $("results").classList.toggle("reloading", b && !$("results").hidden);
+}
+// Errors while a wallet page is open go where they can be seen, not into the hidden scan box.
+function scanError(msg){ if(!$("results").hidden){ $("w-status").textContent=msg; } else $("scan-err").textContent=msg; }
 
 // Anonymous daily counters (#31): an event name from a fixed list, never an address. Fire and forget.
 function track(name, extra){ try{ fetch("/api/event",{method:"POST",headers:{"content-type":"application/json"},
@@ -1362,14 +1373,17 @@ async function open(wallet, own=false){
   $("scan-err").textContent="";
   if(!wallet){ $("scan-err").textContent="Paste a wallet address first."; return; }
   if(!B58.test(wallet)){ $("scan-err").textContent="That doesn't look like a Solana address: 32–44 letters and digits, without 0, O, I or l."; return; }
-  setBusy(true);
-  Object.assign(S,{wallet, own, scan:null, tokens:null, port:null, hist:null, actFilter:"all"});
+  if(S.opening) return;                     // one scan at a time: a second click waits for the first
+  S.opening=true; setBusy(true); $("w-status").textContent="";
+  let scan;
   try{
     const t0=performance.now();
-    S.scan=await getJSON(`/api/scan/${wallet}`);
+    scan=await getJSON(`/api/scan/${wallet}`);
     track("first_result",{ms:Math.round(performance.now()-t0)});
-  }catch(e){ $("scan-err").textContent=e.message; setBusy(false); return; }
-  setBusy(false);
+  }catch(e){ scanError(e.message); S.opening=false; setBusy(false); return; }
+  S.opening=false; setBusy(false);
+  // Only now does the page switch to this wallet: a failed or slow scan never mixes two wallets.
+  Object.assign(S,{wallet, own, scan, tokens:null, port:null, hist:null, reclaim:null, clean:null, actFilter:"all"});
   history.replaceState(null,"",`/wallet/${wallet}${location.pathname==="/wallet/"+wallet?location.hash:""}`);   // the wallet page
   document.body.classList.add("compact");
   // Your own wallet: no scan box on top (a button brings it back); someone else's: a compact "scan another" box.
@@ -1390,7 +1404,7 @@ async function open(wallet, own=false){
   renderAll(); select(S.payReq && own ? "t-send" : S.afterOpen || "t-port");     // paying a request: straight to the filled-in send
   S.afterOpen=null;
   const w=wallet;
-  getJSON(`/api/portfolio/${w}`).then(d=>{ if(S.wallet===w){ S.port=d; renderAll(); } }).catch(e=>{ $("port-list").innerHTML=`<div class="empty">${esc(e.message)}</div>`; });
+  getJSON(`/api/portfolio/${w}`).then(d=>{ if(S.wallet===w){ S.port=d; renderAll(); } }).catch(e=>{ if(S.wallet===w) $("port-list").innerHTML=`<div class="empty">${esc(e.message)} <button class="mini" type="button" onclick="refreshPortfolio()">Try again</button></div>`; });
   getJSON(`/api/tokens/${w}`).then(d=>{ if(S.wallet===w){ S.tokens=d; renderAll(); } }).catch(()=>{ if(S.wallet===w){ S.tokens={tokens:[],counts:{IMPERSONATOR:0,BAIT:0}}; renderAll(); } });
   getJSON(`/api/history/${w}?limit=300`).then(d=>{ if(S.wallet===w){ S.hist=d; renderAll(); } }).catch(()=>{});   // used for contacts; History reads the chain itself
   loadReclaim();
@@ -1686,7 +1700,9 @@ async function check(address){
   $("check-err").textContent="";
   if(!address){ $("check-err").textContent="Paste an address first."; return; }
   if(!B58.test(address)){ $("check-err").textContent="That doesn't look like a Solana address."; return; }
-  let d; try{ d=await getJSON(`/api/check?wallet=${S.wallet}&address=${address}`); }catch(e){ $("check-err").textContent=e.message; return; }
+  const w0=S.wallet;
+  let d; try{ d=await getJSON(`/api/check?wallet=${w0}&address=${address}`); }catch(e){ if(S.wallet===w0) $("check-err").textContent=e.message; return; }
+  if(S.wallet!==w0) return;                         // the page moved to another wallet meanwhile
   $("answer").innerHTML =
     d.verdict==="program" ? contractBox(d.contract)
     : d.verdict==="fake" ? `<div class="answer fake"><h3>Stop. This is a fake.</h3>
@@ -1797,7 +1813,8 @@ async function prepareAction(prefix, url, steps, headOk, extra={}){
   const btn=$(prefix+"-go"), out=$(prefix+"-out"); btn.disabled=true;
   const stop=runChecklist(out,"Preparing",steps);
   try{
-    const d=await api(url, POST({owner:S.wallet, ...extra})); stop();
+    const w0=S.wallet, d=await api(url, POST({owner:w0, ...extra})); stop();
+    if(S.wallet!==w0) return;
     const sym={ok:"✓",warn:"!",block:"✕"};
     let h=`<div class="result ${d.status==="ok"?"ok":"blocked"}"><div class="head">${d.status==="ok"?headOk(d):"Can't do this right now"}</div>`;
     h+=d.checks.map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p></div>`).join("");
@@ -1860,7 +1877,9 @@ async function sweepConnect(w){
   $("sweep-box").innerHTML=`<h3 class="ch-title">Sweep ${short(a.address)} into this wallet</h3>
     <div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Reading ${short(a.address)}: its coins, deposits and SOL, and which tokens can be sold…</span></div>`;
   try{
-    SW.plan=await api(`/api/sweep/${a.address}?to=${SW.dest}`);
+    const dest=SW.dest, plan=await api(`/api/sweep/${a.address}?to=${dest}`);
+    if(SW.dest!==dest || S.wallet!==dest) return;      // logged-in wallet changed meanwhile: drop it
+    SW.plan=plan;
     SW.choice=Object.fromEntries(SW.plan.items.map(i=>[i.mint,i.action])); SW.sol="move";
     drawSweepPlan();
   }catch(e){ SW.plan=null; renderSweep(); $("sw-err").textContent=e.message; }
@@ -2034,7 +2053,8 @@ async function prepareReclaim(){
   const btn=$("rc-go"); btn.disabled=true;
   const stop=runChecklist($("rc-out"),"Preparing",["Finding empty token accounts you can close","Building one transaction to close them","Running it as your wallet, without signing"]);
   try{
-    const d=await api("/api/reclaim/prepare", POST({owner:S.wallet})); stop();
+    const w0=S.wallet, d=await api("/api/reclaim/prepare", POST({owner:w0})); stop();
+    if(S.wallet!==w0 || !$("rc-out")) return;
     const sym={ok:"✓",warn:"!",block:"✕"};
     let h=`<div class="result ${d.status==="ok"?"ok":"blocked"}"><div class="head">${d.status==="ok"?`Ready: get back ${d.reclaimed_sol.toFixed(6)} SOL`:"Can't reclaim right now"}</div>`;
     h+=d.checks.map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p></div>`).join("");
@@ -2065,7 +2085,8 @@ async function fillMax(kind){
   const mint=$(kind==="send"?"send-token":"swap-in").value, input=$(`${kind}-amount`), btn=$(`${kind}-max`);
   btn.disabled=true;
   try{
-    const d=await api(`/api/balance/${S.wallet}?mint=${encodeURIComponent(mint)}`);
+    const w0=S.wallet, d=await api(`/api/balance/${w0}?mint=${encodeURIComponent(mint)}`);
+    if(S.wallet!==w0) return;
     let v=Number(d.amount);
     if(mint==="SOL"){ const keep=kind==="send"?0.001:0.004; v=Math.max(0, v-keep); input.value=v>0?v.toFixed(6).replace(/\.?0+$/,""):"0"; }
     else input.value=d.amount;
@@ -2145,7 +2166,7 @@ async function prepareSend(ack=false){
   if(!to){ $("send-err").textContent="Pick a contact or paste the address you're sending to."; return; }
   if(!B58.test(to)){ $("send-err").textContent="That doesn't look like a Solana address."; return; }
   if(!amount || !(Number(amount)>0)){ $("send-err").textContent="Enter an amount above zero."; return; }
-  const btn=$("send-btn"); btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Checking…';
+  const w0=S.wallet, btn=$("send-btn"); btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Checking…';
   const stop=runChecklist($("send-result"),"Checking before you send",[
     "Comparing the recipient with your real contacts and the fakes planted in your history",
     "Checking the token with CoinGecko",
@@ -2154,7 +2175,8 @@ async function prepareSend(ack=false){
     const d=await api("/api/send/prepare",{method:"POST",headers:{"content-type":"application/json"},
       body:JSON.stringify({sender:S.wallet,to,amount,mint:$("send-token").value,saved_contacts:savedContacts(),acknowledge:ack,
         reference:(S.payReq && S.payReq.address===to)?S.payReq.reference:null})});
-    stop(); lastPrep=d; renderSendResult(d); stagger($("send-result"));
+    stop(); if(S.wallet!==w0) return;               // the page moved to another wallet meanwhile
+    lastPrep=d; renderSendResult(d); stagger($("send-result"));
   }catch(e){ stop(); $("send-result").innerHTML=""; $("send-err").textContent=e.message; }
   finally{ btn.disabled=false; btn.textContent=sendLabel(); }
 }
@@ -2291,7 +2313,7 @@ async function prepareSwap(ack=false){
   if(!out){ $("swap-err").textContent="Pick the token you want, or paste its address."; return; }
   if(out!=="SOL" && !B58.test(out)){ $("swap-err").textContent="That doesn't look like a token address."; return; }
   if(!amount || !(Number(amount)>0)){ $("swap-err").textContent="Enter an amount above zero."; return; }
-  const btn=$("swap-btn"); btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Checking…';
+  const w0=S.wallet, btn=$("swap-btn"); btn.disabled=true; btn.innerHTML='<span class="spin" aria-hidden="true"></span>Checking…';
   const stop=runChecklist($("swap-result"),"Checking before you swap",[
     "Checking the token you're buying with CoinGecko",
     "Reading what its creator can do",
@@ -2301,7 +2323,8 @@ async function prepareSwap(ack=false){
   try{
     const d=await api("/api/swap/prepare",{method:"POST",headers:{"content-type":"application/json"},
       body:JSON.stringify({sender:S.wallet,input_mint:$("swap-in").value,output_mint:out,amount,acknowledge:ack})});
-    stop(); renderSwapResult(d); stagger($("swap-result"));
+    stop(); if(S.wallet!==w0) return;
+    renderSwapResult(d); stagger($("swap-result"));
   }catch(e){ stop(); $("swap-result").innerHTML=""; $("swap-err").textContent=e.message; }
   finally{ btn.disabled=false; btn.textContent=swapLabel(); }
 }
@@ -2348,7 +2371,7 @@ async function connectWith(w){
     if(!acct) throw new Error("no account");
     S.walletObj=w; connected(w.name, acct.address); track("connect");
     open(acct.address, true);
-  }catch(e){ $("scan-err").textContent=`${w.name} didn't connect. If it's MetaMask, make sure a Solana account is enabled in it. You can also view any wallet read-only below.`; }
+  }catch(e){ scanError(`${w.name} didn't connect. If it's MetaMask, make sure a Solana account is enabled in it. You can also view any wallet read-only below.`); }
 }
 
 /* WalletConnect (Reown AppKit): connect a phone wallet by QR, no extension needed. Also lists extensions. */
@@ -2476,7 +2499,7 @@ async function connectLegacy(){
     const r=await p.connect(); const pk=(r?.publicKey||p.publicKey).toString(); S.legacy=p;
     connected("legacy", pk); track("connect");
     open(pk, true);
-  }catch(e){ $("scan-err").textContent="The wallet didn't connect. Try again, or view any wallet read-only below."; }
+  }catch(e){ scanError("The wallet didn't connect. Try again, or view any wallet read-only below."); }
 }
 document.addEventListener("click",e=>{ if(!e.target.closest("#wallet-pick,#connect")) $("wallet-pick").hidden=true; });
 
