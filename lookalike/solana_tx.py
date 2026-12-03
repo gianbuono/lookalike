@@ -47,11 +47,15 @@ def to_raw(amount, decimals):
         d = Decimal(str(amount))
     except Exception as e:
         raise SendError("Enter the amount as a number.") from e
+    if not d.is_finite():
+        raise SendError("Enter the amount as a number.")
     if d <= 0:
         raise SendError("The amount has to be more than zero.")
     raw = int((d * (Decimal(10) ** decimals)).to_integral_value(rounding=ROUND_DOWN))
     if raw == 0:
         raise SendError(f"That amount is smaller than this token allows ({decimals} decimals).")
+    if raw >= 2 ** 64:
+        raise SendError("That amount is far larger than any balance.")
     return raw
 
 

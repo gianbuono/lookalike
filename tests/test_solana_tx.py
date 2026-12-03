@@ -261,3 +261,10 @@ def test_reclaim_packs_by_real_size_even_with_held_fees():
               "lamports": 2_157_600, "withheld": 5} for _ in range(20)]
     tx, lamports = build_close(owner, accts, cu_price=100_000)
     assert len(bytes(tx)) <= 1232 and 0 < lamports < 20 * 2_157_600
+
+
+def test_amounts_that_arent_finite_or_fit_are_refused_plainly():
+    from lookalike.solana_tx import SendError, to_raw
+    for bad in ("NaN", "Infinity", "-Infinity", "1e30"):
+        with pytest.raises(SendError):
+            to_raw(bad, 9)

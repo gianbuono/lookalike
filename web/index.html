@@ -1854,6 +1854,7 @@ function renderSweep(){
   const box=$("sweep-box");
   if(!S.own){ box.hidden=true; return; }
   box.hidden=false;
+  if(SW.busy) return;                 // a run in progress keeps its destination; it stops itself if the page moves
   if(SW.dest!==S.wallet) Object.assign(SW,{dest:S.wallet, w:null, acct:null, source:null, plan:null, choice:{}, busy:false, ran:false});
   if(SW.busy || SW.ran) return;     // a run's steps (and any error) stay on screen until you start again
   if(SW.plan) return drawSweepPlan();
@@ -1914,7 +1915,8 @@ async function sweepSign(b64, el, title, refuseEdited=false){
   el.innerHTML=`${title}: approve it in ${esc(SW.w.name)} as ${short(SW.source)}…`;
   try{ const r=await api("/api/tx/fresh", POST({transaction:b64}));
        if(r.blocked){ el.innerHTML=`${title}: ${esc(r.blocked)}`; el.classList.add("bad"); return false; }
-       b64=r.transaction; }catch(e){}
+       b64=r.transaction; }
+  catch(e){ el.innerHTML=`${title}: couldn't check it again just before signing (${esc(e.message)}). Nothing was signed.`; el.classList.add("bad"); return false; }
   const bytes=Uint8Array.from(atob(b64),ch=>ch.charCodeAt(0)), f=SW.w.features||{};
   let sig;
   // The wallet's window may open out of sight: say so if it takes long. Stop ends the wait (nothing gets signed).
@@ -1959,7 +1961,8 @@ async function runSweep(){
   const p=SW.plan, c=SW.choice, box=$("sweep-box");
   SW.busy=true; SW.ran=true; SW.signed=0; SW.edits=false; $("sw-go").disabled=true; $("sw-go").textContent="Running: follow the steps below";
   $("sw-cancel").hidden=true; $("sw-stop").hidden=false;
-  const stopped=()=>{ if(SW.halt) throw new Error("stopped"); }; SW.halt=false; box.querySelectorAll("select").forEach(s=>s.disabled=true);
+  const runDest=SW.dest;               // fixed for the whole run: everything goes here, or the run stops
+  const stopped=()=>{ if(SW.halt || S.wallet!==runDest || SW.dest!==runDest) throw new Error("stopped"); }; SW.halt=false; box.querySelectorAll("select").forEach(s=>s.disabled=true);
   const log=$("sw-steps"), line=t=>{ const d=document.createElement("div"); d.className="sw-step"; d.innerHTML=t; log.appendChild(d); return d; };
   const move=new Set(p.items.filter(i=>c[i.mint]==="move").map(i=>i.mint)), burn=new Set(p.items.filter(i=>c[i.mint]==="burn").map(i=>i.mint));
   let finished=false, left=0;
@@ -2265,7 +2268,8 @@ async function signB64(b64, note, btn, after){
   // It's also simulated again right now: if it would fail, stop before the wallet is ever asked.
   try{ const r=await api("/api/tx/fresh", POST({transaction:b64}));
        if(r.blocked){ note.textContent=r.blocked; btn.disabled=false; return; }
-       b64=r.transaction; }catch(e){}
+       b64=r.transaction; }
+  catch(e){ note.textContent=`Couldn't check it again just before signing (${e.message}). Nothing was signed: try again in a moment.`; btn.disabled=false; return; }
   note.textContent="Approve it in your wallet…";
   const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
   // Prefer "wallet signs, Lookalike submits and re-submits until it lands"; fall back to the wallet sending it.
