@@ -1170,7 +1170,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
         </div>
         <div id="act-list"></div>
         <div class="hist-more"><button class="btn sm ghost" type="button" id="hist-more" hidden>Load more</button></div>
-        <p class="cg-src">What each transaction did to this wallet, read from the Solana network; token names from <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a>. The plain words are Lookalike's.</p>
+        <p class="cg-src">Money in and out: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a> (on-chain wallet transfers). Permissions, swaps and apps: read from the Solana network. The plain words are Lookalike's.</p>
       </div>
     </div>
 
@@ -1485,11 +1485,13 @@ function histWho(a){
   if(rawSaved().includes(a)) return `${safe(a)} <span class="h-ok">saved</span>`;
   return safe(a);
 }
+// Spam: dust, bait, twins, fake tokens, and unlisted tokens dropped on the wallet without it signing anything.
 function histSpam(e){
   if(e.spam) return true;
   if(e.kind!=="receive") return false;
   const fakes=new Set((S.scan?.findings||[]).flatMap(f=>f.fakes.map(x=>x.address))), ft=S.tokens?fakeTokenSet():new Map();
-  return e.in.every(x=>fakes.has(x.from)||ft.has(x.mint));
+  const unlisted=new Set((S.tokens?.tokens||[]).filter(t=>t.verdict!=="REAL").map(t=>t.mint));
+  return e.in.every(x=>fakes.has(x.from)||ft.has(x.mint)||(!e.signed && unlisted.has(x.mint)));
 }
 function histLine(e){
   const ps=e.programs.length?e.programs.map(p=>p.length>30?`an unknown program ${short(p)}`:esc(p)).join(", "):"";
@@ -1506,18 +1508,50 @@ function histLine(e){
     default: return ["muted", "A transaction"];
   }
 }
+// Money lines straight from CoinGecko's transfers (already loaded with the scan): instant, no node calls.
+const SOLISH=new Set([SOLM,"So11111111111111111111111111111111111111112"]);
+function cgEntries(){
+  const by=new Map();
+  for(const t of (S.hist?.transfers||[])){
+    if(!t.tx) continue;
+    let e=by.get(t.tx);
+    if(!e){ e={sig:t.tx, at:Date.parse(t.at)/1000, ok:true, signed:false, out:[], in:[], approvals:[], revokes:0, handed:[],
+               closed:0, burned:[], programs:[], unknown_programs:[], nonce:false, src:"cg", spamParts:true}; by.set(t.tx,e); }
+    const mint=SOLISH.has(t.token)?SOLM:t.token;
+    if(t.symbol && mint!==SOLM && !H.names[mint]) H.names[mint]=t.symbol;
+    if(t.direction==="out"){ e.out.push({to:t.counterparty, mint, amount:Number(t.amount)}); e.signed=true; }
+    else e.in.push({from:t.counterparty, mint, amount:Number(t.amount)});
+    if(!t.dust && !t.fake_of) e.spamParts=false;
+  }
+  for(const e of by.values()){
+    const om=new Set(e.out.map(x=>x.mint)), im=new Set(e.in.map(x=>x.mint));
+    e.kind=om.size&&im.size&&[...om].some(m=>!im.has(m))?"swap":om.size?"send":"receive";
+    e.spam=e.kind==="receive" && e.spamParts;
+  }
+  return [...by.values()];
+}
+// Everything we know, newest first: a transaction the node has read replaces CoinGecko's line for it.
+function historyEntries(){
+  const node=new Map(H.entries.map(e=>[e.sig,e]));
+  const merged=[...H.entries, ...cgEntries().filter(e=>!node.has(e.sig))];
+  return merged.sort((a,b)=>(b.at||0)-(a.at||0));
+}
 const HF={all:()=>true, money:e=>["send","receive","swap"].includes(e.kind), perm:e=>["approve","revoke","danger"].includes(e.kind), apps:e=>["app","swap","cleanup"].includes(e.kind)};
 function renderActivity(){
   if(H.wallet!==S.wallet) return;
-  const spam=$("hist-spam").checked, shown=H.entries.filter(e=>HF[H.filter](e) && (spam||!histSpam(e)));
-  const hidden=H.entries.filter(e=>!spam && histSpam(e)).length;
+  const spam=$("hist-spam").checked, all=historyEntries();
+  // The node's detail reaches back to its oldest page; older lines are CoinGecko's money lines only.
+  const reach=H.entries.length?Math.min(...H.entries.map(e=>e.at||Infinity)):null;
+  const shown=all.filter(e=>HF[H.filter](e) && (spam||!histSpam(e)));
+  const hidden=all.filter(e=>!spam && histSpam(e)).length;
   $("act-list").innerHTML=(shown.map(e=>{ const [cls,text]=histLine(e);
       return `<div class="item hist ${cls}"><div class="dir ${cls==="bad"?"flag":""}">${e.kind==="receive"?ICON.in:ICON.out}</div>
         <div><div class="nm">${text}</div><div class="sub">${e.signed?"":"Not signed by this wallet · "}${e.nonce?"<b class=\"h-bad\">could be held and sent later</b> · ":""}<a href="https://solscan.io/tx/${esc(e.sig)}" target="_blank" rel="noopener">transaction</a></div></div>
         <div class="num sub">${e.at?when(new Date(e.at*1000).toISOString()):""}</div></div>`; }).join("")
     ||(H.busy?"":`<div class="empty">Nothing to show with this filter${hidden?"":" yet"}.</div>`))
-    +(hidden?`<div class="hist-hidden">${hidden} spam transfer${hidden>1?"s":""} hidden (dust and bait). <button class="linkbtn" type="button" data-show-spam>Show them</button></div>`:"")
-    +(H.busy?`<div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Reading this wallet's transactions from the Solana network… a few seconds a page.</span></div>`:"")
+    +(hidden?`<div class="hist-hidden">${hidden} spam transfer${hidden>1?"s":""} hidden (dust, bait and unlisted airdrops). <button class="linkbtn" type="button" data-show-spam>Show them</button></div>`:"")
+    +(H.busy?`<div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Reading permissions, swaps and apps from the Solana network…</span></div>`:"")
+    +(H.next||H.busy?`<div class="hist-hidden">Money lines come from CoinGecko for the whole history read. Permissions, swaps and apps are read from the Solana network${reach&&isFinite(reach)?`, so far back to ${when(new Date(reach*1000).toISOString())}`:""}: <b>Load more</b> looks further back.</div>`:"")
     +(H.err?`<p class="err" style="padding:0 1rem">${esc(H.err)} <button class="linkbtn" type="button" data-hist-retry>Try again</button></p>`:"");
   $("hist-more").hidden=!H.next || H.busy;
 }

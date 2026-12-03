@@ -264,7 +264,13 @@ def rpc(method, params, url=None):
     """One JSON-RPC call. The public node limits each IP (and the twin watch shares ours): when it says it's busy,
     wait as it asks (or 0.6, 1.2, 2.4 s) and try again, a few times, before giving up."""
     for attempt in range(RPC_RETRIES + 1):
-        r = httpx.post(url or RPC_URL, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, timeout=30)
+        try:
+            r = httpx.post(url or RPC_URL, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, timeout=30)
+        except httpx.HTTPError:                 # the node didn't answer at all: same as busy
+            if attempt < RPC_RETRIES:
+                time.sleep(0.6 * 2 ** attempt)
+                continue
+            raise RuntimeError(BUSY_MSG)
         try:
             body = r.json()
         except ValueError:
@@ -292,7 +298,13 @@ def rpc_batch(method, params_list, url=None):
         return []
     payload = [{"jsonrpc": "2.0", "id": i, "method": method, "params": p} for i, p in enumerate(params_list)]
     for attempt in range(RPC_RETRIES + 1):
-        r = httpx.post(url or RPC_URL, json=payload, timeout=60)
+        try:
+            r = httpx.post(url or RPC_URL, json=payload, timeout=60)
+        except httpx.HTTPError:
+            if attempt < RPC_RETRIES:
+                time.sleep(0.6 * 2 ** attempt)
+                continue
+            raise RuntimeError(BUSY_MSG)
         try:
             body = r.json()
         except ValueError:

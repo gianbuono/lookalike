@@ -164,3 +164,17 @@ def test_token_accounts_are_shared_for_a_few_seconds(monkeypatch):
     st.token_accounts("Owner1111111111111111111111111111111111111")
     st.token_accounts("Owner1111111111111111111111111111111111111")
     assert calls == ["getTokenAccountsByOwner", "getTokenAccountsByOwner"]     # two programs, asked once
+
+
+def test_a_node_that_does_not_answer_is_retried_then_reported_plainly(monkeypatch):
+    import httpx
+    import pytest
+    import lookalike.solana_tx as st
+    def boom(*a, **k):
+        raise httpx.ConnectTimeout("timed out")
+    monkeypatch.setattr(st.httpx, "post", boom)
+    monkeypatch.setattr(st.time, "sleep", lambda s: None)
+    with pytest.raises(RuntimeError, match="busy"):
+        st.rpc("getSlot", [])
+    with pytest.raises(RuntimeError, match="busy"):
+        st.rpc_batch("getTransaction", [["x"]])
