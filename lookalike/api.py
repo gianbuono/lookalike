@@ -368,6 +368,8 @@ def send_prepare(req: SendRequest):
             sender, to, req.amount, mint, history=transfers_from_coingecko(sender, rows), saved=saved,
             token_verdict=verdict, symbol=symbol, mint_info=solana_tx.mint_info, simulate=solana_tx.simulate,
             recipient_account_exists=lambda a: solana_tx.rpc("getAccountInfo", [a, {"encoding": "base64"}])["value"] is not None,
+            account_info=lambda a: solana_tx.rpc("getAccountInfo", [a, {"encoding": "base64",
+                                                 "dataSlice": {"offset": 0, "length": 0}}])["value"],
             acknowledge=req.acknowledge,
             # The wallet signs exactly what it gets, so the transaction carries a fresh blockhash (valid ~1 min)
             # and a priority fee, without which busy-network transfers get dropped.

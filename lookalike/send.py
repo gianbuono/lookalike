@@ -81,10 +81,37 @@ def solana_pay_url(to, amount, mint, label="Lookalike", message=None, reference=
     return f"solana:{to}?{urlencode(params, quote_via=quote)}"
 
 
+TOKEN_PROGRAMS = {"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"}
+SYSTEM_PROGRAM = "11111111111111111111111111111111"
+
+
+def destination_check(account):
+    """What the recipient address IS on chain. A token account or a mint isn't a wallet: tokens sent to it land
+    in an account nobody can ever sign for, and are lost. `account` = getAccountInfo value (None = new address)."""
+    if not account:
+        return None
+    owner, executable = account.get("owner"), account.get("executable")
+    if owner in TOKEN_PROGRAMS:
+        return {"name": "destination", "level": "block", "title": "This is a token account, not a wallet",
+                "detail": "The address you pasted holds a token for someone; it can't receive payments. Anything sent "
+                          "to it would be lost for good. Ask for their wallet address (the one their wallet app shows)."}
+    if executable:
+        return {"name": "destination", "level": "block", "title": "This is a program, not a wallet",
+                "detail": "Programs can't receive payments this way: anything sent would be lost. Ask for a wallet address."}
+    if owner and owner != SYSTEM_PROGRAM:
+        return {"name": "destination", "level": "warn", "title": "This address is controlled by a program",
+                "detail": "It isn't a plain wallet (a shared vault, an app's account…). Only send if the person told "
+                          "you to use exactly this address."}
+    return None
+
+
 def prepare(sender, to, amount, mint, *, history, saved=(), token_verdict=None, symbol="SOL",
             mint_info=None, simulate=None, recipient_account_exists=None, acknowledge=False, blockhash=None,
-            cu_price=None, graph=None, reference=None):
+            cu_price=None, graph=None, reference=None, account_info=None):
     checks = [recipient_check(history, to, saved, graph), token_check(mint, symbol, token_verdict)]
+    dest = destination_check(account_info(to)) if account_info else None
+    if dest:
+        checks.insert(0, dest)
 
     kw = {}
     if mint and mint not in NATIVE_MINTS:
@@ -111,7 +138,8 @@ def prepare(sender, to, amount, mint, *, history, saved=(), token_verdict=None, 
     sim_failed = any(c["name"] == "simulation" and c["level"] == "block" for c in checks)
     status = "blocked" if blocked else "warn" if any(c["level"] == "warn" for c in checks) else "ok"
     # A fake recipient can be overridden only on purpose; a failing simulation never can.
-    signable = not sim_failed and (not blocked or acknowledge)
+    # a destination that can never sign (token account, program) is never overridable: the funds would be lost
+    signable = not sim_failed and (not blocked or acknowledge) and not (dest and dest["level"] == "block")
     return {
         "status": status,
         "checks": checks,

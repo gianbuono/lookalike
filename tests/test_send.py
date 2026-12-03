@@ -72,3 +72,15 @@ def test_an_unverified_token_warns_instead_of_failing():
     from lookalike.send import token_check
     c = token_check("SomeMint111111111111111111111111111111111111", "token", {"verdict": "UNVERIFIED"})
     assert c["level"] == "warn" and "Couldn't verify" in c["title"]
+
+
+
+def test_a_token_account_or_program_is_never_a_payment_destination():
+    # QA round: sending to a token account's address passed every check, and the tokens were lost for good
+    from lookalike.send import destination_check
+    assert destination_check({"owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"})["level"] == "block"
+    assert destination_check({"owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"})["level"] == "block"
+    assert destination_check({"owner": "BPFLoaderUpgradeab1e11111111111111111111111", "executable": True})["level"] == "block"
+    assert destination_check({"owner": "SMPLecH534NA9acpos4G6x7uf3LWbCAwZQE9e8ZekMu"})["level"] == "warn"   # a vault
+    assert destination_check({"owner": "11111111111111111111111111111111"}) is None                      # a wallet
+    assert destination_check(None) is None                                                              # a new address
