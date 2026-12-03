@@ -1594,6 +1594,7 @@ function renderActivity(){
 }
 async function loadHistory(more=false){
   if(H.busy) return;
+  const release=hold($("act-list"));
   if(!more || H.wallet!==S.wallet) Object.assign(H,{wallet:S.wallet, entries:[], next:null, names:{}, err:""});
   H.busy=true; renderActivity();
   const w=S.wallet;
@@ -1602,7 +1603,7 @@ async function loadHistory(more=false){
     if(H.wallet!==w) return;
     H.entries.push(...d.entries); H.next=d.next; Object.assign(H.names, d.names||{});
   }catch(e){ H.err=e.message; }
-  finally{ if(H.wallet===w){ H.busy=false; renderActivity(); } }
+  finally{ if(H.wallet===w){ H.busy=false; renderActivity(); } release(); }
 }
 
 // The wallet page: five sections (a sidebar on computers, tabs on phones); three have a small switch.
@@ -1705,17 +1706,27 @@ function contractBox(c){
     <p class="sub"><a href="https://solscan.io/account/${esc(c.address)}" target="_blank" rel="noopener">See it on Solscan</a>${c.repo?` · <a href="${esc(c.repo)}" target="_blank" rel="noopener">source</a>`:""}</p></div>`;
 }
 
+/* ---------- steady layout ---------- */
+// While a box's content is swapped for a loader, it keeps its height: what's below never jumps up and back down.
+// The returned function lets it take the new content's height, once that content is in.
+function hold(el){
+  if(!el) return ()=>{};
+  const h=el.offsetHeight; if(h>0) el.style.minHeight=h+"px";
+  return ()=>requestAnimationFrame(()=>{ el.style.minHeight=""; });
+}
+
 /* ---------- progress (#9) ---------- */
 // A live checklist while the server runs the checks. Steps light up in turn so the wait shows the work;
 // the real verdicts replace it as soon as they arrive.
 function runChecklist(el, title, steps){
+  const release=hold(el);
   el.innerHTML=`<div class="running" aria-live="polite"><div class="head"><span class="spin" aria-hidden="true"></span>${esc(title)}</div>`+
     steps.map(s=>`<div class="step"><span class="sdot" aria-hidden="true"></span><span>${esc(s)}</span></div>`).join("")+`</div>`;
   const rows=[...el.querySelectorAll(".step")]; let i=0;
   const tick=()=>{ rows.forEach((r,k)=>{ r.classList.toggle("active",k===i); r.classList.toggle("done",k<i); }); };
   tick();
   const timer=setInterval(()=>{ if(i<rows.length-1){ i++; tick(); } }, 1100);
-  return ()=>clearInterval(timer);
+  return ()=>{ clearInterval(timer); setTimeout(release,0); };      // the caller puts the result in right after
 }
 // Reveal result rows one after another.
 function stagger(el){ [...el.querySelectorAll(".result .chk, .result .figs, .result .actions")].forEach((r,k)=>{ r.style.animationDelay=`${120+k*160}ms`; }); }
@@ -1732,11 +1743,12 @@ const noteRow=id=>`<div class="loadnote" id="${id}"><span class="spin" aria-hidd
 
 /* ---------- clean-up and permissions (#14, #15) ---------- */
 async function loadCleanup(){
-  const w=S.wallet, box=$("clean-box");
+  const w=S.wallet, box=$("clean-box"), release=hold(box);
   box.innerHTML=noteRow("ln-clean");
   loadNote("ln-clean",[[0,"Reading this wallet's token accounts…"],[5000,"Checking which tokens are fake…"]]);
   try{ const d=await api(`/api/cleanup/${w}`); if(S.wallet!==w) return; S.clean=d; renderCleanup(); renderSummary(); }
   catch(e){ if(S.wallet===w) box.innerHTML=`<p class="err">${esc(e.message)}</p>`; }
+  finally{ release(); }
 }
 function renderCleanup(){
   const d=S.clean, box=$("clean-box"); if(!d) return;
@@ -1836,20 +1848,23 @@ function renderSweep(){
     <div class="err" id="sw-err" role="alert"></div>`;
 }
 async function sweepConnect(w){
-  $("sw-err").textContent="";
+  const release=hold($("sweep-box"));                 // measured before anything in it changes
+  if($("sw-err")) $("sw-err").textContent="";
   let a=null;
   try{
     const r=await w.features["standard:connect"].connect();
     a=(r?.accounts||w.accounts||[]).find(x=>x.address!==SW.dest);
-  }catch(e){ $("sw-err").textContent=`${w.name} didn't connect.`; return; }
-  if(!a){ $("sw-err").textContent=`${w.name} gave this same wallet. Switch to the other account in ${w.name}, then tap again.`; return; }
+  }catch(e){ $("sw-err").textContent=`${w.name} didn't connect.`; release(); return; }
+  if(!a){ $("sw-err").textContent=`${w.name} gave this same wallet. Switch to the other account in ${w.name}, then tap again.`; release(); return; }
   SW.w=w; SW.acct=a; SW.source=a.address; SW.ran=false;
-  $("sweep-box").innerHTML=`<p class="sub"><span class="spin" aria-hidden="true"></span> Reading ${short(a.address)}: its coins, deposits and SOL…</p>`;
+  $("sweep-box").innerHTML=`<h3 class="ch-title">Sweep ${short(a.address)} into this wallet</h3>
+    <div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Reading ${short(a.address)}: its coins, deposits and SOL, and which tokens can be sold…</span></div>`;
   try{
     SW.plan=await api(`/api/sweep/${a.address}?to=${SW.dest}`);
     SW.choice=Object.fromEntries(SW.plan.items.map(i=>[i.mint,i.action])); SW.sol="move";
     drawSweepPlan();
   }catch(e){ SW.plan=null; renderSweep(); $("sw-err").textContent=e.message; }
+  finally{ release(); }
 }
 function drawSweepPlan(){
   const p=SW.plan, c=SW.choice;
@@ -1997,10 +2012,12 @@ document.addEventListener("change",e=>{
 
 /* ---------- reclaim SOL (#5) ---------- */
 async function loadReclaim(){
-  const w=S.wallet, box=$("reclaim"); box.hidden=true;
+  const w=S.wallet, box=$("reclaim");
+  if(box.dataset.w!==w) box.hidden=true;              // another wallet's card never shows; a refresh keeps it in place
+  const release=hold(box);
   try{
     const d=await api(`/api/reclaim/${w}`); if(S.wallet!==w) return;
-    S.reclaim=d; renderSummary();
+    S.reclaim=d; renderSummary(); box.dataset.w=w;
     if(!d.count){ box.innerHTML=`<div class="rc ok"><div class="txt"><b>No SOL stuck.</b> <span>No empty token accounts in this wallet: every deposit is already back.</span></div></div>`; box.hidden=false; return; }
     const sol=(d.lamports/1e9).toFixed(4);
     box.innerHTML=`<div class="rc"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></div>
@@ -2011,6 +2028,7 @@ async function loadReclaim(){
     if(S.own) $("rc-go").addEventListener("click",prepareReclaim);
     else $("rc-connect").addEventListener("click",()=>{ window.scrollTo({top:0,behavior:"smooth"}); connect(); });
   }catch(e){ box.hidden=true; }
+  finally{ release(); }
 }
 async function prepareReclaim(){
   const btn=$("rc-go"); btn.disabled=true;

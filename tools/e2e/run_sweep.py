@@ -98,7 +98,12 @@ def main():
         print("ok  connecting without switching accounts is caught: 'gave this same wallet'")
 
         pg.evaluate(f"window.__acct = '{OLD}'")
+        before = pg.evaluate("document.getElementById('sweep-box').offsetHeight")
         pg.click("[data-sw-w]")
+        pg.wait_for_selector("#sweep-box .loadnote", timeout=10000)
+        during = pg.evaluate("document.getElementById('sweep-box').offsetHeight")
+        assert during >= before - 1, f"the card shrank while loading: {before} -> {during}"
+        print(f"ok  while it reads the other wallet the card keeps its height ({before} -> {during} px): nothing jumps")
         pg.wait_for_selector("#sweep-box .sw-sel", timeout=120000)
         text = pg.inner_text("#sweep-box")
         assert f"Sweep {OLD[:4]}" in text and "This wallet gets" in text and "ends at zero SOL" in text, text
