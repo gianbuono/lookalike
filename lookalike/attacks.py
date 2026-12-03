@@ -502,8 +502,8 @@ class Runner:
 
 def tx_signers(sig):
     """The addresses that signed a transaction, from the Solana node. None if the node doesn't have it."""
-    from .solana_tx import rpc
-    t = rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1}])
+    from .solana_tx import PUBLIC_RPC, rpc        # background work: the public node, never the dedicated one
+    t = rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1}], url=PUBLIC_RPC)
     if not t:
         return None
     return [k["pubkey"] for k in t["transaction"]["message"]["accountKeys"] if k.get("signer")]

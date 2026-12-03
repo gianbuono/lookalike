@@ -182,6 +182,12 @@ docker compose up --build web # http://localhost:8000
 docker compose run --rm dev pytest -q
 ```
 
+No Solana key is needed: the app uses the public Solana node out of the box. For speed under load you can add a
+dedicated node (any Solana RPC URL, e.g. a Helius free key) as `SOLANA_RPC_URL`. It serves what people ask for, up
+to `SOLANA_RPC_DAILY` calls a day (20,000 by default), and the app falls back to the public node if it is busy, out of
+credits or refuses the key. The twin watch always stays on the public node. Like the CoinGecko key, it stays on the
+server: the page and the extension only talk to Lookalike's API.
+
 The attack tracker spends CoinGecko calls, so it's off unless you start the app with `ATTACK_TRACKER=1`. State
 lives in a SQLite file (`data/lookalike.db`, or `LOOKALIKE_DB`).
 

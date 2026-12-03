@@ -863,7 +863,8 @@ def _start_tracker():
                 return float(p) if p is not None else None
             # Twin watch (#37): reads the known twins from the Solana node, no CoinGecko calls except a price
             # when a payment is found.
-            watch.Watcher(_tracker.t, solana_tx.rpc, price, rps=float(os.environ.get("ATTACK_WATCH_RPS", 2))).start()
+            # It runs all day, so it stays on the public node and never spends the dedicated node's credits.
+            watch.Watcher(_tracker.t, lambda m, p: solana_tx.rpc(m, p, url=solana_tx.PUBLIC_RPC), price, rps=float(os.environ.get("ATTACK_WATCH_RPS", 2))).start()
 
 
 @app.get("/api/attacks")

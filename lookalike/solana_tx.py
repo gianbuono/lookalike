@@ -7,6 +7,7 @@
   wallet without its keys, and reports what would actually happen (errors, fees, balance changes).
 """
 import base64
+import logging
 import os
 import threading
 import time
@@ -22,7 +23,11 @@ from solders.signature import Signature
 from solders.system_program import TransferParams, transfer
 from solders.transaction import VersionedTransaction
 
-RPC_URL = os.environ.get("SOLANA_RPC_URL", "https://api.mainnet-beta.solana.com")
+logging.getLogger("httpx").setLevel(logging.WARNING)     # its request log would print the node URL, key included
+PUBLIC_RPC = "https://api.mainnet-beta.solana.com"
+# Optional: a dedicated node (e.g. Helius) for what people ask for. Without it everything uses the public node.
+RPC_URL = os.environ.get("SOLANA_RPC_URL") or PUBLIC_RPC
+RPC_DAILY = int(os.environ.get("SOLANA_RPC_DAILY") or 20000)      # calls a day on the dedicated node, then public
 SYSTEM_PROGRAM = Pubkey.from_string("11111111111111111111111111111111")
 TOKEN_PROGRAM = Pubkey.from_string("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")
 TOKEN_2022_PROGRAM = Pubkey.from_string("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
@@ -260,35 +265,43 @@ def _busy(r, body):
     return r.status_code == 429 or "too many requests" in msg or "rate limit" in msg
 
 
+class NodeDown(RuntimeError):
+    """The node didn't serve the call (busy, unreachable, key refused or out of credits): another node may."""
+
+
+_fast = {"day": None, "used": 0}
+_fast_lock = threading.Lock()
+
+
+def _take_fast(n):
+    """Whether the dedicated node can take `n` more calls today (a daily budget, so a shared key isn't drained)."""
+    if RPC_URL == PUBLIC_RPC:
+        return False
+    with _fast_lock:
+        day = time.gmtime()[:3]
+        if _fast["day"] != day:
+            _fast.update(day=day, used=0)
+        if _fast["used"] + n > RPC_DAILY:
+            return False
+        _fast["used"] += n
+        return True
+
+
+def _route(call, n, url):
+    """The dedicated node first (one quick retry), then the public node; or just `url` when given."""
+    if url:
+        return call(url, RPC_RETRIES)
+    if _take_fast(n):
+        try:
+            return call(RPC_URL, 1)
+        except NodeDown:
+            pass
+    return call(PUBLIC_RPC, RPC_RETRIES)
+
+
 def rpc(method, params, url=None):
-    """One JSON-RPC call. The public node limits each IP (and the twin watch shares ours): when it says it's busy,
-    wait as it asks (or 0.6, 1.2, 2.4 s) and try again, a few times, before giving up."""
-    for attempt in range(RPC_RETRIES + 1):
-        try:
-            r = httpx.post(url or RPC_URL, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, timeout=30)
-        except httpx.HTTPError:                 # the node didn't answer at all: same as busy
-            if attempt < RPC_RETRIES:
-                time.sleep(0.6 * 2 ** attempt)
-                continue
-            raise RuntimeError(BUSY_MSG)
-        try:
-            body = r.json()
-        except ValueError:
-            body = None
-        if _busy(r, body) and attempt < RPC_RETRIES:
-            try:
-                wait = min(float(r.headers.get("retry-after") or 0), 5.0)
-            except ValueError:
-                wait = 0
-            time.sleep(wait or 0.6 * 2 ** attempt)
-            continue
-        if _busy(r, body):
-            raise RuntimeError(BUSY_MSG)
-        if body is None:
-            raise RuntimeError(f"Solana RPC {method}: HTTP {r.status_code}")
-        if "error" in body:
-            raise RuntimeError(f"Solana RPC {method}: {body['error'].get('message')}")
-        return body["result"]
+    """One JSON-RPC call, on the dedicated node if there is one, else (or if it fails) on the public node."""
+    return _route(lambda u, tries: _rpc(method, params, u, tries), 1, url)
 
 
 def rpc_batch(method, params_list, url=None):
@@ -296,28 +309,63 @@ def rpc_batch(method, params_list, url=None):
     about the time of two single calls. Results in order; None for any call that failed."""
     if not params_list:
         return []
-    payload = [{"jsonrpc": "2.0", "id": i, "method": method, "params": p} for i, p in enumerate(params_list)]
-    for attempt in range(RPC_RETRIES + 1):
+    return _route(lambda u, tries: _rpc_batch(method, params_list, u, tries), len(params_list), url)
+
+
+def _rpc(method, params, url, retries):
+    """The public node limits each IP (and the twin watch shares ours): when it says it's busy, wait as it asks
+    (or 0.6, 1.2, 2.4 s) and try again, a few times, before giving up."""
+    for attempt in range(retries + 1):
         try:
-            r = httpx.post(url or RPC_URL, json=payload, timeout=60)
-        except httpx.HTTPError:
-            if attempt < RPC_RETRIES:
+            r = httpx.post(url, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, timeout=30)
+        except httpx.HTTPError:                 # the node didn't answer at all: same as busy
+            if attempt < retries:
                 time.sleep(0.6 * 2 ** attempt)
                 continue
-            raise RuntimeError(BUSY_MSG)
+            raise NodeDown(BUSY_MSG)
+        try:
+            body = r.json()
+        except ValueError:
+            body = None
+        if _busy(r, body) and attempt < retries:
+            try:
+                wait = min(float(r.headers.get("retry-after") or 0), 5.0)
+            except ValueError:
+                wait = 0
+            time.sleep(wait or 0.6 * 2 ** attempt)
+            continue
+        if _busy(r, body) or r.status_code in (401, 402, 403) or r.status_code >= 500:
+            raise NodeDown(BUSY_MSG)
+        if body is None:
+            raise NodeDown(f"Solana RPC {method}: HTTP {r.status_code}")
+        if "error" in body:
+            raise RuntimeError(f"Solana RPC {method}: {body['error'].get('message')}")
+        return body["result"]
+
+
+def _rpc_batch(method, params_list, url, retries):
+    payload = [{"jsonrpc": "2.0", "id": i, "method": method, "params": p} for i, p in enumerate(params_list)]
+    for attempt in range(retries + 1):
+        try:
+            r = httpx.post(url, json=payload, timeout=60)
+        except httpx.HTTPError:
+            if attempt < retries:
+                time.sleep(0.6 * 2 ** attempt)
+                continue
+            raise NodeDown(BUSY_MSG)
         try:
             body = r.json()
         except ValueError:
             body = None
         busy = r.status_code == 429 or (isinstance(body, dict) and _busy(r, body)) or \
             (isinstance(body, list) and any(_busy(r, b) for b in body if isinstance(b, dict) and "error" in b))
-        if busy and attempt < RPC_RETRIES:
+        if busy and attempt < retries:
             time.sleep(0.6 * 2 ** attempt)
             continue
-        if busy:
-            raise RuntimeError(BUSY_MSG)
+        if busy or r.status_code in (401, 402, 403) or r.status_code >= 500:
+            raise NodeDown(BUSY_MSG)
         if not isinstance(body, list):
-            raise RuntimeError(f"Solana RPC {method}: unexpected answer to a batch")
+            raise NodeDown(f"Solana RPC {method}: unexpected answer to a batch")
         by_id = {b.get("id"): b.get("result") for b in body if isinstance(b, dict)}
         return [by_id.get(i) for i in range(len(params_list))]
 

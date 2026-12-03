@@ -178,3 +178,63 @@ def test_a_node_that_does_not_answer_is_retried_then_reported_plainly(monkeypatc
         st.rpc("getSlot", [])
     with pytest.raises(RuntimeError, match="busy"):
         st.rpc_batch("getTransaction", [["x"]])
+
+
+class _Reply:
+    def __init__(self, status, body):
+        self.status_code, self._body, self.headers = status, body, {}
+
+    def json(self):
+        return self._body
+
+
+def _two_nodes(monkeypatch, fast_reply, daily=100):
+    import lookalike.solana_tx as st
+    seen = []
+
+    def post(url, json=None, timeout=None):
+        seen.append("fast" if url == "https://fast.example" else "public")
+        if url == "https://fast.example":
+            return fast_reply(json)
+        return _Reply(200, [{"id": c["id"], "result": "public"} for c in json] if isinstance(json, list)
+                      else {"result": "public"})
+    monkeypatch.setattr(st, "RPC_URL", "https://fast.example")
+    monkeypatch.setattr(st, "RPC_DAILY", daily)
+    monkeypatch.setattr(st, "_fast", {"day": None, "used": 0})
+    monkeypatch.setattr(st.httpx, "post", post)
+    monkeypatch.setattr(st.time, "sleep", lambda s: None)
+    return st, seen
+
+
+def test_the_dedicated_node_answers_first(monkeypatch):
+    st, seen = _two_nodes(monkeypatch, lambda j: _Reply(200, {"result": "fast"}))
+    assert st.rpc("getSlot", []) == "fast" and seen == ["fast"]
+
+
+def test_a_refused_key_falls_back_to_the_public_node(monkeypatch):
+    st, seen = _two_nodes(monkeypatch, lambda j: _Reply(401, {"error": {"message": "invalid api key provided"}}))
+    assert st.rpc("getSlot", []) == "public" and seen == ["fast", "public"]
+    assert st.rpc_batch("getTransaction", [["a"], ["b"]]) == ["public", "public"]
+
+
+def test_a_busy_dedicated_node_is_tried_once_more_then_public(monkeypatch):
+    st, seen = _two_nodes(monkeypatch, lambda j: _Reply(429, {"error": {"message": "rate limited"}}))
+    assert st.rpc("getSlot", []) == "public" and seen == ["fast", "fast", "public"]
+
+
+def test_the_daily_budget_keeps_a_shared_key_from_draining(monkeypatch):
+    st, seen = _two_nodes(monkeypatch, lambda j: _Reply(200, {"result": "fast"}), daily=2)
+    assert [st.rpc("getSlot", []) for _ in range(3)] == ["fast", "fast", "public"]
+    assert st.rpc_batch("getTransaction", [["a"], ["b"]]) == ["public", "public"]
+
+
+def test_a_wrong_request_is_not_retried_on_another_node(monkeypatch):
+    st, seen = _two_nodes(monkeypatch, lambda j: _Reply(200, {"error": {"message": "Invalid param"}}))
+    with pytest.raises(RuntimeError, match="Invalid param"):
+        st.rpc("getBalance", ["x"])
+    assert seen == ["fast"]
+
+
+def test_background_work_can_pin_the_public_node(monkeypatch):
+    st, seen = _two_nodes(monkeypatch, lambda j: _Reply(200, {"result": "fast"}))
+    assert st.rpc("getSlot", [], url=st.PUBLIC_RPC) == "public" and st._fast["used"] == 0
