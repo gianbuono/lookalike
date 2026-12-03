@@ -1463,7 +1463,7 @@ function renderSummary(){
     : `We checked the last ${d.transfers_read} transfers. A clean result isn't a guarantee: confirm any new address with the person directly.`;
   $("summary").className=`summary ${bad?"bad":"good"}`;
   $("summary").innerHTML=`<div class="sm-head"><b>${head}</b>${tip?`<span>${tip}</span>`:""}</div>
-    <div class="sm-stats">${stat(d.fakes,"twin address"+(d.fakes===1?"":"es"),d.fakes?"bad":"")}${ask?stat(ask,"to check","warn"):""}${stat(nTok??"…","fake token"+(nTok===1?"":"s"),nTok?"bad":"")}${stat(backKnown?back.toFixed(4):"…","SOL to get back",backKnown&&back>0.0005?"good":"")}${lo?.count?stat(usdShort(lo.value_usd),"left over","good"):""}${stat(S.port?usdShort(pv):"…","portfolio","")}</div>
+    <div class="sm-stats">${stat(d.fakes,"twin address"+(d.fakes===1?"":"es"),d.fakes?"bad":"")}${ask?stat(ask,"to check","warn"):""}${stat(nTok??"…","fake token"+(nTok===1?"":"s"),nTok?"bad":"")}${stat(S.reclaim?.failed||S.clean?.failed?"?":backKnown?back.toFixed(4):"…",S.reclaim?.failed||S.clean?.failed?"SOL to get back (couldn't check)":"SOL to get back",backKnown&&back>0.0005?"good":"")}${lo?.count?stat(usdShort(lo.value_usd),"left over","good"):""}${stat(S.port?usdShort(pv):"…","portfolio","")}</div>
     <div class="sm-act">${act}</div>${CG("Wallet history, holdings and prices:")}`;
   $("c-alert").textContent=al??"…"; $("c-alert").classList.toggle("hot",!!al);
 }
@@ -1609,7 +1609,7 @@ function renderActivity(){
   $("hist-more").hidden=!H.next || H.busy;
 }
 async function loadHistory(more=false){
-  if(H.busy) return;
+  if(H.busy && H.wallet===S.wallet) return;      // a load for the previous wallet never blocks this one
   const release=hold($("act-list"));
   if(!more || H.wallet!==S.wallet) Object.assign(H,{wallet:S.wallet, entries:[], next:null, names:{}, err:""});
   H.busy=true; renderActivity();
@@ -1765,7 +1765,7 @@ async function loadCleanup(){
   box.innerHTML=noteRow("ln-clean");
   loadNote("ln-clean",[[0,"Reading this wallet's token accounts…"],[5000,"Checking which tokens are fake…"]]);
   try{ const d=await api(`/api/cleanup/${w}`); if(S.wallet!==w) return; S.clean=d; renderCleanup(); renderSummary(); }
-  catch(e){ if(S.wallet===w) box.innerHTML=`<p class="err">${esc(e.message)}</p>`; }
+  catch(e){ if(S.wallet===w){ box.innerHTML=`<p class="err">${esc(e.message)} <button class="mini" type="button" onclick="loadCleanup()">Try again</button></p>`; S.clean={deposits_sol:0, fake:[], failed:true}; renderSummary(); } }
   finally{ release(); }
 }
 function renderCleanup(){
@@ -2068,7 +2068,7 @@ async function loadReclaim(){
     box.hidden=false;
     if(S.own) $("rc-go").addEventListener("click",prepareReclaim);
     else $("rc-connect").addEventListener("click",()=>{ window.scrollTo({top:0,behavior:"smooth"}); connect(); });
-  }catch(e){ box.hidden=true; }
+  }catch(e){ box.hidden=true; if(S.wallet===w){ S.reclaim={lamports:0, failed:true}; renderSummary(); } }
   finally{ release(); }
 }
 async function prepareReclaim(){
@@ -2314,6 +2314,7 @@ async function signB64(b64, note, btn, after){
       note.innerHTML=`<b style="color:var(--fake)">Failed on-chain:</b> ${esc(res.error||"")} ${link}`; btn.disabled=false;
     }else{
       note.innerHTML=`<b style="color:var(--warn)">It didn't land, and it can no longer: it has expired.</b> Nothing left your wallet. Run the check again: it builds a fresh transaction. ${link}`;
+      btn.disabled=false; document.querySelectorAll("#rc-go,#cl-go,#rv-go,#send-btn,#swap-btn").forEach(b=>b.disabled=false);
     }
   }catch(e){
     note.textContent=/expired|blockhash/i.test(String(e))?"The transaction expired. Run the check again and sign within a minute.":`Not sent: ${e.message||e}`;
@@ -2537,7 +2538,12 @@ document.addEventListener("click",e=>{ if(!e.target.closest("#wallet-pick,#conne
 
 /* ---------- events ---------- */
 $("scan-form").addEventListener("submit",e=>{e.preventDefault(); open($("wallet").value.trim());});
-$("check-form").addEventListener("submit",e=>{e.preventDefault(); check($("addr").value.trim());});
+$("check-form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const b=e.submitter||$("check-form").querySelector("[type=submit]"); if(b?.disabled) return;
+  if(b){ b.disabled=true; b.dataset.label=b.innerHTML; b.innerHTML='<span class="spin" aria-hidden="true"></span>Checking…'; }
+  try{ await check($("addr").value.trim()); } finally{ if(b){ b.disabled=false; b.innerHTML=b.dataset.label; } }
+});
 $("send-form").addEventListener("submit",e=>{e.preventDefault(); prepareSend();});
 $("swap-form").addEventListener("submit",e=>{e.preventDefault(); prepareSwap();});
 $("send-max").addEventListener("click",()=>fillMax("send"));
@@ -2894,6 +2900,8 @@ async function pollProofs(){
 }
 $("pv-form").addEventListener("submit",async e=>{
   e.preventDefault(); $("pv-err").textContent="";
+  if($("pv-create").disabled) return;               // one link per click: a double click made two
+  $("pv-create").disabled=true; setTimeout(()=>{ $("pv-create").disabled=false; }, 1500);
   const name=$("pv-name").value.trim(), expected=$("pv-expected").value.trim();
   if(expected && !B58.test(expected)){ $("pv-err").textContent="That doesn't look like a Solana address. Leave it empty if you don't have one."; return; }
   try{
@@ -2952,7 +2960,7 @@ function getSigner(box){
         if(!f) throw new Error(`${w.name} can't sign messages here. Try another wallet, or open this page inside the wallet's own app.`);
         box.innerHTML=""; S.walletObj=w; connected(w.name, acct.address);     // a real connection: the header says so
         resolve({address:acct.address, signBytes:async bytes=>(await f.signMessage({account:acct, message:bytes}))[0].signature});
-      }catch(e){ reject(e); }
+      }catch(e){ box.innerHTML=""; reject(e); }        // no stale picker buttons left behind
     };
     const ws=[...WALLETS].sort((a,b)=>(/metamask/i.test(b.name)?1:0)-(/metamask/i.test(a.name)?1:0));
     if(ws.length===1) return use(ws[0]);
@@ -2978,6 +2986,12 @@ function getSigner(box){
     S.signerWaiting=address=>{ const provider=appKit.getProvider("solana"); connected("walletconnect", address);
       resolve({address, signBytes:async bytes=>{ const r=await provider.signMessage(bytes); return r.signature||r; }}); };
     kit.open({view:"ConnectingWalletConnect"});
+    // Closing the QR window without connecting: stop waiting, so the button comes back.
+    let seenOpen=false;
+    const unsub=kit.subscribeState?.(st=>{
+      if(st.open){ seenOpen=true; return; }
+      if(seenOpen && S.signerWaiting){ S.signerWaiting=null; box.innerHTML=""; unsub?.(); reject(new Error("The wallet window was closed before connecting.")); }
+    });
   });
 }
 $("pf-go").addEventListener("click",async()=>{
