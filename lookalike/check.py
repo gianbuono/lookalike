@@ -65,4 +65,6 @@ def _rule_verdict(transfers, address, saved_contacts, bait_tokens):
                     "delay_s": None, "paid_before": bool(c and c.sent_to_it),
                     "reason": f"copies the first {p} and last {q} characters of a real contact"}
 
-    return {"verdict": "unknown"}
+    # Not a contact in what we read. If it only ever sent dust, that's how twins are planted: the contact it
+    # copies may simply be older than the transfers read.
+    return {"verdict": "unknown", "dust_only": bool(c and c.only_dust_in and not c.moved_value)}

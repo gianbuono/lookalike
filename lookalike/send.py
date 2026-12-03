@@ -48,9 +48,14 @@ def _recipient(r, to):
             how = f"a known contact: it has sent this wallet {r['received_from']}×"
         return {"name": "recipient", "level": "ok", "title": "Known recipient",
                 "detail": f"{_short(to)} is {how}."}
+    if r.get("dust_only"):
+        return {"name": "recipient", "level": "warn", "title": "It only ever sent you dust",
+                "detail": "That's how twins are planted. It doesn't copy any contact in the transfers we read, but "
+                          "the one it copies may be older than those. Confirm the address with the person directly, "
+                          "never from your history."}
     return {"name": "recipient", "level": "warn", "title": "New address",
-            "detail": "This wallet has never dealt with it, and it doesn't imitate any contact. "
-                      "Confirm it with the person directly, not from a chat or your history."}
+            "detail": "It isn't in the transfers we read from this wallet's history, and it doesn't imitate any "
+                      "contact in them. Confirm it with the person directly, not from a chat or your history."}
 
 
 def token_check(mint, symbol, token_verdict):

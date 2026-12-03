@@ -73,6 +73,11 @@ def guard(address, wallets, contacts, *, history, check, known_twin=None, contra
                     "detail": f"It imitates {_short(r['imitates'])}: it {r.get('reason', 'only ever sent dust')}. "
                               "Use the real contact, and never copy addresses from your history.",
                     "imitates": r["imitates"], "wallet": w, "twin_score": s}
+        if r["verdict"] == "unknown" and r.get("dust_only") and best is None:
+            best = {"address": address, "kind": "suspicious", "level": "warn",
+                    "label": "Only ever sent you dust",
+                    "detail": "That's how twins are planted; the contact it copies may be older than the history we "
+                              "read. Confirm the address with the person directly.", "wallet": w, "twin_score": s}
         if r["verdict"] == "known" and (best is None or best["level"] != "warn"):
             how = "a saved contact" if r.get("saved") else f"paid {r.get('sent_to', 0)}× before"
             best = {"address": address, "kind": "contact", "level": "ok",
@@ -86,6 +91,6 @@ def guard(address, wallets, contacts, *, history, check, known_twin=None, contra
     if best:
         return best
     return {"address": address, "kind": "unknown", "level": "info", "label": "Unknown address",
-            "detail": ("None of your wallets has dealt with it, and it doesn't copy any of their contacts. "
+            "detail": ("It isn't in the recent history we read for your wallets, and it doesn't copy any contact in it. "
                        if wallets else "Add your wallet in the extension to compare it with your contacts. ") +
                       "Confirm it with the person directly."}

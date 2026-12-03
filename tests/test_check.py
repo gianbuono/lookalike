@@ -59,3 +59,11 @@ def test_a_twin_saved_through_a_signature_is_still_the_twin():
     assert r["verdict"] == "fake" and r["imitates"] == REAL
     assert check_address(hist, REAL, saved_contacts={FAKE})["verdict"] == "known"
     assert find_lookalikes(hist, saved_contacts={FAKE})[0].verdict == "ask"
+
+
+
+def test_a_dust_only_sender_whose_contact_is_older_than_the_history_is_flagged():
+    # QA round: the real contact's payment is outside the transfers read; the twin used to read as "never dealt with"
+    from lookalike.send import recipient_check
+    r = recipient_check([dust(FAKE, 2)], FAKE, ())
+    assert r["level"] == "warn" and r["title"] == "It only ever sent you dust"

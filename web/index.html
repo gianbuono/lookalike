@@ -2150,7 +2150,7 @@ function renderSend(){
   if(!S.scan) return;
   relabelForMode();
   $("send-mode").innerHTML = S.own
-    ? "Every send is checked first: the recipient, the token, and a simulation of the exact transfer from your wallet. You sign only if it's safe."
+    ? "Every send is checked first: the recipient, the token, and a simulation of the exact transfer from your wallet. A flagged send is blocked unless you override it on purpose."
     : demoBanner("send");
   renderSendContacts();
   const sel=$("send-token"), cur=sel.value;
