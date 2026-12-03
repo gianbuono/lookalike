@@ -479,6 +479,9 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .cl-list{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0 1rem}
 .cl-skip{margin:.4rem 0 1rem;padding-left:1.1rem;font-size:.86rem;color:var(--muted)}
 .cl-src{font-size:.75rem;color:var(--faint);margin:1.2rem 0 0}
+.cg-src{font-size:.75rem;color:var(--faint);margin:0;padding:.55rem 1rem .7rem}
+.cg-src a{color:inherit}
+.list .cg-src{border-top:1px solid var(--line)}
 
 /* simplified wallet view (#34) */
 .summary{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1rem 1.1rem;margin-bottom:1rem;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.8rem 1.2rem;align-items:center}
@@ -704,6 +707,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <p class="sub">Address poisoning, happening now on Solana. Bots plant look-alike addresses in people's histories, hoping one gets copied. Lookalike follows them: every wallet a planted fake sent bait to, and whether anyone fell for it and paid the fake.</p>
     </div>
     <div class="metrics" id="atk-metrics"></div>
+    <p class="cg-src" style="padding:.3rem 0 .6rem">Wallet histories from the CoinGecko API, values at CoinGecko prices. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>. Detection is Lookalike's.</p>
     <div class="panel atk-paid" id="atk-paid"></div>
     <div class="panel atk-list">
       <h2 class="atk-bar">Attempts, newest first <small id="atk-upd"></small></h2>
@@ -862,6 +866,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <div><b id="pf-targets">8,000+</b><span>wallets they targeted</span></div>
       <div><b>99.7%</b><span>Twin Score precision, measured on 60 attacked wallets</span></div>
     </div>
+    <p class="cg-src" style="padding:.4rem 0 0">Live from our tracker, which reads Solana through the CoinGecko API. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>.</p>
 
     <div class="newhere">
       <b>New to crypto wallets? Start here.</b>
@@ -1210,6 +1215,8 @@ function alerts(){
 function renderAll(){ renderSummary(); renderPortfolio(); renderAlerts(); renderActivity(); renderSend(); renderSwap(); }
 
 // One card on top: what's wrong, what you can get back, and the single most useful next step.
+// "Data by CoinGecko API" where their data is shown; the verdicts are always labelled as Lookalike's.
+const CG=what=>`<p class="cg-src">${what} <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>. Verdicts are Lookalike's.</p>`;
 function renderSummary(){
   const d=S.scan; if(!d) return;
   const nTok=S.tokens?fakeTokenCount():null, al=S.tokens?alerts().length:null;
@@ -1232,7 +1239,7 @@ function renderSummary(){
   $("summary").className=`summary ${bad?"bad":"good"}`;
   $("summary").innerHTML=`<div class="sm-head"><b>${head}</b>${tip?`<span>${tip}</span>`:""}</div>
     <div class="sm-stats">${stat(d.fakes,"twin address"+(d.fakes===1?"":"es"),d.fakes?"bad":"")}${ask?stat(ask,"to check","warn"):""}${stat(nTok??"…","fake token"+(nTok===1?"":"s"),nTok?"bad":"")}${stat(backKnown?back.toFixed(4):"…","SOL to get back",backKnown&&back>0.0005?"good":"")}${stat(S.port?usdShort(pv):"…","portfolio","")}</div>
-    <div class="sm-act">${act}</div>`;
+    <div class="sm-act">${act}</div>${CG("Wallet history, holdings and prices:")}`;
   $("c-alert").textContent=al??"…"; $("c-alert").classList.toggle("hot",!!al);
 }
 document.addEventListener("click",e=>{ const b=e.target.closest("#summary [data-go]"); if(b){ select(b.dataset.go); $("t-port").scrollIntoView({block:"nearest",behavior:"smooth"}); } });
@@ -1289,7 +1296,7 @@ function renderAlerts(){
     return `<details class="alert"><summary><div class="ai">${ICON.tok}</div><div class="al-line">
       <h3>${t.verdict==="IMPERSONATOR"?`Fake ${esc(t.symbol)} token received`:`Bait token ${esc(t.symbol)} received`}</h3><time>${when(t.first)}${t.times>1?` · ${t.times} times`:""}</time></div></summary>
       <div class="al-more"><p>${t.verdict==="IMPERSONATOR"?`It uses the name of ${esc(t.imitates.name)}, but the official mint is ${short(t.imitates.mint)}; this one is ${short(t.mint)}.`:`Not listed on CoinGecko, safety score ${t.gt_score==null?"n/a":Math.round(t.gt_score)}/100, sent by a single wallet.`} Don't trade it or visit links in its name.</p></div></details>`;
-  }).join("") : `<div class="empty">No one has targeted this wallet in the recent history. We'll keep watching.</div>`;
+  }).join("")+CG("Wallet transfers and token listings:") : `<div class="empty">No one has targeted this wallet in the recent history. We'll keep watching.</div>`;
 }
 
 function renderActivity(){
@@ -1306,7 +1313,7 @@ function renderActivity(){
       <div class="dir ${flag?"flag":""}">${t.direction==="in"?ICON.in:ICON.out}</div>
       <div><div class="nm">${t.direction==="in"?"Received":"Sent"} ${amt(t.amount)} ${esc(t.symbol)}</div>
         <div class="sub">${t.direction==="in"?"from":"to"} ${who}</div>${badges?`<div>${badges}</div>`:""}</div>
-      <div class="num sub">${when(t.at)}</div></div>`;}).join("") : `<div class="empty">Nothing to show with this filter.</div>`;
+      <div class="num sub">${when(t.at)}</div></div>`;}).join("")+CG("Transfers read from on-chain data.") : `<div class="empty">Nothing to show with this filter.</div>`;
 }
 
 // Four tabs; Alerts and Send & swap have a small switch for their sub-views.
@@ -1590,7 +1597,7 @@ function renderSendResult(d){
       <label class="ack"><input type="checkbox" id="ack-box"> I know this isn't my contact and I still want to send to it</label>
       <button class="mini" type="button" id="ack-btn" style="margin-top:.4rem">Prepare it anyway</button></div></div>`;
   }
-  h+=`</div>`;
+  h+=CG("History and token check:")+`</div>`;
   $("send-result").innerHTML=h;
   if(d.transaction){ drawQR(d.solana_pay); $("save-contact").addEventListener("click",e=>{ saveContact(d.to); e.target.textContent="Saved"; e.target.disabled=true; }); if(S.own) $("sign-btn").addEventListener("click",()=>signAndSend(d)); }
   if(fake && !simFail){
@@ -1729,7 +1736,7 @@ function renderSwapResult(d){
     h+=`<div class="actions"><div class="how"><label class="ack"><input type="checkbox" id="swap-ack"> I understand the risk and still want to buy it</label>
       <button class="mini" type="button" id="swap-ack-btn" style="margin-top:.4rem">Prepare it anyway</button></div></div>`;
   }
-  $("swap-result").innerHTML=h+`</div>`;
+  $("swap-result").innerHTML=h+CG("Prices and token listings:")+`</div>`;
   if(d.transaction && S.own) $("swap-sign").addEventListener("click",()=>signB64(d.transaction,$("swap-note"),$("swap-sign")));
   if($("swap-ack-btn")) $("swap-ack-btn").addEventListener("click",()=>{ if(!$("swap-ack").checked){ $("swap-err").textContent="Tick the box first, if you're sure."; return; } prepareSwap(true); });
 }
@@ -2075,7 +2082,7 @@ function renderSign(d){
     h+=`<div class="sg-chg" aria-label="Balance changes">${d.changes.map(c=>`<span class="${c.amount[0]==="-"?"out":"in"}">${esc(c.amount)} ${esc(c.symbol)}${c.usd!=null?` <small>${usd(c.usd)}</small>`:""}</span>`).join("")}</div>`;
   h+=(d.checks||[]).map(c=>`<div class="chk ${c.level}"><span class="dot" aria-hidden="true">${sym[c.level]}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p>${c.twin_score?scoreBox(c.twin_score):""}</div>`).join("");
   if(d.programs && d.programs.length) h+=`<div class="sg-prog">Programs: ${d.programs.map(esc).join(", ")}${d.fee_sol?` · network fee about ${esc(d.fee_sol)} SOL`:""}</div>`;
-  h+=`</div>`;
+  h+=CG("Prices, token listings and markets:")+`</div>`;
   $("sg-result").innerHTML=h;
 }
 $("sg-form").addEventListener("submit",e=>{ e.preventDefault(); runSign(); });

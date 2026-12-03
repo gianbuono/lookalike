@@ -100,7 +100,7 @@
       ? `<button class="danger" data-go="0" autofocus>Cancel</button><button data-go="1">Continue anyway</button>`
       : `<button data-go="0">Cancel</button><button class="primary" data-go="1" autofocus>Continue to wallet</button>`;
     return {cls, html: `<div class="wrap"><div class="card ${cls}"><div class="head"><img src="${ICON}" alt="">${head}</div>${body}
-      <div class="btns">${btns}</div><div class="foot">Checked as your wallet by <a href="https://lookalike.webuo.it/sign" target="_blank" rel="noopener">Lookalike</a> · prices and tokens: CoinGecko</div></div></div>`};
+      <div class="btns">${btns}</div><div class="foot">Checked as your wallet by <a href="https://lookalike.webuo.it/sign" target="_blank" rel="noopener">Lookalike</a> · <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a></div></div></div>`};
   }
 
   // -- the guard -------------------------------------------------------------------------------------------------
