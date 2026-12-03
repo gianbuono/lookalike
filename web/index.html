@@ -294,7 +294,8 @@ body{
 .linkbtn{all:unset;cursor:pointer;color:var(--real);text-decoration:underline;text-underline-offset:2px}
 .freecheck{position:relative;margin-top:.7rem;font-size:.86rem;color:var(--muted)}
 .freecheck b{color:var(--real)}
-.compact .freecheck{display:none}
+.compact .freecheck,.compact .howscan,.compact .seelive{display:none}
+.whead-acts{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end}
 #reclaim{border-color:color-mix(in srgb,var(--real) 30%,var(--line))}
 #reclaim .rc b{font-family:var(--display);font-size:.92rem}
 .compact .search{border-radius:14px}
@@ -1131,7 +1132,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
         <div class="addr"><span id="w-short"></span><span class="mode" id="w-mode"></span><button class="mini" type="button" id="copy">Copy</button></div>
         <div class="meta" id="w-meta"></div>
       </div>
-      <button class="chip" type="button" id="rescan">Refresh</button>
+      <div class="whead-acts"><button class="chip" type="button" id="scan-other" hidden>Scan another wallet</button><button class="chip" type="button" id="rescan">Refresh</button></div>
     </div>
     <div class="summary" id="summary" role="status"></div>
     <div class="wgrid">
@@ -1324,6 +1325,9 @@ async function open(wallet, own=false){
   setBusy(false);
   history.replaceState(null,"",`/wallet/${wallet}${location.pathname==="/wallet/"+wallet?location.hash:""}`);   // the wallet page
   document.body.classList.add("compact");
+  // Your own wallet: no scan box on top (a button brings it back); someone else's: a compact "scan another" box.
+  $("scan-form").hidden=own; $("scan-other").hidden=!own;
+  $("wallet").value=""; $("wallet").placeholder="Scan another wallet: paste its address";
   $("landing").hidden=true; $("stops").hidden=true; $("results").hidden=false;
   $("w-short").textContent=long(wallet); drawAvatar(wallet);
   $("w-mode").className=`mode ${own?"own":"ro"}`; $("w-mode").textContent=own?"Your wallet":"Read-only";
@@ -2663,6 +2667,8 @@ function applyPayRequest(){
   $("send-mode").innerHTML=`<b>Paying a verified request:</b> ${esc(r.amount)} ${esc(r.symbol)}${r.label?` for ${esc(r.label)}`:""} to ${esc(short(r.address))}, signed by that wallet.`+
     (held||!S.port?"":` <span style="color:var(--warn)">This wallet doesn't hold ${esc(r.symbol)}.</span>`)+` Press Check to run the checks.`;
 }
+
+$("scan-other").addEventListener("click",()=>{ $("scan-form").hidden=false; $("wallet").focus(); });
 
 /* ---------- security checkup ---------- */
 function showSecurity(){
