@@ -62,10 +62,7 @@ def main():
         pg.screenshot(path=str(OUT / "11-security.png"), full_page=True)
         print("ok  /security: the four sections render")
 
-        pg.click("#connect")                      # own wallet: revoke buttons appear
-        pg.wait_for_selector("#results:not([hidden])", timeout=90000)
-        pg.goto(BASE + "/security")
-        pg.fill("#sec-wallet", W)
+        pg.fill("#sec-wallet", W)                 # not connected: the checkup opens the wallet read-only on Protect
         pg.click("#sec-go")
         pg.wait_for_selector("#p-clean:not([hidden]) .pm", timeout=90000)
         rows = pg.locator(".pm")
@@ -73,13 +70,16 @@ def main():
         assert "Jupiter limit order" in rows.nth(0).inner_text() and "known twin" in rows.nth(2).inner_text()
         print("ok  'Run the checkup' opens Clean up with each permission and who holds it")
 
-        pg.click("#p-clean button[data-connect]")  # "Connect to revoke": back on Clean up, with Revoke buttons
+        pg.click("#p-clean button[data-connect]")  # "Connect to revoke": back on Protect, with Revoke buttons
         pg.wait_for_selector("#p-clean:not([hidden]) [data-rvone]", timeout=90000)
         pg.click('[data-rvone="1"]')
         pg.wait_for_selector("#rvo1-out .result", timeout=30000)
         assert sent and sent[-1]["accounts"] == [CLEANUP["delegates"][1]["address"]], sent
         pg.screenshot(path=str(OUT / "12-revoke-one.png"))
-        print("ok  'Connect to revoke' returns to Clean up; one Revoke sends only that token account")
+        print("ok  'Connect to revoke' returns to Protect; one Revoke sends only that token account")
+        pg.goto("about:blank"); pg.goto(BASE + "/security")
+        pg.wait_for_url(f"**/wallet/{W}#protect", timeout=20000)
+        print("ok  /security while connected opens your wallet page on Protect")
         b.close()
     print("security e2e: all passed")
 

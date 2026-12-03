@@ -1575,7 +1575,11 @@ const PANEL={"t-port":"p-port","t-alert":"p-alert","s-alert":"p-alert","t-act":"
 const TOP={"p-port":"t-port","p-alert":"t-alert","p-act":"t-alert","p-send":"t-trade","p-swap":"t-trade","p-req":"t-trade",
   "p-contacts":"t-contacts","p-chk":"t-contacts","p-prove":"t-contacts","p-clean":"t-clean"};
 const SECTION={"t-port":"overview","t-alert":"alerts","t-trade":"pay","t-contacts":"contacts","t-clean":"protect"};
-const SECTION_TAB=Object.fromEntries(Object.entries(SECTION).map(([k,v])=>[v,k]));
+// Every view has its own address after the #, so a reload or a bookmark comes back to exactly that view.
+const PANEL_HASH={"p-port":"overview","p-alert":"alerts","p-act":"history","p-send":"pay","p-swap":"swap","p-req":"request",
+  "p-contacts":"contacts","p-chk":"check","p-prove":"prove","p-clean":"protect"};
+const SECTION_TAB={overview:"t-port",alerts:"t-alert",history:"t-act",pay:"t-trade",swap:"t-swap",request:"t-req",
+  contacts:"t-contacts",check:"t-chk",prove:"t-prove",protect:"t-clean"};
 function select(id){
   const panel=PANEL[id], top=TOP[panel];
   for(const t of Object.keys(SECTION)) $(t).setAttribute("aria-selected", t===top);
@@ -1586,12 +1590,12 @@ function select(id){
   if(panel==="p-act" && H.wallet!==S.wallet) loadHistory();
   if(panel==="p-req"){ drawReqs(); pollReqs(); }
   if(panel==="p-prove"){ drawProofs(); pollProofs(); }
-  if(location.pathname.startsWith("/wallet/")) history.replaceState(null,"",location.pathname+"#"+SECTION[top]);
+  if(location.pathname.startsWith("/wallet/")) history.replaceState(null,"",location.pathname+"#"+PANEL_HASH[panel]);
 }
 
 window.addEventListener("hashchange",()=>{
   const t=SECTION_TAB[location.hash.slice(1)];
-  if(t && !$("results").hidden && $(t).getAttribute("aria-selected")!=="true") select(t);
+  if(t && !$("results").hidden && $(PANEL[t]).hidden) select(t);
 });
 
 // Contacts: the people this wallet really deals with, the ones you saved, and the ones who proved their address.
@@ -2796,11 +2800,14 @@ $("way-scan").addEventListener("click",()=>{ window.scrollTo({top:0,behavior:"sm
 const WALLET_PATH=(location.pathname.match(/^\/wallet\/([1-9A-HJ-NP-Za-km-z]{32,44})$/)||[])[1];
 if(WALLET_PATH){ $("wallet").value=WALLET_PATH; S.afterOpen=SECTION_TAB[location.hash.slice(1)]||null;
   silentReconnect().then(a=>open(WALLET_PATH, a===WALLET_PATH)); }
-else if(location.pathname==="/security") showSecurity();
 else if(PAY_CODE) showPay();
-else if(location.pathname==="/request") showRequest();
 else if(PROOF_CODE) showProof();
-else if(location.pathname==="/prove") showProve();
+else if(["/security","/request","/prove"].includes(location.pathname)){
+  // Standalone at once (they work without a wallet); connected, they belong to your wallet page.
+  ({"/security":showSecurity,"/request":showRequest,"/prove":showProve})[location.pathname]();
+  const go={"/security":"protect","/request":"request","/prove":"prove"}[location.pathname];
+  silentReconnect().then(a=>{ if(a) location.replace(`/wallet/${a}#${go}`); });
+}
 else if(location.pathname==="/sign") showSign();
 else if(location.pathname==="/extension") showExt();
 else if(location.pathname==="/attacks") showAttacks();
@@ -2816,7 +2823,8 @@ else{
 }
 // Anywhere else (not the proof and payment link pages, which sign with whichever wallet): show the remembered
 // connection in the header, so the button opens your wallet page.
-if(!WALLET_PATH && !PROOF_CODE && !PAY_CODE && !new URLSearchParams(location.search).get("wallet")) silentReconnect();
+if(!WALLET_PATH && !PROOF_CODE && !PAY_CODE && !["/security","/request","/prove"].includes(location.pathname)
+   && !new URLSearchParams(location.search).get("wallet")) silentReconnect();
 </script>
 </body>
 </html>

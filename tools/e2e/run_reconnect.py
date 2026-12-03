@@ -54,6 +54,12 @@ def main():
         assert mode(pg).lower() == "your wallet"
         print("ok  the header button opens your wallet page")
 
+        pg.goto("about:blank")
+        pg.goto(BASE + "/prove")                                     # connected: /prove belongs to your wallet page
+        pg.wait_for_url(f"**/wallet/{W}#prove", timeout=20000)
+        pg.wait_for_selector("#p-prove:not([hidden]) #pv-form", timeout=90000)
+        print("ok  /prove while connected opens your wallet page on Contacts › Ask to prove")
+
         pg.evaluate("location.hash='#contacts'")
         pg.wait_for_function("!document.getElementById('p-contacts').hidden", timeout=5000)
         print("ok  changing the # switches section (back button, links)")
