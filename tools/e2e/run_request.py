@@ -68,7 +68,7 @@ def main():
         marco.goto(link)
         marco.wait_for_selector(".py-amt", timeout=15000)
         assert marco.inner_text(".py-amt") == "0.25 USDC" and str(ANA.pubkey()) in marco.inner_text(".py-addr")
-        assert "signed by the wallet that receives the money" in marco.inner_text(".py-ok")
+        assert "Signed by the wallet that receives the money" in marco.inner_text(".py-ok") and "still checks the address" in marco.inner_text(".py-ok")
         marco.wait_for_selector("#py-qr svg", timeout=15000)
         marco.screenshot(path=str(OUT / "9-request-pay.png"))
         print("ok  Marco: amount, verified address and Solana Pay QR shown")
@@ -76,10 +76,10 @@ def main():
         marco.click("#py-browser")
         marco.wait_for_function("document.getElementById('send-to') && document.getElementById('send-to').value.length > 30", timeout=60000)
         assert marco.input_value("#send-to") == str(ANA.pubkey()) and marco.input_value("#send-amount") == "0.25"
-        assert "Paying a verified request" in marco.inner_text("#send-mode")
+        assert "Paying a signed request" in marco.inner_text("#send-mode")
         assert marco.is_visible("#send-to"), "the Send panel should be the one showing"
         marco.screenshot(path=str(OUT / "10-request-send-filled.png"))
-        print("ok  Marco: 'Pay with my wallet' opens Send filled in, labelled as a verified request")
+        print("ok  Marco: 'Pay with my wallet' opens Send filled in, labelled as a signed request")
 
         subprocess.run(["true"])  # the payment is marked below, from the host
         (OUT / "mark_paid.txt").write_text(code)

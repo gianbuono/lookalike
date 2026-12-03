@@ -3074,7 +3074,7 @@ function applyPayRequest(){
   const sel=$("send-token"), want=r.mint||"SOL";
   if(!r.tokenTouched && [...sel.options].some(o=>o.value===want)) sel.value=want;
   const held=[...sel.options].some(o=>o.value===want);
-  $("send-mode").innerHTML=`<b>Paying a verified request:</b> ${esc(r.amount)} ${esc(r.symbol)}${r.label?` for ${esc(r.label)}`:""} to ${esc(short(r.address))}, signed by that wallet.`+
+  $("send-mode").innerHTML=`<b>Paying a signed request:</b> ${esc(r.amount)} ${esc(r.symbol)}${r.label?` for ${esc(r.label)}`:""} to ${esc(short(r.address))}, signed by that wallet.`+
     (held||!S.port?"":` <span style="color:var(--warn)">This wallet doesn't hold ${esc(r.symbol)}.</span>`)+` Press Check to run the checks.`;
 }
 
