@@ -97,15 +97,19 @@ def test_sol_step_keeps_room_when_the_wallet_may_change_the_fee():
 
 def test_unlisted_tokens_are_shown_left_by_default_and_burnable_only_without_value():
     junk, priced = acct(amount="9"), acct(amount="9")
+    cheap = acct(amount="9")
     holdings = {junk["mint"]: {"symbol": "CATWIFI", "value_usd": None, "verdict": "UNKNOWN"},
-                priced["mint"]: {"symbol": "NEW", "value_usd": 4.0, "verdict": "UNKNOWN"}}
-    p = sweep.plan(SRC, [junk, priced], holdings, set(), set(), 0)
+                priced["mint"]: {"symbol": "NEW", "value_usd": 4.0, "verdict": "UNKNOWN"},
+                cheap["mint"]: {"symbol": "TINY", "value_usd": 0.056, "verdict": "UNKNOWN"}}
+    p = sweep.plan(SRC, [junk, priced, cheap], holdings, set(), set(), 0, sells=lambda m, raw: True)
     opts = {i["symbol"]: (i["action"], i["options"]) for i in p["items"]}
-    assert opts["CATWIFI"] == ("leave", ["leave", "move", "burn"]) and opts["NEW"] == ("leave", ["leave", "move"])
+    assert opts["CATWIFI"] == ("leave", ["leave", "move", "burn"])                 # no value: no swap, burnable
+    assert opts["NEW"] == ("leave", ["leave", "swap", "move"])                    # worth $1+: never burnable
+    assert opts["TINY"] == ("leave", ["leave", "swap", "move", "burn"])
     nv = sweep.burnable_unlisted(holdings)
     tx, done, _ = sweep.build_accounts_step(SRC, DEST, [junk, priced], set(), burn={junk["mint"], priced["mint"]},
                                             no_value=nv)
-    assert [(d["op"], d["mint"]) for d in done] == [("burn", junk["mint"])]      # a token with a value is never burned
+    assert [(d["op"], d["mint"]) for d in done] == [("burn", junk["mint"])]      # a token worth $1+ is never burned
 
 
 def test_crumbs_a_swap_leaves_are_burned_so_the_account_closes():
@@ -118,3 +122,23 @@ def test_crumbs_a_swap_leaves_are_burned_so_the_account_closes():
                                             burn={rest["mint"], real["mint"]}, no_value=dust)
     assert sorted(d["op"] for d in done) == ["burn", "move"]                      # crumbs burned, the real balance moved
     assert next(d for d in done if d["op"] == "burn")["mint"] == rest["mint"]
+
+
+def test_closes_and_burns_come_before_moves():
+    coin, empty = acct(amount="5"), acct()
+    tx, done, _ = sweep.build_accounts_step(SRC, DEST, [coin, empty], set(), move={coin["mint"]})
+    assert [d["op"] for d in done] == ["close", "move"]
+
+
+def test_unlisted_token_without_a_market_is_not_offered_a_swap():
+    nomarket = acct(amount="3200000000", decimals=5)
+    holdings = {nomarket["mint"]: {"symbol": "-", "value_usd": 0.056, "verdict": "UNKNOWN", "liquidity_usd": 803.0}}
+    it = sweep.plan(SRC, [nomarket], holdings, set(), set(), 0, sells=lambda m, raw: False)["items"][0]
+    assert it["sellable"] is False and it["options"] == ["leave", "move", "burn"]      # a pool alone isn't a market
+
+
+def test_crumbs_of_a_real_coin_default_to_burn():
+    crumb = acct(amount="190", decimals=2)
+    it = sweep.plan(SRC, [crumb], {crumb["mint"]: {"symbol": "$CWIF", "value_usd": 0.0, "verdict": "REAL"}},
+                    set(), set(), 0)["items"][0]
+    assert it["action"] == "burn" and it["options"][0] == "burn"

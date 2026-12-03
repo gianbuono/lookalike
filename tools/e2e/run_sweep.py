@@ -102,10 +102,15 @@ def main():
         pg.wait_for_selector("#sweep-box .sw-sel", timeout=120000)
         text = pg.inner_text("#sweep-box")
         assert f"Sweep {OLD[:4]}" in text and "This wallet gets" in text and "ends at zero SOL" in text, text
-        assert "not listed on CoinGecko" in text and "not listed" in pg.inner_text("#sweep-box .sw-list")
+        assert "not listed on CoinGecko" in text and " · not listed" in text
+        # the SOL is a choice too: leave it, and the old wallet keeps it
+        pg.select_option("#sw-sol", "leave")
+        assert "keeps its SOL" in pg.inner_text("#sweep-box .sw-sum")
+        pg.select_option("#sw-sol", "move")
+        assert "ends at zero SOL" in pg.inner_text("#sweep-box .sw-sum")
         n_swap = pg.evaluate("Object.values(SW.choice).filter(a => a === 'swap').length")
         assert n_swap > 0
-        first = pg.locator("#sweep-box .sw-sel").first
+        first = pg.locator("#sweep-box .sw-sel[data-sw-mint]").first
         first.select_option("leave")
         assert pg.evaluate("Object.values(SW.choice).filter(a => a === 'swap').length") == n_swap - 1
         pg.screenshot(path=str(OUT / "sweep-plan.png"), full_page=True)

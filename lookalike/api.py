@@ -803,7 +803,16 @@ def sweep_plan(source: str, to: str):
                       if a["address"] == str(solana_tx.ata(dest, solana_tx.Pubkey.from_string(a["mint"]),
                                                            solana_tx.Pubkey.from_string(a["program"])))}
         lamports = solana_tx.rpc("getBalance", [source])["value"]
-        p = sweep_mod.plan(source, accts, holdings, _fake_mints(source), dest_mints, lamports)
+        def sells(mint, raw, n=[0]):
+            """Whether this token can be sold for SOL right now (a Jupiter quote), for at most 10 per plan."""
+            n[0] += 1
+            if n[0] > 10:
+                return False
+            try:
+                return int(jupiter.quote(mint, jupiter.WSOL, raw).get("outAmount") or 0) > 0
+            except Exception:
+                return False
+        p = sweep_mod.plan(source, accts, holdings, _fake_mints(source), dest_mints, lamports, sells=sells)
     except RuntimeError as e:
         raise HTTPException(502, _net(e))
     for it in p["items"]:

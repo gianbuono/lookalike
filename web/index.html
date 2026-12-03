@@ -1815,7 +1815,7 @@ document.addEventListener("click",e=>{
 });
 
 /* ---------- sweep an old wallet into this one (#55): only the old wallet signs, everything lands here ---------- */
-const SW={dest:null, w:null, acct:null, source:null, plan:null, choice:{}, busy:false, ran:false, signed:0, edits:false};
+const SW={dest:null, w:null, acct:null, source:null, plan:null, choice:{}, sol:"move", busy:false, ran:false, signed:0, edits:false};
 const SW_LABEL={swap:"Swap to SOL", move:"Move as it is", burn:"Burn (fake)", leave:"Leave it"};
 function renderSweep(){
   const box=$("sweep-box");
@@ -1843,7 +1843,7 @@ async function sweepConnect(w){
   $("sweep-box").innerHTML=`<p class="sub"><span class="spin" aria-hidden="true"></span> Reading ${short(a.address)}: its coins, deposits and SOL…</p>`;
   try{
     SW.plan=await api(`/api/sweep/${a.address}?to=${SW.dest}`);
-    SW.choice=Object.fromEntries(SW.plan.items.map(i=>[i.mint,i.action]));
+    SW.choice=Object.fromEntries(SW.plan.items.map(i=>[i.mint,i.action])); SW.sol="move";
     drawSweepPlan();
   }catch(e){ SW.plan=null; renderSweep(); $("sw-err").textContent=e.message; }
 }
@@ -1855,19 +1855,21 @@ function drawSweepPlan(){
   const shown=known.slice(0,40).concat(unl.filter(i=>c[i.mint]!=="leave"), unl.filter(i=>c[i.mint]==="leave").slice(0,15));
   const quiet=p.items.length-shown.length, swaps=of("swap"), moves=of("move"), burns=of("burn");
   const closing=p.empties.count+swaps.length+moves.length+burns.length;
-  const steps=swaps.length+Math.max(1,Math.ceil(closing/6))+1;
-  const parts=[`<b>${(p.sol_lamports/1e9).toFixed(4)} SOL</b> it holds`];
+  const steps=swaps.length+(closing?Math.ceil(closing/6):0)+(SW.sol==="move"?1:0);
+  const parts=SW.sol==="move"?[`<b>${(p.sol_lamports/1e9).toFixed(4)} SOL</b> it holds`]:[];
   if(swaps.length) parts.push(`${usd(val(swaps))} of coins swapped to SOL`);
   if(moves.length) parts.push(`${moves.length} coin${moves.length>1?"s":""} as they are (${usd(val(moves))})`);
   if(closing) parts.push(`the deposits of ${closing} account${closing>1?"s":""} it closes`);
   $("sweep-box").innerHTML=`<h3 class="ch-title">Sweep ${short(p.source)} into this wallet</h3>
     <p>Everything goes to <b>${short(SW.dest)}</b>, the wallet you're logged in with. ${esc(SW.w.name)} asks you to approve each step as ${short(p.source)}; each one is checked and simulated first.</p>
-    ${shown.length?`<div class="sw-list">${shown.map(i=>`<div class="lo-row"><span class="lo-t"><b>${esc(i.symbol)}</b> <span class="sub">${amt(i.ui_amount)}${i.verdict==="REAL"?"":i.verdict==="UNKNOWN"?" · not listed":" · fake"}</span></span><span class="lo-v">${i.value_usd!=null?usd(i.value_usd):""}</span>
-      <select class="sw-sel" data-sw-mint="${esc(i.mint)}" aria-label="What to do with ${esc(i.symbol)}">${i.options.map(o=>`<option value="${o}"${c[i.mint]===o?" selected":""}>${o==="burn"&&i.verdict==="UNKNOWN"?"Burn (no value)":SW_LABEL[o]}</option>`).join("")}</select></div>`).join("")}</div>`:""}
+    <div class="sw-list"><div class="lo-row"><span class="lo-t"><b>SOL</b> <span class="sub">${(p.sol_lamports/1e9).toFixed(4)}</span></span><span class="lo-v"></span>
+      <select class="sw-sel" id="sw-sol" aria-label="What to do with the SOL"><option value="move"${SW.sol==="move"?" selected":""}>Move to this wallet</option><option value="leave"${SW.sol==="leave"?" selected":""}>Leave it</option></select></div></div>
+    ${shown.length?`<div class="sw-list">${shown.map(i=>`<div class="lo-row"><span class="lo-t"><b>${esc(i.symbol)}</b> <span class="sub">${amt(i.ui_amount)}${i.verdict==="REAL"?(i.value_usd!=null&&i.value_usd<0.01?" · crumbs, worth under a cent":""):i.verdict==="UNKNOWN"?` · not listed${i.value_usd?(i.sellable?" · sells for SOL":" · no market to sell it"):" · no value"}`:" · fake"}</span></span><span class="lo-v">${i.value_usd!=null?usd(i.value_usd):""}</span>
+      <select class="sw-sel" data-sw-mint="${esc(i.mint)}" aria-label="What to do with ${esc(i.symbol)}">${i.options.map(o=>`<option value="${o}"${c[i.mint]===o?" selected":""}>${o!=="burn"?SW_LABEL[o]:i.verdict==="UNKNOWN"?(i.value_usd?`Burn (worth ${usd(i.value_usd)})`:"Burn (no value)"):i.verdict==="REAL"?"Burn (under a cent)":SW_LABEL[o]}</option>`).join("")}</select></div>`).join("")}</div>`:""}
     ${unl.length?`<p class="sub">Tokens not listed on CoinGecko stay in the old wallet unless you choose otherwise, so no unknown token lands in this one.${quiet?` ${quiet} more stay without being shown.`:""}</p>`:""}
     ${p.stuck.length?`<p class="sub">${p.stuck.length} account${p.stuck.length>1?"s":""} can't be touched: frozen by the coin's creator, or controlled by someone else.</p>`:""}
-    <p class="sw-sum">This wallet gets: ${parts.join(", ")}. The old wallet pays the network fees and ends at zero SOL, or keeps 0.001 SOL if ${esc(SW.w.name)} adds to the fee as it signs.</p>
-    <div class="prot-act"><button class="btn" type="button" id="sw-go">Start: about ${steps} approval${steps>1?"s":""} in ${esc(SW.w.name)}</button><button class="mini" type="button" id="sw-cancel">Cancel</button><button class="mini" type="button" id="sw-stop" hidden>Stop</button></div>
+    <p class="sw-sum">${parts.length?`This wallet gets: ${parts.join(", ")}.`:"Nothing comes to this wallet with these choices."} ${SW.sol==="move"?`The old wallet pays the network fees and ends at zero SOL, or keeps 0.001 SOL if ${esc(SW.w.name)} adds to the fee as it signs.`:"The old wallet keeps its SOL, less the network fees of these steps."}</p>
+    <div class="prot-act"><button class="btn" type="button" id="sw-go"${steps?"":" disabled"}>${steps?`Start: about ${steps} approval${steps>1?"s":""} in ${esc(SW.w.name)}`:"Nothing to do with these choices"}</button><button class="mini" type="button" id="sw-cancel">Cancel</button><button class="mini" type="button" id="sw-stop" hidden>Stop</button></div>
     <div id="sw-steps" aria-live="polite"></div>`;
 }
 async function sweepSign(b64, el, title){
@@ -1911,7 +1913,11 @@ async function runSweep(){
       stopped();
       const el=line(`<span class="spin" aria-hidden="true"></span> Swap ${esc(i.symbol)} to SOL: checking…`);
       let d=null; try{ d=await api("/api/swap/prepare", POST({sender:p.source, input_mint:i.mint, output_mint:"SOL", amount:i.ui_amount, acknowledge:false})); }catch(e){}
-      if(!d?.transaction){ move.add(i.mint); el.innerHTML=`${esc(i.symbol)} can't be swapped right now: it moves as it is instead.`; continue; }
+      if(!d?.transaction){
+        // A listed coin moves as it is instead; an unlisted one stays, so no unknown token lands in this wallet.
+        if(i.verdict==="REAL"){ move.add(i.mint); el.innerHTML=`${esc(i.symbol)} can't be swapped right now: it moves as it is instead.`; }
+        else el.innerHTML=`${esc(i.symbol)} can't be swapped (no market): it stays in the old wallet. You can burn it instead.`;
+        continue; }
       if(!await sweepSign(d.transaction, el, `Swap ${esc(i.symbol)} to SOL`)) throw new Error("step");
       // A swap can leave crumbs: worth under a cent they're burned so the account closes, else they're moved.
       burn.add(i.mint); move.add(i.mint);
@@ -1929,6 +1935,7 @@ async function runSweep(){
     }
     // Exact zero only once this wallet has signed a step here without changing it; else keep a little room.
     stopped();
+    if(SW.sol==="leave"){ finished=true; line(`<b>Done.</b> The old wallet kept its SOL, as you chose.`).classList.add("ok"); return; }
     const el=line(`<span class="spin" aria-hidden="true"></span> Preparing the last step: the SOL…`);
     const d=await api("/api/sweep/prepare", POST({source:p.source, to:SW.dest, step:"sol", exact:SW.signed>0 && !SW.edits}));
     if(!d.transaction) el.remove();
@@ -1956,7 +1963,10 @@ document.addEventListener("click",e=>{
   if(e.target.closest("#sw-cancel")){ SW.plan=null; SW.ran=false; renderSweep(); }
   if(e.target.closest("#sw-stop")){ SW.halt=true; SW.onStop?.(); }
 });
-document.addEventListener("change",e=>{ const s=e.target.closest("[data-sw-mint]"); if(s && !SW.busy){ SW.choice[s.dataset.swMint]=s.value; drawSweepPlan(); } });
+document.addEventListener("change",e=>{
+  if(SW.busy) return;
+  if(e.target.id==="sw-sol"){ SW.sol=e.target.value; return drawSweepPlan(); }
+  const s=e.target.closest("[data-sw-mint]"); if(s){ SW.choice[s.dataset.swMint]=s.value; drawSweepPlan(); } });
 
 /* ---------- reclaim SOL (#5) ---------- */
 async function loadReclaim(){
