@@ -229,7 +229,7 @@ footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-ins
 /* Solana palette: the purple-to-green gradient is the foil for what's genuine and for the brand; red only
    for counterfeits and danger; amber only for warnings; ink and greys for everything else. */
 :root{
-  --bg:#08090f; --surface:#0f1119; --raised:#151824; --ink:#eef0f7; --muted:#9a9fb3; --faint:#666b80;
+  --bg:#08090f; --surface:#0f1119; --raised:#151824; --ink:#eef0f7; --muted:#9a9fb3; --faint:#7d8297;
   --line:#1e2130; --line-strong:#2b2f42;
   --accent:#b18cff; --accent-soft:rgba(153,69,255,.12);
   --fake:#ff5a5f; --fake-soft:rgba(255,90,95,.11); --real:#14f195; --real-soft:rgba(20,241,149,.10);
@@ -240,9 +240,9 @@ footer{max-width:1080px;margin:0 auto;padding:1.25rem max(16px,env(safe-area-ins
   color-scheme:dark;
 }
 :root[data-theme="light"]{
-  --bg:#f1f0f6; --surface:#ffffff; --raised:#f6f5fa; --ink:#0d0f18; --muted:#545869; --faint:#818597;
+  --bg:#f1f0f6; --surface:#ffffff; --raised:#f6f5fa; --ink:#0d0f18; --muted:#545869; --faint:#6b6f80;
   --line:#e0dfe8; --line-strong:#cdccd9; --accent:#7a2ff0; --accent-soft:rgba(122,47,240,.08);
-  --fake:#d3262e; --fake-soft:rgba(211,38,46,.08); --real:#0c9e62; --real-soft:rgba(12,158,98,.09);
+  --fake:#d3262e; --fake-soft:rgba(211,38,46,.08); --real:#0a7f4f; --real-soft:rgba(12,158,98,.09);
   --warn:#9a6200; --warn-soft:rgba(154,98,0,.08);
   --holo:linear-gradient(110deg,#7a2ff0 0%,#0fb37a 50%,#7a2ff0 100%);
   --wave:rgba(80,50,160,.05); --glow1:rgba(122,47,240,.08); --glow2:rgba(15,179,122,.06);
@@ -272,7 +272,7 @@ body{
 .pill{background:transparent;border:1px solid var(--line-strong);color:var(--muted);font-family:var(--mono);letter-spacing:.08em}
 
 /* buttons: the primary action wears the foil */
-.btn{border:0;background:var(--holo);background-size:220% 100%;color:#fff;font-weight:700;animation:foil 12s linear infinite;box-shadow:0 0 0 1px rgba(255,255,255,.06) inset,0 6px 24px -10px rgba(153,69,255,.55)}
+.btn{border:2px solid transparent;background:linear-gradient(#6d28d9,#6d28d9) padding-box,var(--holo) border-box;background-size:100% 100%,220% 100%;color:#fff;font-weight:700;animation:foil 12s linear infinite;box-shadow:0 0 0 1px rgba(255,255,255,.06) inset,0 6px 24px -10px rgba(153,69,255,.55)}
 .btn:hover{filter:brightness(1.07)}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line-strong);animation:none;box-shadow:none}
 .btn.sm#connect{background:var(--holo);background-size:220% 100%}
@@ -500,6 +500,11 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .seg .seg-link:hover{color:var(--ink)}
 .send-req{margin:.2rem 0 .6rem;font-size:.84rem}
 .wgrid .tabs{margin-bottom:.8rem}
+@media (max-width:560px){
+  .whead .id{flex:1 1 200px}
+  .whead-acts{flex-basis:100%;justify-content:flex-start}
+  .wgrid .tabs{scroll-snap-type:x proximity;-webkit-mask-image:linear-gradient(90deg,#000 86%,transparent);mask-image:linear-gradient(90deg,#000 86%,transparent)}
+}
 @media (min-width:900px){
   .wgrid{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;align-items:start}
   .wgrid>.tabs{flex-direction:column;position:sticky;top:76px;margin:0;overflow:visible}
@@ -609,7 +614,7 @@ details.alert>summary:hover{background:var(--raised)}
 .lo-row .lo-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.88rem}
 .lo-row .lo-v{flex:none;font-weight:600;font-size:.88rem}
 #sweep-box .sw-list{margin:.6rem 0}
-#sweep-box .sw-sel{flex:none;max-width:9.5rem;font:inherit;font-size:.8rem;padding:.3rem .4rem;border-radius:8px;border:1px solid var(--line);background:var(--raised);color:var(--text)}
+#sweep-box .sw-sel{flex:none;max-width:9.5rem;font:inherit;font-size:.8rem;padding:.3rem .4rem;border-radius:8px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
 #sweep-box .sw-sum{font-size:.9rem;margin:.6rem 0}
 #sweep-box .sw-step{font-size:.86rem;padding:.4rem 0;border-top:1px solid var(--line)}
 #sweep-box .sw-step.ok{color:var(--real)} #sweep-box .sw-step.bad{color:var(--fake)}
@@ -795,7 +800,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
   <button class="theme-btn" type="button" id="theme-btn" aria-label="Switch to light mode"></button>
   <div style="position:relative">
     <button class="btn sm" type="button" id="connect">Connect<span class="cw-name"> wallet</span></button>
-    <div id="wallet-pick" class="picker" role="menu" aria-label="Choose a wallet" hidden></div>
+    <div id="wallet-pick" class="picker" role="group" aria-label="Choose a wallet" hidden></div>
   </div>
 </div></header>
 
@@ -837,7 +842,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     <div class="panel atk-paid" id="atk-paid"></div>
     <div class="panel atk-list">
       <h2 class="atk-bar">Attempts, newest first <small id="atk-upd"></small></h2>
-      <div id="atk-stream" aria-live="polite"><div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Reading the stream…</span></div></div>
+      <div id="atk-stream"><div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Reading the stream…</span></div></div>
     </div>
     <p class="atk-how"><b>How it works.</b> Each fake address exists to send dust or a bait token to people. A fake's own history, read from CoinGecko's on-chain API, lists every wallet it targeted. Each of those wallets' histories reveals more fakes, from other bots. If a wallet a fake targeted later sends it real value, that is a phished payment: it shows here in red, valued at CoinGecko prices. Times are when the bait landed on chain. The tracker runs at a gentle, fixed pace, so the stream fills over hours, not seconds.</p>
   </section>
@@ -902,7 +907,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <p class="sub"><b>Why a zip?</b> Timing: Chrome Web Store reviews take days, and we wanted it in your hands now. The store submission is in progress; once it's approved, installing will be one click. Same code either way, and it's in our repository.</p>
       <h3>Protect this browser</h3>
       <p id="ext-state" class="sub">Extension not detected yet. Install it, then reload this page.</p>
-      <div class="field"><input id="ext-wallet" autocomplete="off" spellcheck="false" placeholder="Your Solana wallet address (public, never keys)">
+      <div class="field"><input id="ext-wallet" aria-label="Your Solana wallet address" autocomplete="off" spellcheck="false" placeholder="Your Solana wallet address (public, never keys)">
         <button class="btn" id="ext-protect" type="button" disabled>Protect this wallet</button></div>
       <div class="err" id="ext-err" role="alert"></div>
       <p class="sub">The extension tells Lookalike only an address you copy or paste, or a transaction a site asks your wallet to sign, and only at that moment. Never your browsing. <a href="/privacy">Privacy</a></p>
@@ -983,7 +988,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <div class="panel sec">
         <h2><span class="lv-n sec-n">1</span>Who can move your tokens</h2>
         <p>Apps sometimes ask for permission to move your tokens later (an order, a recurring buy). Drainers ask for the same thing. See every token permission, who holds it, and revoke one or all.</p>
-        <div class="field"><input id="sec-wallet" autocomplete="off" spellcheck="false" placeholder="Your wallet address (public)"><button class="btn" type="button" id="sec-go">Run the checkup</button></div>
+        <div class="field"><input id="sec-wallet" aria-label="Your wallet address" autocomplete="off" spellcheck="false" placeholder="Your wallet address (public)"><button class="btn" type="button" id="sec-go">Run the checkup</button></div>
         <div class="err" id="sec-err" role="alert"></div>
         <p class="sub">It also lists fake coins you can burn (getting their deposit back) and powers you can't revoke. Seeing is free with no wallet; revoking and burning need your wallet's approval.</p>
       </div>
@@ -1181,7 +1186,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       </div>
       <div class="whead-acts"><button class="chip" type="button" id="scan-other" hidden>Scan another wallet</button><button class="chip" type="button" id="rescan">Refresh</button></div>
     </div>
-    <div class="summary" id="summary" role="status"></div>
+    <div class="summary" id="summary"></div>
     <div class="wgrid">
     <div class="tabs" role="tablist" aria-label="Wallet">
       <button class="tab" role="tab" id="t-port" aria-controls="p-port">Overview</button>
@@ -1214,7 +1219,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       </div>
     </div>
 
-    <div id="p-chk" role="tabpanel" aria-labelledby="t-trade" hidden>
+    <div id="p-chk" role="tabpanel" aria-labelledby="t-contacts" hidden>
       <form class="panel" id="check-form" novalidate>
         <p>For an address someone just sent you, or one you copied and aren't sure about. We compare it with this wallet's real contacts, and if it's a program, we check the contract: what it is and who can change it. Paying someone new? <a href="/prove">Ask them to prove it's their wallet</a>.</p>
         <div class="field">
