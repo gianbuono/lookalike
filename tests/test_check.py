@@ -48,3 +48,14 @@ def test_a_fake_mint_usdc_airdrop_is_bait_not_value():
 
 def test_a_contact_you_saved_stays_known():
     assert check_address([t("out", REAL)], REAL, saved_contacts={REAL})["verdict"] == "known"
+
+
+
+def test_a_twin_saved_through_a_signature_is_still_the_twin():
+    # QA round: a poisoner can sign a payment request or a proof for the twin; saving it must not invert detection
+    from lookalike.detect import find_lookalikes
+    hist = [t("out", REAL), dust(FAKE, 2)]
+    r = check_address(hist, FAKE, saved_contacts={FAKE})
+    assert r["verdict"] == "fake" and r["imitates"] == REAL
+    assert check_address(hist, REAL, saved_contacts={FAKE})["verdict"] == "known"
+    assert find_lookalikes(hist, saved_contacts={FAKE})[0].verdict == "ask"

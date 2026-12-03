@@ -40,6 +40,17 @@ def _rule_verdict(transfers, address, saved_contacts, bait_tokens):
                     "reason": "only ever sent dust, appeared after the contact it copies"}
 
     c = contacts.get(address)
+    if address in saved_contacts and c and c.only_dust_in and not c.moved_value:
+        # Saved (or "verified" by a signature, which a twin's owner can give) yet it only ever sent dust, and it
+        # copies someone this wallet really paid: that's the twin pattern, whatever it was saved as.
+        for x in contacts.values():
+            if x.address != address and x.moved_value and not x.only_dust_in:
+                p, q = _shared(address, x.address)
+                if p >= 3 and q >= 3:
+                    return {"verdict": "fake", "imitates": x.address, "confidence": "high" if p >= 4 and q >= 4 else "low",
+                            "delay_s": None, "paid_before": False,
+                            "reason": "only ever sent dust, and copies a contact you really paid (it was saved, but "
+                                      "a twin's owner can sign for it)"}
     if address in saved_contacts or (c and c.moved_value and not c.only_dust_in):
         return {"verdict": "known", "sent_to": c.n_out if c else 0, "received_from": c.n_in if c else 0,
                 "last_seen": c.last_seen.isoformat() if c else None,

@@ -143,9 +143,15 @@ def _groups(addresses, k):
 def _judge(members, saved, confidence):
     members = sorted(members, key=lambda c: c.first_seen)
     saved_here = [c for c in members if c.address in saved]
-    if len(saved_here) == 1:
+    valued = [c for c in members if c.moved_value and not c.only_dust_in]
+    # A saved address only wins if the history doesn't say otherwise: a twin's owner can sign a proof or a
+    # payment request (they hold its key), so a saved one that only ever sent dust, next to a contact that
+    # moved real value, is a question for the person, never "the original".
+    if len(saved_here) == 1 and (saved_here[0] in valued or not valued):
         original = saved_here[0]
         fakes = [c for c in members if c is not original]
+    elif len(saved_here) == 1:
+        return Finding(confidence, "ask", None, [], members)
     else:
         valued = [c for c in members if c.moved_value and not c.only_dust_in]
         dusty = [c for c in members if c.only_dust_in]

@@ -43,3 +43,12 @@ def test_a_program_is_not_a_person():
 def test_a_verified_contact_says_so():
     r = run(ANA, verified={ANA: "Ana"})
     assert r["kind"] == "verified" and r["label"] == "Verified · Ana"
+
+
+
+def test_a_known_twin_wins_over_verified():
+    from lookalike.guard import guard
+    tw = "9b6fWUGrDdcN1dCmVfxY1sr69oy985eMgogeD7NHqn7J"
+    r = guard(tw, wallets={}, contacts={}, history=None, check=None, verified={tw: "Bob"},
+              known_twin=lambda a: {"imitates": "9b6fc49Jrwu3nRNBHw4vo4UuJy2QWKpqxKFtnEadqn7J", "targets": 9})
+    assert r["kind"] == "known_twin" and r["level"] == "block"

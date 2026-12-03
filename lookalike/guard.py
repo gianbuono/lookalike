@@ -32,12 +32,7 @@ def guard(address, wallets, contacts, *, history, check, known_twin=None, contra
         return {"address": address, "kind": "own", "level": "ok", "label": f"Your {wname(address)}",
                 "detail": "This is one of the wallets this browser protects.", "wallet": address}
 
-    if verified and address in verified:      # proved by its owner's signature (#39)
-        who = verified[address] or "a contact"
-        return {"address": address, "kind": "verified", "level": "ok", "label": f"Verified · {who}",
-                "detail": f"{who} proved this address is theirs by signing with it. Still check you sent the "
-                          "request to the right person."}
-
+    # A known twin is checked before "verified": a twin's owner holds its key, so they can sign a proof too.
     if known_twin:
         t = known_twin(address)
         if t:
@@ -46,6 +41,12 @@ def guard(address, wallets, contacts, *, history, check, known_twin=None, contra
                     "label": f"Known twin{' of ' + _short(t['imitates']) if t.get('imitates') else ''}",
                     "detail": f"Lookalike's attack tracker caught this address planting bait in {t.get('targets', 0)} "
                               f"wallets.{imit} Don't send to it.", "imitates": t.get("imitates")}
+
+    if verified and address in verified:      # proved by its owner's signature (#39)
+        who = verified[address] or "a contact"
+        return {"address": address, "kind": "verified", "level": "ok", "label": f"Verified · {who}",
+                "detail": f"{who} proved this address is theirs by signing with it. Still check you sent the "
+                          "request to the right person."}
 
     if contract:
         try:

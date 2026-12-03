@@ -3050,7 +3050,7 @@ async function showPay(){
     <div class="py-amt">${esc(r.amount)} ${esc(r.symbol)}</div>
     ${r.note?`<p style="margin:0">${esc(r.note)}</p>`:""}
     <p style="margin:.6rem 0 .2rem">To this wallet:</p><div class="py-addr">${esc(r.address)}</div>
-    <p class="py-ok">✓ Verified: this request was signed by the wallet that receives the money. It's not an address copied from anyone's history.</p>
+    <p class="py-ok">✓ Signed by the wallet that receives the money: whoever made this link holds that wallet. When you pay, Lookalike still checks the address against your own history, in case it copies someone you pay.</p>
     <div class="py-ways">
       <div><h3>Pay from this browser</h3><p class="sub">Connect your wallet: Lookalike fills in the send, checks it and simulates it first.</p><button class="btn sm" type="button" id="py-browser">Pay with my wallet</button></div>
       <div><h3>Pay from your phone</h3><p class="sub">Scan with your wallet app's scanner (Solana Pay).</p><div class="qr" id="py-qr"></div></div>
@@ -3059,7 +3059,8 @@ async function showPay(){
   drawQR(payUrl(r), "py-qr");
   $("py-browser").addEventListener("click",()=>{
     S.payReq={...r};
-    const v=verifiedMap(); v[r.address]={name:r.label?`request for ${r.label}`:"payment request", at:r.created}; localStorage.setItem(VKEY, JSON.stringify(v));
+    // A request's signature proves only that the requester holds this wallet's key (a twin's owner holds the
+    // twin's): it never makes the address a verified contact. Send still checks it against your history.
     $("pay-view").hidden=true; $("scan-form").hidden=false; connect();
   });
   const tick=async()=>{ try{ const n=await api(`/api/request/${PAY_CODE}`); if(n.status==="paid"){ track("request_paid"); return showPay(); } }catch(e){} payTimer=setTimeout(tick,5000); };
