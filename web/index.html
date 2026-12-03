@@ -544,6 +544,55 @@ details.alert>summary:hover{background:var(--raised)}
 
 @media (prefers-reduced-motion:reduce){ .livedot,.atk.fresh{animation:none!important} }
 @media (prefers-reduced-motion:reduce){ .hero-rosette,.holo-text,.btn,.v-REAL,.status.bad::after{animation:none!important} }
+.offer{margin-top:1.4rem}
+.proof{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.proof>div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:.8rem .95rem}
+.proof b{display:block;font:700 1.35rem var(--display);letter-spacing:-.01em}
+.proof span{display:block;font-size:.8rem;color:var(--muted);margin-top:.1rem}
+h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
+.ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.way{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1.05rem 1.1rem}
+.way.hi{border-color:color-mix(in srgb,var(--real) 45%,var(--line))}
+.way-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem}
+.way .ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--real-soft);color:var(--real)}
+.way .tag{font-size:.72rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.way h3{font:700 1.05rem var(--display);margin:0 0 .25rem}
+.way>p{margin:0 0 .6rem;font-size:.88rem;color:var(--muted)}
+.way ul{margin:0 0 1rem;padding-left:1.05rem;font-size:.86rem;display:grid;gap:.3rem;flex:1}
+.way .btn{align-self:flex-start;text-decoration:none}
+.also{margin:.9rem 0 0;font-size:.86rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:.4rem .5rem;align-items:center}
+.also b{color:var(--ink)}
+.also span{padding:.15rem .55rem;border:1px solid var(--line);border-radius:999px}
+.stops .vs{grid-template-columns:1fr}
+.grid6{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.grid6>div,.how4>div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:.9rem 1rem}
+.grid6 b,.how4 b{display:block;font:600 .93rem var(--display);margin-bottom:.2rem}
+.grid6 p,.how4 p{margin:0;font-size:.85rem;color:var(--muted)}
+.grid6 em{display:block;font-style:normal;font-size:.84rem;margin-top:.45rem;color:var(--real);font-weight:500}
+.how4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.evid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:1.4rem}
+.evid a{display:block;padding:1rem 1.1rem;text-decoration:none;color:inherit;border:1px solid var(--line);border-radius:var(--r)}
+.evid a:hover{border-color:var(--line-strong)}
+.evid b{font:700 1rem var(--display);margin-left:.3rem}
+.evid a>span:last-child{display:block;font-size:.86rem;color:var(--muted);margin-top:.25rem}
+.newhere{margin-top:1rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:.9rem 1.05rem}
+.newhere>b{font:700 .98rem var(--display)}
+.newhere ol{list-style:none;margin:.55rem 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;font-size:.87rem;color:var(--muted)}
+.newhere li{display:grid;grid-template-columns:24px 1fr;gap:.5rem;align-items:start}
+.newhere li>span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--real-soft);color:var(--real);font:700 .78rem var(--body)}
+.newhere li b{color:var(--ink)}
+.gloss{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
+.gloss>div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:.75rem .95rem}
+.gloss dt{font:600 .9rem var(--display)} .gloss dd{margin:.2rem 0 0;font-size:.85rem;color:var(--muted)}
+.faq{display:grid;gap:8px}
+.faq details{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:.7rem .95rem}
+.faq summary{cursor:pointer;font-weight:600;font-size:.92rem}
+.faq p{margin:.45rem 0 0;font-size:.87rem;color:var(--muted)}
+@media (max-width:900px){.gloss{grid-template-columns:1fr 1fr}}
+@media (max-width:620px){.gloss,.newhere ol{grid-template-columns:1fr}}
+.never{margin:1.2rem 0 0;font-size:.86rem;color:var(--muted)} .never b{color:var(--ink)}
+@media (max-width:900px){.ways,.grid6{grid-template-columns:1fr 1fr}.how4,.proof{grid-template-columns:1fr 1fr}.ways .way.hi{grid-column:1/-1}}
+@media (max-width:620px){.ways,.grid6,.how4,.evid{grid-template-columns:1fr}.proof b{font-size:1.15rem}}
 .sg{display:grid;gap:.45rem;padding:1rem 1.1rem}
 .sg label{font-weight:600;font-size:.86rem}
 .sg textarea{width:100%;font:500 .86rem/1.4 var(--mono,ui-monospace,monospace);padding:.7rem .8rem;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical;min-height:4.2rem;box-sizing:border-box}
@@ -593,12 +642,12 @@ details.alert>summary:hover{background:var(--raised)}
   <form class="search" id="scan-form" novalidate>
     <canvas class="hero-rosette" id="hero-rosette" aria-hidden="true"></canvas>
     <h1>A <span class="holo-text">shield</span> for your Solana wallet.</h1>
-    <p class="sub">Lookalike stands between you and the wallet you already use. It finds the fake addresses and fake tokens planted in your history, and checks every send and swap before your wallet signs. Your keys never leave your wallet. Scan any wallet for free by pasting its address; connect only to send, swap or reclaim.</p>
+    <p class="sub">Scammers copy the addresses you send money to and slip the copies into your wallet's history. Some websites ask your wallet to approve far more than they show. Lookalike checks who you're paying and what you're approving, before you confirm. It never touches your keys, and you don't need an account.</p>
     <div class="field">
       <input id="wallet" aria-label="Solana wallet address" autocomplete="off" spellcheck="false" placeholder="Paste your Solana address: no connecting needed">
       <button class="btn" id="scan-btn" type="submit">Free scan</button>
     </div>
-    <div class="freecheck"><b>Free scan, no connecting:</b> see the fakes planted in your wallet and how much SOL is stuck in empty token accounts. Connect only when you want it back.</div>
+    <div class="freecheck"><b>Start with a free scan, nothing to connect:</b> paste your wallet's address (it's public, like a bank account number) and see what scammers have already planted.</div>
     <details class="howscan"><summary>Where do I find my address? What does the scan do?</summary>
       <p><b>Your address:</b> in your wallet app, tap your account name or <i>Receive</i>, and copy it. It's public: sharing it can't move your money.</p>
       <p><b>What we check:</b> the wallet's recent public transfers, read from CoinGecko's on-chain data, for look-alike addresses planted next to your contacts, fake and bait tokens, and SOL stuck in empty accounts. It takes 10 to 30 seconds. Nothing is signed and nothing is stored about you.</p>
@@ -608,7 +657,7 @@ details.alert>summary:hover{background:var(--raised)}
       <button class="chip" type="button" data-sample="8N2ssXZGJbvVLszanERuCJpLZd2nuADgpZwLkDDxwNnS">24 fake addresses</button>
       <button class="chip" type="button" data-sample="D1XkpG4C34xGrtwiEDL6evUBVRwy8U2PwmjV73Dp2vyt">7 fake tokens</button>
     </div>
-    <div class="seelive"><span class="livedot" style="display:inline-block;margin-right:.35rem" aria-hidden="true"></span>See it happen: <a href="/attacks">poisoning attempts on Solana, live</a></div>
+    <div class="seelive">Or <a href="/sign">check a link or transaction</a> · <a href="/extension">get the extension</a> · <span class="livedot" style="display:inline-block;margin:0 .3rem 0 .1rem" aria-hidden="true"></span><a href="/attacks">see attacks live</a></div>
   </form>
 
   <section id="attacks-view" hidden aria-labelledby="atk-title">
@@ -706,41 +755,100 @@ details.alert>summary:hover{background:var(--raised)}
     </div>
   </section>
 
-  <section class="tiles" id="landing" aria-label="What Lookalike does">
-    <div class="tile"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></div>
-      <h3>Get your SOL back</h3><p>Every token you've held left a small deposit behind. Most wallets have some stuck; Lookalike returns it free.</p></div>
-    <div class="tile"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg></div>
-      <h3>Alerts</h3><p>Each time a bot copied one of your contacts or sent you a fake token, with when and how.</p></div>
-    <div class="tile"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12h2"/></svg></div>
-      <h3>Portfolio</h3><p>Every token you hold, valued with CoinGecko and checked: real, impersonator or bait.</p></div>
-    <div class="tile"><div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h12M12 6l6 6-6 6"/></svg></div>
-      <h3>Send and swap, checked</h3><p>Every recipient and every token you buy is checked, and the trade simulated as your wallet, before you sign.</p></div>
+  <section class="offer" id="landing" aria-label="What Lookalike offers">
+    <div class="proof" id="proof" aria-label="Live numbers">
+      <div><b id="pf-att">36,000+</b><span>poisoning attempts tracked live since 2 Dec</span></div>
+      <div><b id="pf-twins">1,500+</b><span>twin addresses caught by our tracker</span></div>
+      <div><b id="pf-targets">8,000+</b><span>wallets they targeted</span></div>
+      <div><b>99.7%</b><span>Twin Score precision, measured on 60 attacked wallets</span></div>
+    </div>
+
+    <div class="newhere">
+      <b>New to crypto wallets? Start here.</b>
+      <ol><li><span>1</span><div>Copy your wallet's address (in your wallet app: tap your account name or <i>Receive</i>).</div></li>
+        <li><span>2</span><div>Paste it above and press <b>Free scan</b>. Nothing is connected and nothing can move.</div></li>
+        <li><span>3</span><div>Before you pay someone or approve something on a website, <a href="/sign">check it here</a>, or let <a href="/extension">the extension</a> do it for you.</div></li></ol>
+    </div>
+
+    <h2 class="sec">Three ways to use it</h2>
+    <div class="ways">
+      <article class="way">
+        <div class="way-top"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span><span class="tag">Free · no wallet</span></div>
+        <h3>Scan a wallet</h3>
+        <p>See what scammers have already planted in your wallet, in under a minute.</p>
+        <ul><li>Fake copies of addresses you've paid, so you never copy the wrong one</li><li>Fake coins sent to lure you, next to your real ones, valued with CoinGecko</li><li>Small SOL deposits stuck in your wallet, returned in one tap</li></ul>
+        <button class="btn sm" type="button" id="way-scan">Scan a wallet</button>
+      </article>
+      <article class="way">
+        <div class="way-top"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="tag">Free · no wallet</span></div>
+        <h3>Check before you sign</h3>
+        <p>Got a payment link, or a website asking your wallet to approve something? Paste it first.</p>
+        <ul><li>What would leave your wallet and what you'd get, in dollars</li><li>Whether it gives anyone the right to take your coins later</li><li>Whether the app and the coin can be trusted, in plain words</li></ul>
+        <a class="btn sm" href="/sign">Check a link</a>
+      </article>
+      <article class="way hi">
+        <div class="way-top"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/><circle cx="6.5" cy="6.5" r=".6" fill="currentColor"/></svg></span><span class="tag">Always on</span></div>
+        <h3>The browser extension</h3>
+        <p>The same checks, automatically, so you don't have to remember. For Chrome and similar browsers.</p>
+        <ul><li>Steps in before Phantom, Solflare or Backpack asks you to approve</li><li>Warns the moment you copy or paste a fake address</li><li>Marks fake addresses on any page in red, when you ask</li></ul>
+        <a class="btn sm" href="/extension">Get the extension</a>
+      </article>
+    </div>
+    <p class="also"><b>Connect your wallet</b> when you want Lookalike to act: <span>send, checked</span><span>buy a coin, checked</span><span>remove fake coins</span><span>take back permissions</span><span>get stuck SOL back</span></p>
   </section>
 
   <section class="stops" id="stops" aria-labelledby="stops-title">
-    <h2 id="stops-title">What Lookalike stops</h2>
-    <p class="lead">Every trap below works the same way: what you see isn't what you're signing. Lookalike checks the real thing, with CoinGecko's data, at the moment you're about to sign.</p>
+    <h2 class="sec" id="stops-title">The trap is in your own history</h2>
     <div class="vs">
-      <div><h3>Phishing</h3><p>A link, a fake website, a message pretending to be someone you trust. It needs you to click.</p></div>
-      <div class="poison"><h3><span class="verdict v-FAKE">Address poisoning</span> crypto's version, with nothing to click</h3>
-        <p>A bot sends you a tiny amount from an address that starts and ends like someone you've paid before. Now it sits in your own history, the one place you trust:</p>
+      <div class="poison">
+        <p>Solana addresses are long, so wallets show only the first and last few characters. Scammers' bots watch every payment and, a minute or two later, send you a tiny amount from an address that starts and ends the same way as the one you just paid. Now it sits in your history, the one place you trust:</p>
         <div class="lookpair"><span class="real"><i>Real</i><span class="end">3iAq</span>DuNqJNxrapmdwiUtsM9jrgaiBLCFNzFeCA57<span class="end">jbVK</span></span><span class="fake"><i>Fake</i><span class="end">3iAq</span>abkBrNd9pNzGei89F182okpYkdriJNEzkpWB<span class="end">jbVK</span></span></div>
-        <p>One day you copy the address you always use, and it's the fake. Your keys are never touched: you sign the payment yourself, so your wallet sees nothing wrong, and it can't be reversed. <a href="/attacks">Watch it happen live</a>, or read <a href="/cases">two real losses</a>, $194,000 between them.</p></div>
+        <p>Next time you copy "the usual address" from your history, you copy the fake. Nobody hacked you and your wallet sees nothing wrong: you approve the payment yourself, and crypto payments can't be reversed. It's called <b>address poisoning</b>: phishing with nothing to click.</p>
+      </div>
     </div>
-    <div class="traps">
-      <div><h3>When you send</h3><ol>
-        <li><span>1</span><div><b>A copied address</b>The recipient looks like your contact, but it's a look-alike planted in your history.<em><strong>Lookalike:</strong> compares it with your history, blocks it, and offers the real contact.</em></div></li>
-        <li><span>2</span><div><b>A fake of the token you mean to send</b>Bots airdrop fake “USDC” with the real name and logo. It's worthless.<em><strong>Lookalike:</strong> checks the token against the real one CoinGecko lists.</em></div></li>
-        <li><span>3</span><div><b>A send that does something else</b>Some tokens take a fee on every transfer, or let their creator freeze or move your coins.<em><strong>Lookalike:</strong> runs the exact transfer as your wallet first and shows what really arrives.</em></div></li>
-      </ol></div>
-      <div><h3>When you swap</h3><ol>
-        <li><span>1</span><div><b>Impersonator tokens</b>Same name and symbol as a real coin, different contract.<em><strong>Lookalike:</strong> treats it as real only if CoinGecko lists that exact contract.</em></div></li>
-        <li><span>2</span><div><b>Creator powers</b>The creator can print more, making yours worth less, or freeze yours so you can't sell.<em><strong>Lookalike:</strong> reads those powers from the chain before you buy.</em></div></li>
-        <li><span>3</span><div><b>Can't sell back</b>A honeypot: buying works, selling doesn't.<em><strong>Lookalike:</strong> checks there's a real way out before you buy in.</em></div></li>
-        <li><span>4</span><div><b>A bad rate</b>In a thin market you can pay far more than the coin is worth.<em><strong>Lookalike:</strong> compares the quote with CoinGecko's price.</em></div></li>
-        <li><span>5</span><div><b>The transaction itself</b>What you sign can differ from what the screen shows.<em><strong>Lookalike:</strong> simulates the whole swap as your wallet and shows what you'd actually receive, before you sign.</em></div></li>
-      </ol></div>
+
+    <h2 class="sec">What it stops</h2>
+    <div class="grid6">
+      <div><b>Look-alike addresses</b><p>A fake copy of someone you've paid, planted in your history.</p><em>Blocked, and the real address offered instead.</em></div>
+      <div><b>Fake coins</b><p>“USDC” with the real name and logo, worth nothing.</p><em>Real only if CoinGecko lists that exact coin.</em></div>
+      <div><b>Hidden permissions</b><p>An approval that quietly lets someone take your coins later (a “drainer”).</p><em>Caught by running it as your wallet first.</em></div>
+      <div><b>Coins you can't sell</b><p>Buying works; selling never will.</p><em>A real way to sell checked with CoinGecko and Jupiter.</em></div>
+      <div><b>Unfair trades</b><p>A price far from the market, or a link that gives back a fraction of what it takes.</p><em>Every amount priced with CoinGecko before you approve.</em></div>
+      <div><b>Apps that can change</b><p>A brand-new app one person can rewrite at any time.</p><em>Who controls it, and since when, read from Solana.</em></div>
     </div>
+
+    <h2 class="sec">How it decides</h2>
+    <div class="how4">
+      <div><b>The Twin Score</b><p>Five clues (how alike, how soon after your payment, what it ever sent you, faked history, links to known scammers) in one score. On 60 attacked wallets it was right 99.7% of the time it flagged a twin.</p></div>
+      <div><b>A dry run as your wallet</b><p>Before you approve, the transaction is tried on Solana as your wallet, without sending it, to see exactly what would change.</p></div>
+      <div><b>CoinGecko's data</b><p>Wallet histories, which coins are real, prices and markets: the facts each check stands on.</p></div>
+      <div><b>A live scam tracker</b><p>We follow the bots across Solana. Every fake address it catches protects everyone who uses Lookalike.</p></div>
+    </div>
+
+    <h2 class="sec">Words you'll see</h2>
+    <dl class="gloss">
+      <div><dt>Wallet address</dt><dd>Your account's public number. Safe to share: it can receive money, it can't send any.</dd></div>
+      <div><dt>Twin</dt><dd>A fake address made to look like one you've paid. Lookalike's word for the copy.</dd></div>
+      <div><dt>Sign / approve</dt><dd>Saying yes in your wallet. Once signed, a transaction can't be undone.</dd></div>
+      <div><dt>Blink, Solana Pay link</dt><dd>Links that open your wallet ready to pay or approve something.</dd></div>
+      <div><dt>Program</dt><dd>An app's code on Solana. Approving a transaction lets it run.</dd></div>
+      <div><dt>Seed phrase</dt><dd>The 12 or 24 secret words that control your wallet. Never type them anywhere: no real service asks.</dd></div>
+    </dl>
+
+    <h2 class="sec">Common questions</h2>
+    <div class="faq">
+      <details><summary>Can Lookalike move my money?</summary><p>No. It never has your keys. When you use it to send or swap, it prepares the transaction and your own wallet asks you to approve it.</p></details>
+      <details><summary>Do I need to connect my wallet?</summary><p>No, not for the scan, the link check or the extension. Connect only if you want Lookalike to prepare a send, a swap or a clean-up for you.</p></details>
+      <details><summary>Does a green result mean it's safe?</summary><p>It means no known threat in the checks we ran, and the result says which checks those were. Nobody can promise "safe"; we tell you what we checked.</p></details>
+      <details><summary>Someone sent me a tiny amount I don't recognise. What do I do?</summary><p>Nothing: don't send it back and don't copy that address. It's usually a scammer planting a twin. Scan your wallet to see which contact it copies.</p></details>
+      <details><summary>Is it free?</summary><p>Yes. Lookalike's data comes from CoinGecko and the Solana network.</p></details>
+    </div>
+
+    <div class="evid">
+      <a class="panel" href="/attacks"><span class="livedot" aria-hidden="true"></span><b>Live attacks</b><span>Poisoning attempts on Solana right now, and whether anyone paid.</span></a>
+      <a class="panel" href="/cases"><b>Case history</b><span>Two real losses, $194,000 between them, verified on chain, with where Lookalike would have stopped them.</span></a>
+    </div>
+    <p class="never"><b>Lookalike never</b> asks for your keys or seed phrase, signs for you, or keeps anything that identifies you. Verdicts say what was checked, never "safe". <a href="/privacy">Privacy</a></p>
   </section>
 
   <section id="results" hidden>
@@ -1866,6 +1974,18 @@ window.addEventListener("message",e=>{
   $("ext-state").textContent=`Protected: ${r.wallets.length} wallet${r.wallets.length===1?"":"s"} on this browser. You can name or remove them from the extension's icon.`;
   $("ext-wallet").value=""; track("ext_protect");
 });
+
+/* ---------- home: live proof numbers and the scan button ---------- */
+(async()=>{
+  try{
+    const st=(await api("/api/attacks?limit=1")).stats||{};
+    const n=v=>Number(v||0).toLocaleString("en-US");
+    if(st.attempts) $("pf-att").textContent=n(st.attempts);
+    if(st.fakes) $("pf-twins").textContent=n(st.fakes);
+    if(st.targets) $("pf-targets").textContent=n(st.targets);
+  }catch(e){}
+})();
+$("way-scan").addEventListener("click",()=>{ window.scrollTo({top:0,behavior:"smooth"}); setTimeout(()=>$("wallet").focus(),350); });
 
 if(location.pathname==="/sign") showSign();
 else if(location.pathname==="/extension") showExt();
