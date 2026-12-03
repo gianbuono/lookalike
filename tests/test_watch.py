@@ -66,3 +66,18 @@ def test_a_payment_from_someone_the_twin_never_baited_is_ignored():
     w = watcher(["pay"], {"pay": PAY_USDC})
     w.t.db.run("DELETE FROM twin_targets WHERE target=?", (VICTIM,))
     assert w.round()[1] == []
+
+
+def test_a_wallet_paying_the_twin_three_times_means_it_was_the_real_address():
+    pays = {f"pay{i}": dict(PAY_USDC, transaction={**PAY_USDC["transaction"], "signatures": [f"pay{i}"]}) for i in range(3)}
+    w = watcher(list(pays), pays)
+    n, found = w.round()
+    assert found == [] and w.t.twin(TWIN) is None and w.t.twin(REAL)["imitates"] == TWIN and w.t.payments() == []
+
+
+def test_twins_with_a_payment_are_rechecked_first():
+    w = watcher([], {})
+    w.t._know_fake("Busy" + "1" * 40, "Busy" + "2" * 40)
+    w.t.db.many("INSERT INTO twin_targets (twin, target) VALUES (?, ?)", [("Busy" + "1" * 40, f"t{i}") for i in range(9)])
+    w.t.db.run("UPDATE twins SET paid=1 WHERE address=?", (TWIN,))
+    assert w.queue()[0]["address"] == TWIN

@@ -20,6 +20,8 @@ from decimal import Decimal, InvalidOperation
 
 NATIVE_SOL = {"11111111111111111111111111111111", "So11111111111111111111111111111111111111112"}
 DUST_SOL = Decimal("0.0001")
+STABLES = {"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "USDC", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": "USDT"}
+DUST_STABLE = Decimal("0.01")         # 0.001 USDT is the poisoners' favourite bait: never value
 
 
 @dataclass(frozen=True)
@@ -93,6 +95,8 @@ def is_dust(t, bait_tokens=frozenset()):
     """A transfer that only exists to plant an address: tiny SOL, or a token the caller rates as bait."""
     if t.token in NATIVE_SOL:
         return t.amount <= DUST_SOL
+    if t.token in STABLES and t.amount < DUST_STABLE:
+        return True
     return t.token in bait_tokens
 
 

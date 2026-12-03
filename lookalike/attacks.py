@@ -24,7 +24,7 @@ import time
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from .detect import NATIVE_SOL, find_lookalikes, transfers_from_coingecko
+from .detect import DUST_STABLE, NATIVE_SOL, STABLES, find_lookalikes, transfers_from_coingecko
 
 log = logging.getLogger("lookalike.attacks")
 
@@ -35,7 +35,8 @@ MAX_ATTEMPTS = 500_000         # kept in the stream (oldest dropped past this)
 MAX_QUEUE = 3_000
 TARGETS_PER_FAKE = 4           # dusted wallets queued from each fake: spreads the walk across attackers
 REVISIT_S = 6 * 3600           # re-read a fake for new victims and payments
-MIN_PAID_USD = 0.01            # below this a "payment" is noise (a dust reply, a worthless token)
+MIN_PAID_USD = 1.0             # below this a "payment" is noise (a dust reply, bait shuffled between attacker wallets)
+REPEAT_PAYER = 3               # a wallet that paid the same "twin" this often is its customer: the twin is the real one
 SEEDS = [                      # where the walk starts: two real wallets under attack (the site's examples)
     "8N2ssXZGJbvVLszanERuCJpLZd2nuADgpZwLkDDxwNnS",
     "D1XkpG4C34xGrtwiEDL6evUBVRwy8U2PwmjV73Dp2vyt",
@@ -54,6 +55,8 @@ def _dust(r):
     amt = Decimal(r.get("amount") or "0")
     if amt <= 0:
         return True
+    if r["token_address"] in STABLES:
+        return amt < DUST_STABLE
     return r["token_address"] in NATIVE_SOL and amt <= DUST_SOL
 
 
@@ -105,9 +108,12 @@ class Tracker:
             for c in f.fakes:
                 found[c.address] = (f.original.address, f.delays_s.get(c.address))
         candidates = []
+        cleared = self.cleared()
         with self.db.tx():
             self.db.run("INSERT OR IGNORE INTO targets_done (address, at) VALUES (?, ?)", (wallet, _now()))
             for fake, (real, delay) in found.items():
+                if fake in cleared:
+                    continue
                 self._know_fake(fake, real)
                 self.db.run("INSERT OR IGNORE INTO twin_targets (twin, target) VALUES (?, ?)", (fake, wallet))
                 for r in rows:
@@ -119,6 +125,8 @@ class Tracker:
 
     def ingest_fake(self, fake, rows):
         """A fake's own history: everyone it dusted (attempts, more targets) and anything they paid it."""
+        if fake in self.cleared():
+            return []
         with self.db.tx():
             info = self.twin(fake) or self._know_fake(fake, None)
             newest = max([info.get("newest") or ""] + [r["block_timestamp"] for r in rows])
@@ -135,12 +143,61 @@ class Tracker:
             candidates = [self._candidate(r, fake, info.get("imitates"), r["from_address"]) for r in rows
                           if r["to_address"] == fake and r["from_address"] in dusted and not _dust(r)
                           and r["from_address"] not in funders]
+            customer = self.repeat_payer(fake, candidates)
             new = [t for t in dusted if t not in known]
             self.db.many("INSERT OR IGNORE INTO twin_targets (twin, target) VALUES (?, ?)", [(fake, t) for t in new])
             random.shuffle(new)
             for t in new[:TARGETS_PER_FAKE]:
                 self._enqueue("target", t)
+        if customer:
+            self.clear_twin(fake, f"{customer} paid it {REPEAT_PAYER}+ times: a customer, so this is the real address")
+            return []
         return candidates
+
+    # -- telling a twin from the address it copies ---------------------------------------------------------
+    def cleared(self):
+        """Addresses once taken for twins that turned out to be the real ones. Never learned again."""
+        return set(self.db.meta_get("cleared", {}) or {})
+
+    def repeat_payer(self, twin, cands):
+        """A wallet that keeps paying the same address is its customer, not someone tricked once. If one did
+        (counting payments already recorded, each transaction once), the "twin" is the real address and the one
+        it "copies" is the twin."""
+        paid = {r["tx"]: r["victim"] for r in self.db.all("SELECT tx, victim FROM payments WHERE twin=?", (twin,))}
+        paid.update({c["tx"]: c["victim"] for c in cands})
+        n = {}
+        for v in paid.values():
+            n[v] = n.get(v, 0) + 1
+        return next((v for v, k in n.items() if k >= REPEAT_PAYER), None)
+
+    def clear_twin(self, address, why):
+        """Take back a wrong twin: drop it and everything learned through it (attempts, targets, payments), and
+        learn the address it supposedly copied as the twin instead, since one of the two is the bot's."""
+        info = self.twin(address) or {}
+        other = info.get("imitates")
+        with self.db.tx():
+            for table, col in (("payments", "twin"), ("attempts", "twin"), ("twin_targets", "twin"),
+                               ("twins", "address"), ("queue", "address")):
+                self.db.run(f"DELETE FROM {table} WHERE {col}=?", (address,))     # names are ours
+            cleared = self.db.meta_get("cleared", {}) or {}
+            cleared[address] = {"at": _now(), "why": why, "copied": other}
+            self.db.meta_set("cleared", cleared)
+        log.warning("twin cleared: %s (%s)", address, why)
+        if other and other not in cleared:
+            self._know_fake(other, address)
+
+    def heal(self):
+        """Re-check what's recorded against the current rules (run at startup). Returns what changed."""
+        small = self.db.all("SELECT tx, twin FROM payments WHERE usd IS NOT NULL AND usd < ?", (MIN_PAID_USD,))
+        with self.db.tx():
+            for p in small:
+                self.db.run("DELETE FROM payments WHERE tx=?", (p["tx"],))
+            self.db.run("UPDATE twins SET paid=EXISTS(SELECT 1 FROM payments p WHERE p.twin=twins.address)")
+        wrong = [r["twin"] for r in self.db.all("SELECT twin FROM payments GROUP BY twin, victim HAVING COUNT(*) >= ?",
+                                                 (REPEAT_PAYER,))]
+        for t in dict.fromkeys(wrong):
+            self.clear_twin(t, f"a wallet paid it {REPEAT_PAYER}+ times: a customer, so this is the real address")
+        return {"small_payments": len(small), "cleared": len(set(wrong))}
 
     def record_payment(self, cand, usd):
         """A verified candidate becomes a PAID victim when it carried real value."""
@@ -464,4 +521,5 @@ def from_env(cg, budget_left, db):
     old = os.environ.get("ATTACK_STATE")
     if old and runner.t.import_json(old):
         log.warning("imported attack state from %s into the database", old)
+    log.warning("attack graph healed: %s", runner.t.heal())
     return runner

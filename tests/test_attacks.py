@@ -164,3 +164,61 @@ def test_node_unavailable_keeps_the_candidate_for_later():
     r.signers = SIGNERS.get
     r.retry_pending()
     assert r.t.pending() == [] and FUNDER in r.t.funders()
+
+
+USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
+SHOP = "FucFDatgWMuBjhNqyHN1nviTBU2i9tCaSv92eiTYxog1"     # real pair seen on 3 Dec: a busy payee...
+BOT = "FucFGZ7AWKnb3UFayBf87cjHnHiDt1sz1jskxqQBxog1"      # ...and the poisoner sending 0.001 USDT after each payment
+
+
+def seen_by(wallet, rows):
+    """Rows as CoinGecko returns them for `wallet`'s own history (with a direction)."""
+    return [dict(r, direction="in" if r["to_address"] == wallet else "out") for r in rows]
+
+
+def test_tiny_stablecoin_bait_is_not_value_so_the_real_payee_is_not_taken_for_the_twin():
+    t = Tracker(mem())
+    w = "Customer1111111111111111111111111111111111"
+    rows = [row(SHOP, w, amount="0.000006", at="2026-12-01T08:12:00Z"),                       # payee's SOL ping
+            row(BOT, w, amount="0.001", token=USDT, symbol="USDT", at="2026-12-01T08:16:00Z")]  # poisoner's bait
+    t.ingest_target(w, seen_by(w, rows))
+    assert t.twin(SHOP) is None                       # both only sent dust: nothing to say, nothing recorded
+    rows.append(row(w, SHOP, amount="332.3", token=USDT, symbol="USDT", at="2026-12-01T08:14:00Z"))
+    t.ingest_target(w, seen_by(w, rows))
+    assert t.twin(SHOP) is None                       # still "can't tell": safe, and the repeat-payer rule settles it
+
+
+def test_a_wallet_paying_the_twin_again_and_again_clears_it_and_flips_the_pair():
+    t = Tracker(mem())
+    t._know_fake(SHOP, BOT)                           # learned the wrong way round
+    rows = [row(SHOP, "Cust", amount="0.000006", at=f"2026-12-0{d}T08:00:00Z") for d in (1, 2, 3)]
+    rows += [row("Cust", SHOP, amount="300", token=USDT, symbol="USDT", at=f"2026-12-0{d}T08:02:00Z") for d in (1, 2, 3)]
+    assert t.ingest_fake(SHOP, rows) == []
+    assert t.twin(SHOP) is None and t.twin(BOT)["imitates"] == SHOP and SHOP in t.cleared()
+    assert t.count("attempts") == 0 and t.snapshot()["stats"]["victims"] == 0
+    t.ingest_target("Other", seen_by("Other", [row(SHOP, "Other", amount="0.000006"),
+                                               row(BOT, "Other", amount="0.001", token=USDT)]))
+    assert t.twin(SHOP) is None                       # never learned again
+
+
+def test_heal_drops_cent_payments_and_twins_with_a_repeat_payer():
+    t = Tracker(mem())
+    t._know_fake(SHOP, BOT)
+    t._know_fake("Gem2" + "x" * 40, "Gem2" + "y" * 40)
+    base = {"imitates": BOT, "token": USDT, "symbol": "USDT", "amount": "300", "at": "2026", "seen": "x"}
+    for i in range(3):
+        t.record_payment(dict(base, victim="Cust", fake=SHOP, tx=f"p{i}"), 300.0)
+    t.db.run("INSERT INTO payments (tx, at, victim, twin, imitates, token, symbol, amount, usd, verified, seen) "
+             "VALUES ('c', '2026', 'Bot2', ?, 'r', ?, 'USDT', '0.015', 0.01, 1, 'x')", ("Gem2" + "x" * 40, USDT))
+    assert t.heal() == {"small_payments": 1, "cleared": 1}
+    assert t.payments() == [] and t.twin(SHOP) is None and t.twin(BOT)["imitates"] == SHOP
+
+
+def test_a_victim_paying_a_twin_twice_is_still_a_victim():
+    t = Tracker(mem())
+    fake = "FAKEaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaXYZ1"
+    t._know_fake(fake, "FAKEbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbXYZ1")
+    rows = [row(fake, "V", at="2026-12-01T10:00:00Z"),
+            row("V", fake, amount="100", token=USDC, symbol="USDC", at="2026-12-02T09:00:00Z"),
+            row("V", fake, amount="100", token=USDC, symbol="USDC", at="2026-12-02T09:05:00Z")]
+    assert len(t.ingest_fake(fake, rows)) == 2 and t.twin(fake) is not None

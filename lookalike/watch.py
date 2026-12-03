@@ -15,6 +15,8 @@ import logging
 import threading
 import time
 
+from .attacks import REPEAT_PAYER
+
 log = logging.getLogger("lookalike.watch")
 
 NATIVE = "11111111111111111111111111111111"
@@ -97,9 +99,11 @@ class Watcher:
                 time.sleep(2 ** attempt)
 
     def queue(self):
-        """Busiest twins first: the more wallets a twin baited, the likelier one of them pays it."""
+        """Twins with a recorded payment first (their whole history double-checks it), then the busiest: the more
+        wallets a twin baited, the likelier one of them pays it."""
         return self.t.db.all("SELECT t.address, t.last_sig, t.backfilled, t.imitates, COUNT(tt.target) n FROM twins t "
-                             "LEFT JOIN twin_targets tt ON tt.twin=t.address GROUP BY t.address ORDER BY n DESC")
+                             "LEFT JOIN twin_targets tt ON tt.twin=t.address GROUP BY t.address "
+                             "ORDER BY t.paid DESC, n DESC")
 
     def check(self, twin):
         """Read what's new on one twin (and, once, its whole past). Returns the payments found."""
@@ -113,7 +117,7 @@ class Watcher:
             while len(page) == 100 and len(sigs) < BACKFILL_MAX:
                 page = self.rpc("getSignaturesForAddress", [twin["address"], {"limit": 100, "before": page[-1]["signature"]}]) or []
                 sigs += page
-        found = []
+        found, cands = [], []
         targets = self.t.targets_of(twin["address"])
         funders = self.t.funders()
         for s in reversed(sigs):                         # oldest first
@@ -139,17 +143,24 @@ class Watcher:
                     self.t.record_funder(cand)           # the twin signed its own "payment": the attacker
                     funders.add(payer)
                     continue
-                usd = None
-                try:
-                    px = self.price(WSOL if mint == NATIVE else mint)
-                    usd = round(amt * px, 2) if px is not None else None
-                except Exception:
-                    pass
-                rec = self.t.record_payment(cand, usd)
-                if rec:
-                    found.append(rec)
-                    log.warning("PAID (twin watch): %s sent %s %s ($%s) to twin %s (tx %s)", payer, cand["amount"],
-                                sym, usd, twin["address"], p["sig"])
+                cands.append((cand, mint, amt))
+        customer = self.t.repeat_payer(twin["address"], [c for c, _, _ in cands])
+        if customer:                                     # someone keeps paying it: it's the real address
+            self.t.clear_twin(twin["address"], f"{customer} paid it {REPEAT_PAYER}+ times (twin watch): "
+                                               f"a customer, so this is the real address")
+            return []
+        for cand, mint, amt in cands:
+            usd = None
+            try:
+                px = self.price(WSOL if mint == NATIVE else mint)
+                usd = round(amt * px, 2) if px is not None else None
+            except Exception:
+                pass
+            rec = self.t.record_payment(cand, usd)
+            if rec:
+                found.append(rec)
+                log.warning("PAID (twin watch): %s sent %s %s ($%s) to twin %s (tx %s)", cand["victim"], cand["amount"],
+                            cand["symbol"], usd, twin["address"], cand["tx"])
         newest = sigs[0]["signature"] if sigs else cursor
         self.t.db.run("UPDATE twins SET last_sig=?, backfilled=1 WHERE address=?", (newest, twin["address"]))
         return found
