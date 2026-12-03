@@ -121,6 +121,7 @@ def main():
         assert set(pg.evaluate("window.__signs")) == {OLD}, "only the old wallet is ever asked to sign"
         pg.wait_for_selector("#sw-steps .sw-step.bad", timeout=60000)
         assert "nothing else was signed" in pg.inner_text("#sw-steps") or "Stopped" in pg.inner_text("#sw-steps")
+        assert pg.is_hidden("#sw-go") and pg.locator("#sw-steps .spin").count() == 0, "the run is over: nothing looks busy"
         pg.wait_for_timeout(8000)          # the balances refresh after a run: the steps and the error must stay
         assert pg.locator("#sw-steps .sw-step.bad").count() > 0 and "Stopped" in pg.inner_text("#sw-steps")
         pg.screenshot(path=str(OUT / "sweep-run.png"), full_page=True)

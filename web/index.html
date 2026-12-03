@@ -1903,7 +1903,8 @@ async function sweepSign(b64, el, title){
 }
 async function runSweep(){
   const p=SW.plan, c=SW.choice, box=$("sweep-box");
-  SW.busy=true; SW.ran=true; SW.signed=0; SW.edits=false; $("sw-go").disabled=true; $("sw-cancel").hidden=true; $("sw-stop").hidden=false;
+  SW.busy=true; SW.ran=true; SW.signed=0; SW.edits=false; $("sw-go").disabled=true; $("sw-go").textContent="Running: follow the steps below";
+  $("sw-cancel").hidden=true; $("sw-stop").hidden=false;
   const stopped=()=>{ if(SW.halt) throw new Error("stopped"); }; SW.halt=false; box.querySelectorAll("select").forEach(s=>s.disabled=true);
   const log=$("sw-steps"), line=t=>{ const d=document.createElement("div"); d.className="sw-step"; d.innerHTML=t; log.appendChild(d); return d; };
   const move=new Set(p.items.filter(i=>c[i.mint]==="move").map(i=>i.mint)), burn=new Set(p.items.filter(i=>c[i.mint]==="burn").map(i=>i.mint));
@@ -1951,7 +1952,10 @@ async function runSweep(){
       :`Stopped: ${esc(String(e.message||e).replace(/\.+$/,""))}. What's done stays done; nothing else was signed.`).classList.add("bad");
     else line("Stopped here. What's done stays done; run the sweep again to finish.").classList.add("bad");
   }finally{
-    SW.busy=false; SW.onStop=null; if($("sw-stop")) $("sw-stop").hidden=true; refreshPortfolio();
+    SW.busy=false; SW.onStop=null; if($("sw-stop")) $("sw-stop").hidden=true;
+    if($("sw-go")) $("sw-go").hidden=true;                       // the run is over: no faded button that looks busy
+    log.querySelectorAll(".spin").forEach(x=>x.remove());
+    refreshPortfolio();
     const again=document.createElement("button"); again.className="mini"; again.type="button"; again.textContent=finished?"Sweep another wallet":"Read it again";
     again.addEventListener("click",()=>{ SW.ran=false; if(finished){ SW.plan=null; renderSweep(); } else sweepConnect(SW.w); });
     log.appendChild(again);
