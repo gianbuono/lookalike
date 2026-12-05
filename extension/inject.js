@@ -1,5 +1,5 @@
 // Runs in the page itself, before the site's own scripts, and wraps every Solana wallet the site can see:
-//   - Wallet Standard wallets (Phantom, Solflare, Backpack...), caught as they register
+//   - Wallet Standard wallets (MetaMask's Solana accounts, Phantom, Solflare, Backpack...), caught as they register
 //   - the older injected providers (window.solana, window.phantom.solana, window.solflare, window.backpack)
 // Before a wallet is asked to sign, the transaction goes to Lookalike (through the extension, never straight from
 // the page) and the verdict is shown. Quiet when there's no known threat: a small green note, and the wallet opens.
