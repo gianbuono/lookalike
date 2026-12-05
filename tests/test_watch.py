@@ -39,7 +39,9 @@ def watcher(sigs, txs):
         if method == "getSignaturesForAddress":
             return [{"signature": s, "err": None} for s in sigs]
         return txs[params[0]]
-    return Watcher(t, rpc, price=lambda mint: 1.0 if mint == USDC else 140.0, rps=1000)
+    w = Watcher(t, rpc, price=lambda mint: 1.0 if mint == USDC else 140.0, rps=1000)
+    w.check = w.read          # these tests are about reading a twin's transactions (the balance gate is tested below)
+    return w
 
 
 def test_a_victim_paying_the_twin_is_caught_and_valued():
@@ -98,3 +100,27 @@ def test_a_long_round_reports_its_progress_as_it_goes():
     n, found = w.round()
     assert n == 45 and [m["twins"] for m in t.meta] == [20, 40, 45]
     assert t.meta[0]["done"] is False and t.meta[-1]["done"] is True and t.meta[-1]["of"] == 45
+
+
+
+def test_only_a_balance_move_beyond_bait_triggers_reading_the_twin():
+    # 5 Dec: one read per twin (its balances); its transactions only when money moved
+    from solders.keypair import Keypair
+    t = Tracker(DB(":memory:"))
+    t._know_fake(str(Keypair().pubkey()), str(Keypair().pubkey()))       # real keys: its token accounts are derived
+    bal = {"sol": 0.5, "usdc": 2.0, "usdt": 0.0}
+    calls = []
+    def rpc(method, params):
+        calls.append(method)
+        if method == "getMultipleAccounts":
+            acct = lambda amt: {"data": {"parsed": {"info": {"tokenAmount": {"uiAmount": amt}}}}}
+            return {"value": [{"lamports": int(bal["sol"] * 1e9)}, acct(bal["usdc"]), acct(bal["usdt"])]}
+        return []
+    w = Watcher(t, rpc, price=lambda m: 1.0, rps=1000)
+    w.round()                                            # first visit: the baseline
+    bal["usdc"] = 1.995                                  # five baits of 0.001: nothing to read
+    w.round()
+    assert "getSignaturesForAddress" not in calls and calls.count("getMultipleAccounts") == 2
+    bal["usdt"] = 1595.0                                 # a payment arrived
+    w.round()
+    assert "getSignaturesForAddress" in calls

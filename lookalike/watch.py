@@ -22,6 +22,7 @@ log = logging.getLogger("lookalike.watch")
 NATIVE = "11111111111111111111111111111111"
 WSOL = "So11111111111111111111111111111111111111112"
 STABLES = {"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "USDC", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": "USDT"}
+STABLE_MINTS = ["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"]   # usdc, usdt
 SOL_DUST = 0.0001
 BACKFILL_MAX = 1000          # signatures read per twin in its one-time history search
 
@@ -78,7 +79,7 @@ class Watcher:
         self.t, self._rpc, self.price, self.gap = tracker, rpc, price, 1.0 / rps
         self._last = 0.0
         db = tracker.db
-        for col, ddl in (("last_sig", "TEXT"), ("backfilled", "INTEGER DEFAULT 0")):
+        for col, ddl in (("last_sig", "TEXT"), ("backfilled", "INTEGER DEFAULT 0"), ("watch_bal", "TEXT")):
             try:
                 db.run(f"ALTER TABLE twins ADD COLUMN {col} {ddl}")
             except Exception:
@@ -101,11 +102,46 @@ class Watcher:
     def queue(self):
         """Twins with a recorded payment first (their whole history double-checks it), then the busiest: the more
         wallets a twin baited, the likelier one of them pays it."""
-        return self.t.db.all("SELECT t.address, t.last_sig, t.backfilled, t.imitates, COUNT(tt.target) n FROM twins t "
+        return self.t.db.all("SELECT t.address, t.last_sig, t.backfilled, t.imitates, t.watch_bal, COUNT(tt.target) n FROM twins t "
                              "LEFT JOIN twin_targets tt ON tt.twin=t.address GROUP BY t.address "
                              "ORDER BY t.paid DESC, n DESC")
 
+    # -- only check for payments: one read per twin, the full history only when money moved ---------------
+    MOVED_STABLE = 1.0          # USDC/USDT in or out: far beyond what a twin spends on bait (0.001 a wallet)
+    MOVED_SOL = 0.05            # SOL in or out: far beyond its fees and dust
+
+    def balances(self, address):
+        """{"sol", "usdc", "usdt"} for a twin in ONE node request (the wallet and its two stablecoin accounts)."""
+        from solders.pubkey import Pubkey
+        from .solana_tx import ata
+        owner = Pubkey.from_string(address)
+        keys = [address] + [str(ata(owner, Pubkey.from_string(m))) for m in STABLE_MINTS]
+        vals = (self.rpc("getMultipleAccounts", [keys, {"encoding": "jsonParsed"}]) or {}).get("value") or [None] * 3
+        out = {"sol": (vals[0] or {}).get("lamports", 0) / 1e9}
+        for name, acc in zip(("usdc", "usdt"), vals[1:]):
+            info = (((acc or {}).get("data") or {}).get("parsed") or {}).get("info") or {}
+            out[name] = float((info.get("tokenAmount") or {}).get("uiAmount") or 0)
+        return out
+
+    def moved(self, before, now):
+        """Did money move (in, or out after coming in) since the last visit, beyond bait and fees?"""
+        if before is None:
+            return False                # first visit: just the baseline
+        return (abs(now["usdc"] - before["usdc"]) >= self.MOVED_STABLE or abs(now["usdt"] - before["usdt"]) >= self.MOVED_STABLE
+                or abs(now["sol"] - before["sol"]) >= self.MOVED_SOL)
+
     def check(self, twin):
+        """One balance read; the twin's recent transactions are read only when money moved. Returns payments found."""
+        import json
+        now = self.balances(twin["address"])
+        before = json.loads(twin["watch_bal"]) if twin["watch_bal"] else None
+        self.t.db.run("UPDATE twins SET watch_bal=? WHERE address=?", (json.dumps(now), twin["address"]))
+        if not self.moved(before, now):
+            return []
+        log.warning("twin watch: money moved on %s (%s -> %s), reading it", twin["address"][:6], before, now)
+        return self.read(twin)
+
+    def read(self, twin):
         """Read what's new on one twin (and, once, its whole past). Returns the payments found."""
         sigs, cursor = [], twin["last_sig"]
         params = {"limit": 100}
