@@ -1100,6 +1100,8 @@ def housekeeping(now=None):
     db.run("DELETE FROM pay_requests WHERE expires < ?", (now - KEEP_AFTER_EXPIRY_S,))
     for lim in (_limits, _tx_limits, _heavy_limits, _heavy_daily):
         lim.prune()
+    if os.environ.get("ATTACK_TRACKER") == "1":
+        build_cases()
 
 
 def _housekeeping_loop():
@@ -1155,10 +1157,58 @@ def attacks_page():
     return FileResponse(WEB / "index.html")
 
 
+TRACKER_STARTED = "2026-12-02"
+AUTOCASE_TTL = 10 * 365 * 86400
+
+
+def _auto_cases():
+    """Cases the live tracker found and wrote up (lookalike/autocases.py), newest first."""
+    db = dbmod.get()
+    out = []
+    for r in db.all("SELECT tx FROM payments WHERE verified=1 ORDER BY at DESC"):
+        c = db.cache_get(f"autocase:{r['tx']}")
+        if c:
+            # caught live: the loss happened after the tracker started; else found later, in a history it read
+            out.append(dict(c, caught_live=c["date"] >= TRACKER_STARTED))
+    return out
+
+
+def build_cases(limit=1):
+    """Write up verified payments that have no case yet (a few node reads each); a rejected one is retried daily."""
+    from . import autocases
+    from .watch import parse_tx
+    db = dbmod.get()
+    built = 0
+    for r in db.all("SELECT * FROM payments WHERE verified=1 ORDER BY at DESC"):
+        if built >= limit:
+            break
+        if db.cache_get(f"autocase:{r['tx']}") or db.cache_get(f"autocase-no:{r['tx']}"):
+            continue
+        built += 1
+        try:
+            case, why = autocases.build(dict(r), solana_tx.rpc, parse_tx, replay_mod.replay)
+        except Exception as e:
+            case, why = None, f"couldn't read it ({type(e).__name__})"
+        if case:
+            db.cache_put(f"autocase:{r['tx']}", AUTOCASE_TTL, case)
+            _log.warning("case written up: %s", case["id"])
+        else:
+            db.cache_put(f"autocase-no:{r['tx']}", 86400, {"reason": why})
+            _log.warning("case not published (%s): %s", r["tx"][:8], why)
+
+
+@app.get("/api/cases")
+def cases_list():
+    """The hand-written cases (web/cases.json, from published reports) and the ones Lookalike's tracker found."""
+    import json as _json
+    static = _json.loads(replay_mod.CASES.read_text())
+    return {"note": static["note"], "cases": _auto_cases() + static["cases"]}
+
+
 @app.get("/api/cases/{case_id}/replay")
 def case_replay(case_id: str):
     """Step through a verified case: what Lookalike would have said about the twin at each moment."""
-    case = replay_mod.load().get(case_id)
+    case = replay_mod.load().get(case_id) or next((c for c in _auto_cases() if c["id"] == case_id), None)
     if not case:
         raise HTTPException(404, "No such case.")
     return replay_mod.replay(case)

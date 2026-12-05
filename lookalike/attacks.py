@@ -309,6 +309,10 @@ class Tracker:
             "stats": {
                 "attempts": db.value(f"SELECT COUNT(*) {live}"),
                 "attempts_24h": db.value(f"SELECT COUNT(*) {live} AND at >= ?", (day_ago,)),
+                # The tracker also finds older attempts when it reads a target's history: count apart those that
+                # happened since it started, so "since 2 Dec" means since 2 Dec.
+                "attempts_since_start": db.value(f"SELECT COUNT(*) {live} AND at >= ?",
+                                                 ((db.meta_get("started") or "2026-12-02")[:10],)),
                 "targets": db.value(f"SELECT COUNT(DISTINCT target) {live}"),
                 "fakes": self.count("twins"),
                 "victims": len({p["victim"] for p in pays}),

@@ -599,6 +599,7 @@ details.alert>summary:hover{background:var(--raised)}
 #port-list .v-REAL,.cl-list .v-REAL{color:var(--real);border-color:color-mix(in srgb,var(--real) 45%,var(--line-strong));animation:none}
 #port-list .v-IMPERSONATOR,#port-list .v-BAIT,.cl-list .v-IMPERSONATOR,.cl-list .v-BAIT{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))}
 #p-clean #reclaim{margin-bottom:.8rem}
+.verdict.v-LIVE{background:var(--accent-soft,rgba(153,69,255,.12));color:var(--accent,#9945ff);border:1px solid color-mix(in srgb,var(--accent,#9945ff) 40%,transparent)}
 #results.reloading .wgrid,#results.reloading #summary{opacity:.55;pointer-events:none;transition:opacity .2s}
 .w-status{font-size:.84rem;color:var(--fake);min-height:0}
 .w-status:empty{display:none}
@@ -816,8 +817,8 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 <main id="app">
   <noscript><div class="panel" style="padding:1rem 1.1rem;margin-bottom:1rem">
     <b>Lookalike's live pages need JavaScript.</b> Scans, checks, <a href="/attacks">live attacks</a> and <a href="/cases">case history</a> load in your browser.
-    By the evening of 3 Dec 2026 the live tracker had seen 46,520 poisoning attempts by 2,402 twin addresses on about 11,500 Solana wallets (0 paid victims caught live);
-    the case history has two real losses, $194,000 between them, verified transaction by transaction. Data by CoinGecko API.
+    By 5 Dec 2026 the tracker had recorded 262,426 poisoning attempts (about 94,000 since it started on 2 Dec; the rest found in the histories it read) by 6,811 twin addresses on 27,333 Solana wallets, and found one verified victim;
+    the case history has real losses verified transaction by transaction, including ones Lookalike's own tracker found. Data by CoinGecko API.
   </div></noscript>
   <form class="search" id="scan-form" novalidate>
     <canvas class="hero-rosette" id="hero-rosette" aria-hidden="true"></canvas>
@@ -843,7 +844,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
   <section id="attacks-view" hidden aria-labelledby="atk-title">
     <div class="atk-head">
       <h1 id="atk-title">Live attacks <span class="livebadge"><span class="livedot" aria-hidden="true"></span>Live</span></h1>
-      <p class="sub"><a href="/cases">Read two real losses, verified on chain →</a></p>
+      <p class="sub"><a href="/cases">Read real losses, verified on chain →</a></p>
       <p class="sub">Address poisoning, happening now on Solana. Bots plant look-alike addresses in people's histories, hoping one gets copied. Lookalike follows them: every wallet a planted fake sent bait to, and whether anyone fell for it and paid the fake.</p>
     </div>
     <div class="metrics" id="atk-metrics"></div>
@@ -862,7 +863,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <p class="sub">Real losses to address poisoning on Solana, checked transaction by transaction on chain. For each one, we ran Lookalike's detector on the victim's history exactly as it stood before the money left.</p>
     </div>
     <div id="cases-list"><div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Loading the cases…</span></div></div>
-    <p class="atk-how">Cases come from published investigations (credited on each), and we only list one after confirming every transaction ourselves on a Solana node. Dollar values use CoinGecko's price on the day. <a href="/attacks">See the attempts happening now</a>.</p>
+    <p class="atk-how">Cases come from published investigations (credited on each) or from Lookalike's live tracker (marked "Caught live" when the loss happened after it started on 2 Dec, "Found" when it uncovered an earlier one). A tracker case is written up automatically, and published only if the victim had really paid the real address, the twin only ever sent dust, the victim's own wallet signed the payment to it, and Lookalike's detector would have flagged the twin at that moment. Every transaction is confirmed on a Solana node. Dollar values use CoinGecko's price on the day. <a href="/attacks">See the attempts happening now</a>.</p>
   </section>
 
   <section id="sign-view" hidden aria-labelledby="sign-title">
@@ -1050,7 +1051,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 
   <section class="offer" id="landing" aria-label="What Lookalike offers">
     <div class="proof" id="proof" aria-label="Live numbers">
-      <div><b id="pf-att">46,000+</b><span>poisoning attempts tracked live since 2 Dec</span></div>
+      <div><b id="pf-att">262,000+</b><span>poisoning attempts recorded on Solana by our tracker (<span id="pf-att-live">94,000+</span> since it started on 2 Dec; the rest found in the histories it reads)</span></div>
       <div><b id="pf-twins">2,400+</b><span>twin addresses caught by our tracker</span></div>
       <div><b id="pf-targets">11,000+</b><span>wallets they targeted</span></div>
       <div><b>99.7%</b><span>Twin Score precision in our internal test: 310 twins, 786 real contacts, 1 false alarm. <a href="https://github.com/gianbuono/lookalike#how-well-it-works-measured" target="_blank" rel="noopener">Method and limits</a></span></div>
@@ -1180,7 +1181,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 
     <div class="evid">
       <a class="panel" href="/attacks"><span class="livedot" aria-hidden="true"></span><b>Live attacks</b><span>Poisoning attempts on Solana right now, and whether anyone paid.</span></a>
-      <a class="panel" href="/cases"><b>Case history</b><span>Two real losses, $194,000 between them, verified on chain, with where Lookalike would have stopped them.</span></a>
+      <a class="panel" href="/cases"><b>Case history</b><span>Real losses verified on chain, including ones our live tracker found, with where Lookalike would have stopped them.</span></a>
     </div>
     <p class="never"><b>Lookalike never</b> asks for your keys or seed phrase, signs for you, or keeps anything that identifies you. Verdicts say what was checked, never "safe". <a href="/privacy">Privacy</a></p>
   </section>
@@ -2606,7 +2607,7 @@ function renderAttacks(d){
   if(d.off){ $("atk-stream").innerHTML=`<p class="sub">The tracker isn't running on this server.</p>`; return; }
   const st=d.stats||{};
   $("atk-metrics").innerHTML=[
-    [(st.attempts||0).toLocaleString(),"attempts seen","bad"],
+    [(st.attempts||0).toLocaleString(),`attempts recorded${st.attempts_since_start?` · ${st.attempts_since_start.toLocaleString()} since 2 Dec`:""}`,"bad"],
     [(st.targets||0).toLocaleString(),"wallets targeted",""],
     [(st.fakes||0).toLocaleString(),"fake addresses tracked",""],
     [st.victims?`${st.victims} · ${usdShort(st.lost_usd)}`:"0","paid a fake",st.victims?"bad":"good"],
@@ -2724,7 +2725,7 @@ function renderCase(c){
       <span><span class="amt">${esc(exact(e.amount))} ${esc(e.symbol)}</span> <a href="https://solscan.io/tx/${esc(e.sig)}" target="_blank" rel="noopener" aria-label="${esc(KIND[e.kind])} transaction on Solscan">tx</a></span></li>`;
   }).join("");
   return `<article class="case" id="${esc(c.id)}">
-    <div class="case-top"><span class="verdict v-FAKE">Paid a fake</span><span class="verdict v-REAL">Verified on chain</span><time>${new Date(c.date).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"})}</time></div>
+    <div class="case-top"><span class="verdict v-FAKE">Paid a fake</span><span class="verdict v-REAL">Verified on chain</span>${c.auto?`<span class="verdict v-LIVE">${c.caught_live?"Caught live by Lookalike":"Found by Lookalike's live tracker"}${c.found?` · ${new Date(c.found).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}`:""}</span>`:""}<time>${new Date(c.date).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"})}</time></div>
     <h2>${esc(c.headline)}</h2>
     <p class="lossline">Lost <b>${usd(c.loss.usd)}</b> · ${esc(c.loss.price_note)}</p>
     <div class="lookpair"><span class="real"><i>Real</i>${ends(c.real,c.fake)}</span><span class="fake"><i>Fake</i>${ends(c.fake,c.real)}</span></div>
@@ -2739,7 +2740,7 @@ function renderCase(c){
 async function showCases(){
   document.title="Case history · Lookalike";
   $("scan-form").hidden=true; $("landing").hidden=true; $("stops").hidden=true; $("results").hidden=true; $("cases-view").hidden=false;
-  try{ const d=await getJSON("/static/cases.json"); $("cases-list").innerHTML=d.cases.map(renderCase).join(""); }
+  try{ const d=await getJSON("/api/cases"); $("cases-list").innerHTML=d.cases.map(renderCase).join(""); }
   catch(e){ $("cases-list").innerHTML=`<p class="err">Couldn't load the cases.</p>`; }
 }
 /* ---------- check before you sign (#20) ---------- */
@@ -3146,6 +3147,7 @@ $("sec-go").addEventListener("click",()=>{
     const st=(await api("/api/attacks?limit=1")).stats||{};
     const n=v=>Number(v||0).toLocaleString("en-US");
     if(st.attempts) $("pf-att").textContent=n(st.attempts);
+    if(st.attempts_since_start) $("pf-att-live").textContent=n(st.attempts_since_start);
     if(st.fakes) $("pf-twins").textContent=n(st.fakes);
     if(st.targets) $("pf-targets").textContent=n(st.targets);
   }catch(e){}

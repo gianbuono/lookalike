@@ -166,16 +166,25 @@ class Watcher:
         return found
 
     def round(self, limit=None):
-        """One pass over the twins, busiest first. Returns (twins checked, payments found)."""
+        """One pass over the twins, busiest first. Returns (twins checked, payments found). With thousands of twins a
+        pass takes hours, so progress is recorded as it goes (every 20 twins), not only when a pass ends."""
         n, found = 0, []
-        for twin in self.queue()[:limit]:
+        todo = self.queue()[:limit]
+        started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+        def status(done):
+            self.t.db.meta_set("watch_last_round", {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                                                     "round_started": started, "twins": n, "of": len(todo),
+                                                     "payments": len(found), "done": done})
+        for twin in todo:
             try:
                 found += self.check(twin)
             except Exception as e:
                 log.info("twin watch: %s skipped (%s)", twin["address"][:6], type(e).__name__)
             n += 1
-        self.t.db.meta_set("watch_last_round", {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "twins": n,
-                                                 "payments": len(found)})
+            if n % 20 == 0:
+                status(False)
+        status(True)
         return n, found
 
     def start(self):

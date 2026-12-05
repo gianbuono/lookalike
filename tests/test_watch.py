@@ -81,3 +81,20 @@ def test_twins_with_a_payment_are_rechecked_first():
     w.t.db.many("INSERT INTO twin_targets (twin, target) VALUES (?, ?)", [("Busy" + "1" * 40, f"t{i}") for i in range(9)])
     w.t.db.run("UPDATE twins SET paid=1 WHERE address=?", (TWIN,))
     assert w.queue()[0]["address"] == TWIN
+
+
+def test_a_long_round_reports_its_progress_as_it_goes():
+    # QA (5 Dec): with 6,811 twins a pass never finished between deploys, so the status was never written
+    from lookalike.watch import Watcher
+    class T:
+        def __init__(self):
+            self.meta = []
+            self.db = type("D", (), {"meta_set": lambda _s, k, v: self.meta.append(v)})()
+    t = T()
+    w = Watcher.__new__(Watcher)
+    w.t = t
+    w.queue = lambda: [{"address": f"tw{i}"} for i in range(45)]
+    w.check = lambda twin: []
+    n, found = w.round()
+    assert n == 45 and [m["twins"] for m in t.meta] == [20, 40, 45]
+    assert t.meta[0]["done"] is False and t.meta[-1]["done"] is True and t.meta[-1]["of"] == 45
