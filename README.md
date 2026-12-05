@@ -52,7 +52,7 @@ Everything is free. What changes is how much of your wallet a feature needs:
 | **Leftovers** | Small real coins (under $20) found by the scan, with what they're worth; one tap to swap each to SOL | Nothing to see; a transaction to swap |
 | **Sweep another wallet in** | Bring a second wallet's coins, deposits and SOL into the one you're logged in with, even across apps (MetaMask in, Phantom out). A choice per coin (swap, move, burn, leave) and for the SOL; each row says whether a token can really be sold (a Jupiter quote, not just a pool). Only the other wallet signs, and coins can only go to yours. Ends with a "Sweep complete" card of what landed | A transaction per step, from the other wallet |
 | **[Live attacks](https://lookalike.webuo.it/attacks)** | A tracker follows the bots across Solana: every attempt, and whether anyone paid | Nothing |
-| **[Case history](https://lookalike.webuo.it/cases)** | Two real Solana losses, verified transaction by transaction, with where Lookalike would have stopped them | Nothing |
+| **[Case history](https://lookalike.webuo.it/cases)** | Real Solana losses verified transaction by transaction (two from published investigations, and the ones our tracker finds, written up automatically), with where Lookalike would have stopped them | Nothing |
 
 Without a connected wallet, Send and Swap run as a labelled demo: every check and the simulation run, nothing can
 be signed. Connected (Wallet Standard extensions such as MetaMask, Phantom, Solflare and Backpack, or phone wallets
@@ -123,8 +123,16 @@ token rather than SOL/USDC/USDT dust were not in the sample.
 
 - **Our data:** one ordinary wallet had 24 of its contacts copied; 11 of the twins arrived about 2 minutes after
   the real payment. Those 24 twins together baited 541 wallets. In a sample of 120 active wallets, 69% carried twins.
-- **Live tracker:** since 2 Dec, 46,520 attempts by 2,402 twins on about 11,500 wallets (3 Dec, evening); the bait
-  lands a median 127 seconds after the real payment. It hasn't caught a paid victim live yet, and the page says so. It did catch an attacker funding a twin and
+- **Live tracker:** by 5 Dec, 262,426 poisoning attempts recorded by 6,811 twins on 27,333 wallets: about 94,000
+  since the tracker started on 2 Dec, the rest found in the histories it read. The bait lands a median 119 seconds
+  after the real payment.
+- **A victim found by the tracker:** on 29 Nov a wallet sent 1,595 USDT to a twin of an address it had paid 19 times
+  (up to 15,000 USDT). The twin had planted 0.001 USDT bait about 2 minutes after its real payments since 4 Nov.
+  Verified transaction by transaction; Lookalike's detector, on the history as it stood before the loss, flags the
+  twin (Twin Score 98). It is written up on [/cases](https://lookalike.webuo.it/cases), automatically: cases the
+  tracker finds are published only when every check passes (the victim really paid the real address, the twin only
+  sent dust, the victim's wallet signed the payment, the detector flags it), badged "Caught live" when the loss
+  happened after the tracker started, "Found" when it uncovered an earlier one. It did catch an attacker funding a twin and
   planting bait in one transaction (the twin co-signed it), which is how we learned to check signers before calling
   anything a payment. A twin watch also reads the busiest twins straight from a Solana node.
 - **Corrected in the open:** on 3 Dec the live page briefly claimed 35 victims and $55,060 lost. We checked every
@@ -220,10 +228,10 @@ lives in a SQLite file (`data/lookalike.db`, or `LOOKALIKE_DB`).
 | `lookalike/guard.py`, `extension/` | The browser extension and the address check it asks for |
 | `lookalike/prove.py`, `payreq.py` | Prove it's your wallet; payment requests with a verified address |
 | `lookalike/watch.py` | The twin watch on the Solana node |
-| `lookalike/attacks.py` | The live attack tracker and its graph |
+| `lookalike/attacks.py`, `autocases.py` | The live attack tracker and its graph; cases it finds, written up |
 | `lookalike/db.py`, `coingecko.py`, `limits.py` | Database and caches, CoinGecko client, rate limits and budget |
 | `lookalike/api.py`, `web/` | The HTTP API and the single-page app |
-| `tests/`, `tools/e2e/` | 210 tests, including the real wallet and both verified cases; end to end in Chromium: the extension, proving a wallet, payment requests, the security checkup, reconnecting, leftovers, the sweep (two wallet apps, an account switch), and a phone pass of 42 screens |
+| `tests/`, `tools/e2e/` | 221 tests, including the real wallet and both verified cases; end to end in Chromium: the extension, proving a wallet, payment requests, the security checkup, reconnecting, leftovers, the sweep (two wallet apps, an account switch), and a phone pass of 42 screens |
 
 ## Safety
 
