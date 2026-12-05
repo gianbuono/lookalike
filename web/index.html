@@ -2667,7 +2667,13 @@ function drawReplay(id){
   let panel;
   if(s.blocked) panel=`<div class="rp-block"><b>Lookalike blocks this send.</b> The recipient is a fake copy of ${esc(d.real_label)} ${safe(d.real)}. Send to the real address instead.</div>${scoreBox({score:s.score,level:s.level,reasons:s.reasons})}`;
   else if(!s.happened) panel=`<div class="rp-gone">With Lookalike, this never happens. Without it, it did.</div>`;
-  else if(s.twin_known) panel=scoreBox({score:s.score,level:s.level,reasons:s.reasons});
+  else if(s.twin_known){
+    // The full score only when it has news (the twin just baited, or the score moved); in between, one line.
+    const last=d.steps.slice(0,r.i).reverse().find(x=>x.twin_known && x.score!=null);
+    const news=!last || last.score!==s.score || s.kind==="dust" || s.kind==="forged";
+    panel=news ? scoreBox({score:s.score,level:s.level,reasons:s.reasons})
+      : `<p class="sub rp-calm">The twin is still sitting in this wallet's history: Twin Score <b>${s.score}</b>, unchanged by this payment.</p>`;
+  }
   else panel=`<p class="sub rp-calm">No twin in this wallet's history yet: everything is normal.</p>`;
   const track=d.steps.map((x,k)=>`<i class="${x.kind}${k<r.i?" done":k===r.i?" now":""}${k===d.stop?" stop":""}" title="${esc(RP_WHAT[x.kind]||"")}"></i>`).join("");
   $(`rp-${id}`).innerHTML=`<div class="rp-track" aria-hidden="true">${track}</div>
