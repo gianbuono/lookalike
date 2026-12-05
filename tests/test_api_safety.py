@@ -133,3 +133,15 @@ def test_housekeeping_deletes_expired_proofs_and_requests_and_forgets_idle_ips(m
     assert [r["code"] for r in d.all("SELECT code FROM proofs")] == ["new"]
     assert d.all("SELECT code FROM pay_requests") == []
     assert "1.2.3.4" not in api._limits._hits
+
+
+def test_a_paid_attempt_links_to_its_written_up_case(monkeypatch):
+    from lookalike import api, db as dbmod
+    from lookalike.db import DB
+    d = DB(":memory:")
+    monkeypatch.setattr(dbmod, "get", lambda: d)
+    d.cache_put("autocase:T1", 3600, {"id": "auto-2026-11-29-89Fb"})
+    snap = {"stats": {}, "stream": [], "payments": [{"tx": "T1"}, {"tx": "T2"}]}
+    monkeypatch.setattr(api, "_tracker", type("Tr", (), {"snapshot": lambda self, limit: snap})())
+    out = api.attack_stream(limit=1)
+    assert out["payments"][0]["case_id"] == "auto-2026-11-29-89Fb" and "case_id" not in out["payments"][1]

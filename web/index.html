@@ -599,6 +599,7 @@ details.alert>summary:hover{background:var(--raised)}
 #port-list .v-REAL,.cl-list .v-REAL{color:var(--real);border-color:color-mix(in srgb,var(--real) 45%,var(--line-strong));animation:none}
 #port-list .v-IMPERSONATOR,#port-list .v-BAIT,.cl-list .v-IMPERSONATOR,.cl-list .v-BAIT{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))}
 #p-clean #reclaim{margin-bottom:.8rem}
+.atk .case-link{display:inline-block;margin-top:.35rem;font-size:.84rem;font-weight:600}
 .verdict.v-LIVE{background:var(--accent-soft,rgba(153,69,255,.12));color:var(--accent,#9945ff);border:1px solid color-mix(in srgb,var(--accent,#9945ff) 40%,transparent)}
 #results.reloading .wgrid,#results.reloading #summary{opacity:.55;pointer-events:none;transition:opacity .2s}
 .w-status{font-size:.84rem;color:var(--fake);min-height:0}
@@ -2618,6 +2619,7 @@ function renderAttacks(d){
       pays.map(p=>`<div class="atk paid"><time title="${esc(p.at)}">${ago(p.at)}</time>
         <div><div class="what"><a href="/?wallet=${esc(p.victim)}">${safe(p.victim)}</a> sent <b>${esc(amt(p.amount))} ${esc(p.symbol)}</b>${p.usd!=null?` (${usd(p.usd)})`:""} to a fake of ${safe(p.imitates)}</div>
         <div class="pair">${p.imitates?`<span class="real"><i>Real</i>${ends(p.imitates,p.fake)}</span>`:""}<span class="fake"><i>Fake</i>${p.imitates?ends(p.fake,p.imitates):p.fake}</span></div></div>
+        ${p.case_id?`<a class="case-link" href="/cases#${esc(p.case_id)}">See the case and replay it →</a>`:""}</div>
         <a class="st paid" href="https://solscan.io/tx/${esc(p.tx)}" target="_blank" rel="noopener">Paid · tx</a></div>`).join("")
     : `<h2><span class="verdict v-REAL">No one fooled yet</span></h2><p>Out of ${(st.targets||0).toLocaleString()} wallets these bots targeted, none has paid a fake so far. Most people never copy from their history, and that's the point: the bots only need one. When it happens, it shows here first, with the amount.</p>`;
   const prev=ATK.seen; ATK.seen=new Set();
@@ -2746,7 +2748,10 @@ function renderCase(c){
 async function showCases(){
   document.title="Case history · Lookalike";
   $("scan-form").hidden=true; $("landing").hidden=true; $("stops").hidden=true; $("results").hidden=true; $("cases-view").hidden=false;
-  try{ const d=await getJSON("/api/cases"); $("cases-list").innerHTML=d.cases.map(renderCase).join(""); }
+  try{ const d=await getJSON("/api/cases"); $("cases-list").innerHTML=d.cases.map(renderCase).join("");
+    // Coming from the live tracker (/cases#<id>): straight to that case, its replay ready to play.
+    const want=decodeURIComponent(location.hash.slice(1));
+    if(want && d.cases.some(c=>c.id===want)){ document.getElementById(want)?.scrollIntoView({block:"start"}); startReplay(want); } }
   catch(e){ $("cases-list").innerHTML=`<p class="err">Couldn't load the cases.</p>`; }
 }
 /* ---------- check before you sign (#20) ---------- */

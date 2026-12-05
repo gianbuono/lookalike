@@ -1144,7 +1144,13 @@ def attack_stream(limit: int = Query(120, ge=1, le=300)):
     """Poisoning attempts the tracker has seen across Solana, newest first, and any that got paid."""
     if _tracker is None:
         return {"off": True, "stats": None, "stream": [], "payments": []}
-    return _tracker.snapshot(limit)
+    snap = _tracker.snapshot(limit)
+    db = dbmod.get()
+    for p in snap.get("payments") or []:
+        c = db.cache_get(f"autocase:{p['tx']}")
+        if c:
+            p["case_id"] = c["id"]          # written up on /cases, with its replay
+    return snap
 
 
 @app.get("/")
