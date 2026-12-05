@@ -1408,6 +1408,10 @@ async function open(wallet, own=false){
   Object.assign(S,{wallet, own, scan, tokens:null, port:null, hist:null, reclaim:null, clean:null, actFilter:"all"});
   history.replaceState(null,"",`/wallet/${wallet}${location.pathname==="/wallet/"+wallet?location.hash:""}`);   // the wallet page
   document.body.classList.add("compact");
+  // Opened from another page (Live attacks, a case, Check before you sign…): that page leaves the screen.
+  const wasElsewhere=VIEWS.some(v=>!$(v).hidden);
+  for(const v of VIEWS) $(v).hidden=true;
+  if(wasElsewhere){ document.title="Lookalike"; window.scrollTo({top:0}); }
   // Your own wallet: no scan box on top (a button brings it back); someone else's: a compact "scan another" box.
   $("scan-form").hidden=own; $("scan-other").hidden=!own;
   $("wallet").value=""; $("wallet").placeholder="Scan another wallet: paste its address";
@@ -2873,6 +2877,7 @@ const VKEY="lookalike-verified", PKEY="lookalike-proofs";
 const verifiedMap=()=>{ try{ return JSON.parse(localStorage.getItem(VKEY)||"{}"); }catch(e){ return {}; } };
 const proofList=()=>{ try{ return JSON.parse(localStorage.getItem(PKEY)||"[]"); }catch(e){ return []; } };
 function saveProofs(l){ localStorage.setItem(PKEY, JSON.stringify(l.slice(0,30))); }
+const VIEWS=["attacks-view","cases-view","ext-view","pay-view","privacy-view","proof-view","prove-view","req-view","sec-view","sign-view"];
 function hideMain(){ for(const id of ["scan-form","landing","stops","results"]) $(id).hidden=true; }
 
 function showProve(){
