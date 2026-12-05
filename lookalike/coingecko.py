@@ -82,16 +82,20 @@ class CoinGecko:
         raise CoinGeckoError(r.status_code, path, r.text)
 
     # -- endpoints --------------------------------------------------------------------------------------
-    def wallet_transfers(self, wallet, max_pages=5, stop_before=None):
+    def wallet_transfers(self, wallet, max_pages=5, stop_before=None, timings=None):
         """A wallet's token transfers, newest first, as CoinGecko's attribute dicts.
 
         Pages back through the cursor up to `max_pages` (100 per page). `stop_before` (ISO timestamp) stops
-        once older transfers are reached, so a rescan only reads what's new.
+        once older transfers are reached, so a rescan only reads what's new. `timings`, when given, gets the
+        seconds each page took.
         """
         rows, cursor = [], None
         for _ in range(max_pages):
             params = {"cursor": cursor} if cursor else {}
+            t0 = time.monotonic()
             body = self.get(f"/onchain/networks/{SOLANA}/wallets/{wallet}/transfers", **params) or {}
+            if timings is not None:
+                timings.append(time.monotonic() - t0)
             page = [r["attributes"] for r in body.get("data") or []]
             if stop_before:
                 fresh = [a for a in page if a["block_timestamp"] > stop_before]

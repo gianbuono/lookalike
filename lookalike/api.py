@@ -132,17 +132,17 @@ def _valid(addr):
     return addr
 
 
-def _rows(wallet, pages):
+def _rows(wallet, pages, timings=None):
     key = f"scan:{wallet}:{pages}"
     rows = dbmod.get().cache_get(key)
     if rows is None:
-        rows = cg().wallet_transfers(wallet, max_pages=pages)
+        rows = cg().wallet_transfers(wallet, max_pages=pages, timings=timings)
         dbmod.get().cache_put(key, SCAN_TTL, rows)
     return rows
 
 
-def _history(wallet, pages):
-    rows = _rows(wallet, pages)
+def _history(wallet, pages, timings=None):
+    rows = _rows(wallet, pages, timings)
     return transfers_from_coingecko(wallet, rows), len(rows)
 
 
@@ -165,10 +165,28 @@ def _contact(c):
             "received": c.n_in, "sent": c.n_out, "dust_only": c.only_dust_in}
 
 
+SLOW_SCAN_S = 20
+
+
 @app.get("/api/scan/{wallet}")
 def scan(wallet: str, pages: int = Query(5, ge=1, le=5)):
+    """A wallet's scan. One slower than SLOW_SCAN_S is logged with where the time went, never the wallet."""
+    t0, pages_s, ok = time.monotonic(), [], False
+    try:
+        out = _scan(wallet, pages, pages_s)
+        ok = True
+        return out
+    finally:
+        total = time.monotonic() - t0
+        if total >= SLOW_SCAN_S:
+            history = (f"{len(pages_s)} CoinGecko pages " + ", ".join(f"{p:.1f}s" for p in pages_s)) if pages_s else "cached"
+            _log.warning("slow scan%s: %.1fs total; history %s; the rest %.1fs",
+                         "" if ok else " (failed)", total, history, total - sum(pages_s))
+
+
+def _scan(wallet, pages, pages_s):
     dbmod.get().bump("scan_started")
-    tr, n_rows = _history(_valid(wallet), pages)
+    tr, n_rows = _history(_valid(wallet), pages, pages_s)
     dbmod.get().bump("scan_completed")
     findings = find_lookalikes(tr)
     start = min((t.at for t in tr), default=None)

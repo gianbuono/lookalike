@@ -145,3 +145,26 @@ def test_a_paid_attempt_links_to_its_written_up_case(monkeypatch):
     monkeypatch.setattr(api, "_tracker", type("Tr", (), {"snapshot": lambda self, limit: snap})())
     out = api.attack_stream(limit=1)
     assert out["payments"][0]["case_id"] == "auto-2026-11-29-89Fb" and "case_id" not in out["payments"][1]
+
+
+def test_a_slow_scan_is_logged_with_its_timings_but_never_the_wallet(monkeypatch, caplog, tmp_path):
+    import logging
+    from lookalike import api, db as dbmod
+    wallet = "8N2ssXZGJbvVLszanERuCJpLZd2nuADgpZwLkDDxwNnS"
+    monkeypatch.setattr(dbmod, "get", lambda d=dbmod.DB(str(tmp_path / "t.db")): d)
+
+    class SlowCG:
+        def wallet_transfers(self, w, max_pages=5, timings=None, **_):
+            timings += [1.5, 2.25]
+            return []
+    monkeypatch.setattr(api, "cg", lambda: SlowCG())
+    monkeypatch.setattr(api, "SLOW_SCAN_S", 0)
+    with caplog.at_level(logging.WARNING, logger="lookalike"):
+        api.scan(wallet, pages=2)
+    line = next(r.getMessage() for r in caplog.records if "slow scan" in r.getMessage())
+    assert "2 CoinGecko pages 1.5s, 2.2s" in line and wallet not in line and wallet[:4] not in line
+
+    monkeypatch.setattr(api, "SLOW_SCAN_S", 999)
+    caplog.clear()
+    api.scan(wallet, pages=2)
+    assert not any("slow scan" in r.getMessage() for r in caplog.records)
