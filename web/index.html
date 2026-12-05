@@ -599,6 +599,8 @@ details.alert>summary:hover{background:var(--raised)}
 #port-list .v-REAL,.cl-list .v-REAL{color:var(--real);border-color:color-mix(in srgb,var(--real) 45%,var(--line-strong));animation:none}
 #port-list .v-IMPERSONATOR,#port-list .v-BAIT,.cl-list .v-IMPERSONATOR,.cl-list .v-BAIT{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))}
 #p-clean #reclaim{margin-bottom:.8rem}
+.opening{max-width:1100px;margin:3rem auto;padding:0 1rem}
+.opening .loadnote{justify-content:center;font-size:1rem}
 .case-card{display:block;color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
 .case-card:hover{border-color:var(--line-strong);transform:translateY(-1px)}
 .case-card .case-more{font-size:.86rem;font-weight:600;color:var(--accent)}
@@ -1191,6 +1193,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
     <p class="never"><b>Lookalike never</b> asks for your keys or seed phrase, signs for you, or keeps anything that identifies you. Verdicts say what was checked, never "safe". <a href="/privacy">Privacy</a></p>
   </section>
 
+  <section id="opening" class="opening" hidden aria-live="polite"><div class="loadnote"><span class="spin" aria-hidden="true"></span><span id="opening-t"></span></div></section>
   <section id="results" hidden>
     <div class="whead">
       <canvas class="avatar" id="avatar" width="52" height="52" aria-hidden="true"></canvas>
@@ -1397,13 +1400,23 @@ async function open(wallet, own=false){
   if(!B58.test(wallet)){ $("scan-err").textContent="That doesn't look like a Solana address: 32–44 letters and digits, without 0, O, I or l."; return; }
   if(S.opening) return;                     // one scan at a time: a second click waits for the first
   S.opening=true; setBusy(true); $("w-status").textContent="";
+  // Not on a wallet page yet (home, Request a payment, a case…): a loading screen of its own while the wallet is
+  // read, never the home page with a busy scan box. If it fails, the page you came from comes back.
+  const fresh=$("results").hidden, back=fresh?[...VIEWS,"landing","stops","scan-form"].filter(v=>!$(v).hidden):[];
+  if(fresh){
+    for(const v of back) $(v).hidden=true;
+    $("opening-t").textContent=`Opening ${short(wallet)}: reading its history, contacts and holdings…`;
+    $("opening").hidden=false; window.scrollTo({top:0});
+  }
   let scan;
   try{
     const t0=performance.now();
     scan=await getJSON(`/api/scan/${wallet}`);
     track("first_result",{ms:Math.round(performance.now()-t0)});
-  }catch(e){ scanError(e.message); S.opening=false; setBusy(false); return; }
-  S.opening=false; setBusy(false);
+  }catch(e){
+    $("opening").hidden=true; for(const v of back) $(v).hidden=false;
+    scanError(e.message); S.opening=false; setBusy(false); return; }
+  S.opening=false; setBusy(false); $("opening").hidden=true;
   // Only now does the page switch to this wallet: a failed or slow scan never mixes two wallets.
   Object.assign(S,{wallet, own, scan, tokens:null, port:null, hist:null, reclaim:null, clean:null, actFilter:"all"});
   history.replaceState(null,"",`/wallet/${wallet}${location.pathname==="/wallet/"+wallet?location.hash:""}`);   // the wallet page
