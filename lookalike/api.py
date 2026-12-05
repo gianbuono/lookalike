@@ -1397,4 +1397,12 @@ def cases_page():
     return FileResponse(WEB / "index.html")
 
 
+@app.get("/cases/{case_id}")
+def case_page(case_id: str):
+    """One case on its own page (the list is /cases)."""
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", case_id):
+        raise HTTPException(404, "No such case.")
+    return FileResponse(WEB / "index.html")
+
+
 app.mount("/static", StaticFiles(directory=WEB), name="static")

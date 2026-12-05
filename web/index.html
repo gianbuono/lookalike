@@ -599,6 +599,10 @@ details.alert>summary:hover{background:var(--raised)}
 #port-list .v-REAL,.cl-list .v-REAL{color:var(--real);border-color:color-mix(in srgb,var(--real) 45%,var(--line-strong));animation:none}
 #port-list .v-IMPERSONATOR,#port-list .v-BAIT,.cl-list .v-IMPERSONATOR,.cl-list .v-BAIT{color:var(--fake);border-color:color-mix(in srgb,var(--fake) 35%,var(--line))}
 #p-clean #reclaim{margin-bottom:.8rem}
+.case-card{display:block;color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
+.case-card:hover{border-color:var(--line-strong);transform:translateY(-1px)}
+.case-card .case-more{font-size:.86rem;font-weight:600;color:var(--accent)}
+.case-back{margin:0 0 .8rem;font-size:.9rem}
 .atk .case-link{display:inline-block;margin-top:.35rem;font-size:.84rem;font-weight:600}
 .verdict.v-LIVE{background:var(--accent-soft,rgba(153,69,255,.12));color:var(--accent,#9945ff);border:1px solid color-mix(in srgb,var(--accent,#9945ff) 40%,transparent)}
 #results.reloading .wgrid,#results.reloading #summary{opacity:.55;pointer-events:none;transition:opacity .2s}
@@ -861,7 +865,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
   <section id="cases-view" hidden aria-labelledby="cases-title">
     <div class="atk-head">
       <h1 id="cases-title">Case history</h1>
-      <p class="sub">Real losses to address poisoning on Solana, checked transaction by transaction on chain. For each one, we ran Lookalike's detector on the victim's history exactly as it stood before the money left.</p>
+      <p class="sub" id="cases-intro">Real losses to address poisoning on Solana, checked transaction by transaction on chain. For each one, we ran Lookalike's detector on the victim's history exactly as it stood before the money left.</p>
     </div>
     <div id="cases-list"><div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Loading the cases…</span></div></div>
     <p class="atk-how">Cases come from published investigations (credited on each) or from Lookalike's live tracker (marked "Caught live" when the loss happened after it started on 2 Dec, "Found" when it uncovered an earlier one). A tracker case is written up automatically, and published only if the victim had really paid the real address, the twin only ever sent dust, the victim's own wallet signed the payment to it, and Lookalike's detector would have flagged the twin at that moment. Every transaction is confirmed on a Solana node. Dollar values use CoinGecko's price on the day. <a href="/attacks">See the attempts happening now</a>.</p>
@@ -2619,7 +2623,7 @@ function renderAttacks(d){
       pays.map(p=>`<div class="atk paid"><time title="${esc(p.at)}">${ago(p.at)}</time>
         <div><div class="what"><a href="/?wallet=${esc(p.victim)}">${safe(p.victim)}</a> sent <b>${esc(amt(p.amount))} ${esc(p.symbol)}</b>${p.usd!=null?` (${usd(p.usd)})`:""} to a fake of ${safe(p.imitates)}</div>
         <div class="pair">${p.imitates?`<span class="real"><i>Real</i>${ends(p.imitates,p.fake)}</span>`:""}<span class="fake"><i>Fake</i>${p.imitates?ends(p.fake,p.imitates):p.fake}</span></div></div>
-        ${p.case_id?`<a class="case-link" href="/cases#${esc(p.case_id)}">See the case and replay it →</a>`:""}</div>
+        ${p.case_id?`<a class="case-link" href="/cases/${esc(p.case_id)}?replay=1">See the case and replay it →</a>`:""}</div>
         <a class="st paid" href="https://solscan.io/tx/${esc(p.tx)}" target="_blank" rel="noopener">Paid · tx</a></div>`).join("")
     : `<h2><span class="verdict v-REAL">No one fooled yet</span></h2><p>Out of ${(st.targets||0).toLocaleString()} wallets these bots targeted, none has paid a fake so far. Most people never copy from their history, and that's the point: the bots only need one. When it happens, it shows here first, with the amount.</p>`;
   const prev=ATK.seen; ATK.seen=new Set();
@@ -2722,6 +2726,19 @@ document.addEventListener("click",e=>{
 const utc=iso=>new Date(iso).toLocaleString("en-GB",{timeZone:"UTC",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" UTC";
 const exact=v=>{ const n=Number(v); return n>=1?n.toLocaleString("en-US",{maximumFractionDigits:2,minimumFractionDigits:n%1?2:0}):String(v); };
 const KIND={real:"Real payment",dust:"Fake planted",forged:"Forged entry",test:"Test to the fake",loss:"Loss"};
+function caseBadges(c){
+  return `<span class="verdict v-FAKE">Paid a fake</span><span class="verdict v-REAL">Verified on chain</span>${c.auto?`<span class="verdict v-LIVE">${c.caught_live?"Caught live by Lookalike":"Found by Lookalike's live tracker"}${c.found?` · ${new Date(c.found).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}`:""}</span>`:""}<time>${new Date(c.date).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"})}</time>`;
+}
+// The list: one short card per case, each linking to its own page.
+function renderCaseCard(c){
+  const first=(c.story||"").split(/(?<=\.)\s/).slice(0,2).join(" ");
+  return `<a class="case case-card" href="/cases/${esc(c.id)}">
+    <div class="case-top">${caseBadges(c)}</div>
+    <h2>${esc(c.headline)}</h2>
+    <p class="lossline">Lost <b>${usd(c.loss.usd)}</b></p>
+    <p class="story">${esc(first)}</p>
+    <span class="case-more">Read the case and replay it →</span></a>`;
+}
 function renderCase(c){
   let stopped=false;
   const items=c.timeline.map((e,k)=>{
@@ -2733,7 +2750,7 @@ function renderCase(c){
       <span><span class="amt">${esc(exact(e.amount))} ${esc(e.symbol)}</span> <a href="https://solscan.io/tx/${esc(e.sig)}" target="_blank" rel="noopener" aria-label="${esc(KIND[e.kind])} transaction on Solscan">tx</a></span></li>`;
   }).join("");
   return `<article class="case" id="${esc(c.id)}">
-    <div class="case-top"><span class="verdict v-FAKE">Paid a fake</span><span class="verdict v-REAL">Verified on chain</span>${c.auto?`<span class="verdict v-LIVE">${c.caught_live?"Caught live by Lookalike":"Found by Lookalike's live tracker"}${c.found?` · ${new Date(c.found).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}`:""}</span>`:""}<time>${new Date(c.date).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"})}</time></div>
+    <div class="case-top">${caseBadges(c)}</div>
     <h2>${esc(c.headline)}</h2>
     <p class="lossline">Lost <b>${usd(c.loss.usd)}</b> · ${esc(c.loss.price_note)}</p>
     <div class="lookpair"><span class="real"><i>Real</i>${ends(c.real,c.fake)}</span><span class="fake"><i>Fake</i>${ends(c.fake,c.real)}</span></div>
@@ -2746,13 +2763,25 @@ function renderCase(c){
   </article>`;
 }
 async function showCases(){
+  // old links (/cases#<id>) now have their own page
+  const want=decodeURIComponent(location.hash.slice(1));
+  if(want && /^[A-Za-z0-9-]+$/.test(want)) return location.replace(`/cases/${want}`);
   document.title="Case history · Lookalike";
   $("scan-form").hidden=true; $("landing").hidden=true; $("stops").hidden=true; $("results").hidden=true; $("cases-view").hidden=false;
-  try{ const d=await getJSON("/api/cases"); $("cases-list").innerHTML=d.cases.map(renderCase).join("");
-    // Coming from the live tracker (/cases#<id>): straight to that case, its replay ready to play.
-    const want=decodeURIComponent(location.hash.slice(1));
-    if(want && d.cases.some(c=>c.id===want)){ document.getElementById(want)?.scrollIntoView({block:"start"}); startReplay(want); } }
+  try{ const d=await getJSON("/api/cases");
+    $("cases-list").innerHTML=`<p class="sub">${d.cases.length} verified loss${d.cases.length===1?"":"es"}, newest first.</p>`+d.cases.map(renderCaseCard).join(""); }
   catch(e){ $("cases-list").innerHTML=`<p class="err">Couldn't load the cases.</p>`; }
+}
+// One case on its own page: the full story, timeline and replay (?replay=1 starts it, as the live tracker's link does).
+async function showCase(id){
+  $("scan-form").hidden=true; $("landing").hidden=true; $("stops").hidden=true; $("results").hidden=true; $("cases-view").hidden=false;
+  $("cases-intro").hidden=true;
+  try{ const d=await getJSON("/api/cases"), c=d.cases.find(x=>x.id===id);
+    if(!c){ $("cases-list").innerHTML=`<p class="err">There's no case with this link.</p><p><a href="/cases">See all cases →</a></p>`; return; }
+    document.title=`${c.headline} · Lookalike`;
+    $("cases-list").innerHTML=`<p class="case-back"><a href="/cases">← All cases</a></p>`+renderCase(c);
+    if(new URLSearchParams(location.search).get("replay")==="1") startReplay(id); }
+  catch(e){ $("cases-list").innerHTML=`<p class="err">Couldn't load this case.</p>`; }
 }
 /* ---------- check before you sign (#20) ---------- */
 function showSign(){
@@ -3180,6 +3209,7 @@ else if(location.pathname==="/sign") showSign();
 else if(location.pathname==="/extension") showExt();
 else if(location.pathname==="/attacks") showAttacks();
 else if(location.pathname==="/cases") showCases();
+else if(location.pathname.startsWith("/cases/")) showCase(decodeURIComponent(location.pathname.slice(7)));
 else if(location.pathname==="/privacy"){
   document.title="Privacy · Lookalike";
   for(const id of ["scan-form","landing","stops","results"]) $(id).hidden=true;
