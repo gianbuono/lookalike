@@ -2641,7 +2641,7 @@ function renderAttacks(d){
       `<p class="sub">Each one is verified on chain: the payer's own wallet signed it, and the fake had baited that wallet. It becomes a <a href="/cases">case</a> only when every check passes, including that the payer had paid the real address before.</p>`+
       pays.map(p=>`<div class="atk paid"><time title="${esc(p.at)}">${ago(p.at)}</time>
         <div><div class="what"><a href="/?wallet=${esc(p.victim)}">${safe(p.victim)}</a> sent <b>${esc(amt(p.amount))} ${esc(p.symbol)}</b>${p.usd!=null?` (${usd(p.usd)})`:""} to a fake of ${safe(p.imitates)}</div>
-        <div class="pair">${p.imitates?`<span class="real"><i>Real</i>${ends(p.imitates,p.fake)}</span>`:""}<span class="fake"><i>Fake</i>${p.imitates?ends(p.fake,p.imitates):p.fake}</span></div></div>
+        <div class="pair">${p.imitates?`<span class="real"><i>Real</i>${ends(p.imitates,p.fake)}</span>`:""}<span class="fake"><i>Fake</i>${p.imitates?ends(p.fake,p.imitates):p.fake}</span></div>
         ${p.case_id?`<a class="case-link" href="/cases/${esc(p.case_id)}?replay=1">See the case and replay it →</a>`:""}</div>
         <a class="st paid" href="https://solscan.io/tx/${esc(p.tx)}" target="_blank" rel="noopener">Paid · tx</a></div>`).join("")
     : `<h2><span class="verdict v-REAL">No one fooled yet</span></h2><p>Out of ${(st.targets||0).toLocaleString()} wallets these bots targeted, none has paid a fake so far. Most people never copy from their history, and that's the point: the bots only need one. When it happens, it shows here first, with the amount.</p>`;
@@ -2787,9 +2787,10 @@ async function showCases(){
   if(want && /^[A-Za-z0-9-]+$/.test(want)) return location.replace(`/cases/${want}`);
   document.title="Case history · Lookalike";
   $("scan-form").hidden=true; $("landing").hidden=true; $("stops").hidden=true; $("results").hidden=true; $("cases-view").hidden=false;
-  try{ const d=await getJSON("/api/cases");
+  // one retry: a deploy restarts the server for a few seconds, and a single miss shouldn't empty the page
+  try{ const d=await getJSON("/api/cases").catch(()=>new Promise(r=>setTimeout(r,3000)).then(()=>getJSON("/api/cases")));
     $("cases-list").innerHTML=`<p class="sub">${d.cases.length} verified loss${d.cases.length===1?"":"es"}, newest first.</p>`+d.cases.map(renderCaseCard).join(""); }
-  catch(e){ $("cases-list").innerHTML=`<p class="err">Couldn't load the cases.</p>`; }
+  catch(e){ $("cases-list").innerHTML=`<p class="err">Couldn't load the cases: ${esc((e.message||"no answer from the server").replace(/[.\s]+$/,""))}. <a href="/cases">Reload the cases</a></p>`; }
 }
 // One case on its own page: the full story, timeline and replay (?replay=1 starts it, as the live tracker's link does).
 async function showCase(id){
