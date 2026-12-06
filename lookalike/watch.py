@@ -15,7 +15,7 @@ import logging
 import threading
 import time
 
-from .attacks import REPEAT_PAYER
+from .attacks import REPEAT_PAYER, too_big, too_big_why
 
 log = logging.getLogger("lookalike.watch")
 
@@ -136,10 +136,16 @@ class Watcher:
         now = self.balances(twin["address"])
         before = json.loads(twin["watch_bal"]) if twin["watch_bal"] else None
         self.t.db.run("UPDATE twins SET watch_bal=? WHERE address=?", (json.dumps(now), twin["address"]))
-        if not self.moved(before, now):
-            return []
-        log.warning("twin watch: money moved on %s (%s -> %s), reading it", twin["address"][:6], before, now)
-        return self.read(twin)
+        found = []
+        if self.moved(before, now):
+            log.warning("twin watch: money moved on %s (%s -> %s), reading it", twin["address"][:6], before, now)
+            found = self.read(twin)
+        # A balance no twin keeps, on two visits, and nothing stolen found on it: an exchange or service wallet
+        # recorded the wrong way round. Read first, so a twin holding a fresh theft keeps its payment and stays.
+        if (too_big(before) and too_big(now) and not found
+                and not self.t.db.value("SELECT COUNT(*) FROM payments WHERE twin=?", (twin["address"],))):
+            self.t.clear_twin(twin["address"], too_big_why(now))
+        return found
 
     def read(self, twin):
         """Read what's new on one twin (and, once, its whole past). Returns the payments found."""

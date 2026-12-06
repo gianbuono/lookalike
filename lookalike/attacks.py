@@ -37,6 +37,18 @@ TARGETS_PER_FAKE = 4           # dusted wallets queued from each fake: spreads t
 REVISIT_S = 6 * 3600           # re-read a fake for new victims and payments
 MIN_PAID_USD = 1.0             # below this a "payment" is noise (a dust reply, bait shuffled between attacker wallets)
 REPEAT_PAYER = 3               # a wallet that paid the same "twin" this often is its customer: the twin is the real one
+BIG_SOL = 5_000                # a "twin" holding this much SOL, or this much USDC+USDT, is an exchange or service
+BIG_STABLE = 1_000_000         # wallet: bots keep their twins near empty and drain whatever lands on them
+
+
+def too_big(bal):
+    """A balance no twin keeps (the twin watch's {"sol", "usdc", "usdt"}): the pair was read the wrong way round."""
+    return bool(bal) and (bal.get("sol", 0) >= BIG_SOL or bal.get("usdc", 0) + bal.get("usdt", 0) >= BIG_STABLE)
+
+
+def too_big_why(bal):
+    return (f"holds {bal['sol']:,.0f} SOL and {bal['usdc'] + bal['usdt']:,.0f} USDC/USDT: an exchange or service "
+            "wallet, so this is the real address")
 SEEDS = [                      # where the walk starts: two real wallets under attack (the site's examples)
     "8N2ssXZGJbvVLszanERuCJpLZd2nuADgpZwLkDDxwNnS",
     "D1XkpG4C34xGrtwiEDL6evUBVRwy8U2PwmjV73Dp2vyt",
@@ -197,7 +209,17 @@ class Tracker:
                                                  (REPEAT_PAYER,))]
         for t in dict.fromkeys(wrong):
             self.clear_twin(t, f"a wallet paid it {REPEAT_PAYER}+ times: a customer, so this is the real address")
-        return {"small_payments": len(small), "cleared": len(set(wrong))}
+        big = []
+        try:                            # the balance the twin watch last saw (its column may not exist yet)
+            rows = self.db.all("SELECT address, watch_bal FROM twins WHERE watch_bal IS NOT NULL AND paid=0")
+        except Exception:
+            rows = []
+        for r in rows:
+            bal = json.loads(r["watch_bal"])
+            if too_big(bal):
+                big.append(r["address"])
+                self.clear_twin(r["address"], too_big_why(bal))
+        return {"small_payments": len(small), "cleared": len(set(wrong)) + len(big)}
 
     def record_payment(self, cand, usd):
         """A verified candidate becomes a PAID victim when it carried real value."""

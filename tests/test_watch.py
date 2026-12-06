@@ -124,3 +124,51 @@ def test_only_a_balance_move_beyond_bait_triggers_reading_the_twin():
     bal["usdt"] = 1595.0                                 # a payment arrived
     w.round()
     assert "getSignaturesForAddress" in calls
+
+
+def _balance_watcher(bal):
+    from solders.keypair import Keypair
+    t = Tracker(DB(":memory:"))
+    twin, real = str(Keypair().pubkey()), str(Keypair().pubkey())
+    t._know_fake(twin, real)
+    def rpc(method, params):
+        if method == "getMultipleAccounts":
+            acct = lambda amt: {"data": {"parsed": {"info": {"tokenAmount": {"uiAmount": amt}}}}}
+            return {"value": [{"lamports": int(bal["sol"] * 1e9)}, acct(bal["usdc"]), acct(bal["usdt"])]}
+        return []
+    return Watcher(t, rpc, price=lambda m: 1.0, rps=1000), twin, real
+
+
+def test_a_twin_holding_an_exchange_balance_on_two_visits_is_cleared_and_the_pair_flipped():
+    # 6 Dec: a ~$98M wallet transacting every few seconds was recorded as the twin of the bot's empty copy
+    bal = {"sol": 252_390.0, "usdc": 13_000.0, "usdt": 30_000_000.0}
+    w, twin, real = _balance_watcher(bal)
+    w.round()                                            # first visit: big, but one sighting isn't enough
+    assert w.t.twin(twin)
+    w.round()                                            # still big, nothing stolen found on it
+    assert not w.t.twin(twin) and twin in w.t.cleared()
+    assert w.t.twin(real)["imitates"] == twin            # the empty one is learned as the twin instead
+
+
+def test_a_twin_big_only_once_or_with_a_payment_on_record_stays():
+    bal = {"sol": 0.5, "usdc": 0.0, "usdt": 2_000_000.0}     # a fresh theft landed
+    w, twin, real = _balance_watcher(bal)
+    w.round()
+    bal["usdt"] = 0.0                                    # drained: it was a twin all along
+    w.round()
+    assert w.t.twin(twin)
+    bal["usdt"] = 2_000_000.0
+    w.round()
+    w.t.db.run("INSERT INTO payments (tx, at, victim, twin, imitates, token, symbol, amount, usd, verified, seen) "
+               "VALUES ('p','2026-12-06',?,?,?,'t','USDT','2000000',2000000,1,'now')", ("V" * 44, twin, real))
+    w.round()                                            # big twice, but a theft is recorded on it
+    assert w.t.twin(twin)
+
+
+def test_heal_clears_a_twin_last_seen_holding_an_exchange_balance():
+    import json
+    w, twin, real = _balance_watcher({"sol": 0, "usdc": 0, "usdt": 0})
+    w.t.db.run("UPDATE twins SET watch_bal=? WHERE address=?",
+               (json.dumps({"sol": 252_390.0, "usdc": 13_000.0, "usdt": 30_000_000.0}), twin))
+    assert w.t.heal()["cleared"] == 1
+    assert not w.t.twin(twin) and w.t.twin(real)["imitates"] == twin
