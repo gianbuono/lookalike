@@ -123,7 +123,7 @@ token rather than SOL/USDC/USDT dust were not in the sample.
 
 - **Our data:** one ordinary wallet had 24 of its contacts copied; 11 of the twins arrived about 2 minutes after
   the real payment. Those 24 twins together baited 541 wallets. In a sample of 120 active wallets, 69% carried twins.
-- **Live tracker:** by 5 Dec, 262,426 poisoning attempts recorded by 6,811 twins on 27,333 wallets: about 94,000
+- **Live tracker:** by 6 Dec, 291,928 poisoning attempts recorded by 11,408 twins on 34,303 wallets: about 114,000
   since the tracker started on 2 Dec, the rest found in the histories it read. The bait lands a median 119 seconds
   after the real payment.
 - **A victim found by the tracker:** on 29 Nov a wallet sent 1,595 USDT to a twin of an address it had paid 19 times
@@ -135,6 +135,12 @@ token rather than SOL/USDC/USDT dust were not in the sample.
   happened after the tracker started, "Found" when it uncovered an earlier one. It did catch an attacker funding a twin and
   planting bait in one transaction (the twin co-signed it), which is how we learned to check signers before calling
   anything a payment. A twin watch also reads the busiest twins straight from a Solana node.
+- **Two smaller payments, not written up:** by 6 Dec the tracker had also verified 6.76 USDT and 0.032 SOL ($1.88),
+  both sent to twins on 29 Nov. /attacks counts all three ($1,607); neither of these became a case, because neither
+  payer had paid the real address before, so there's no proof they were fooled by a copy.
+- **A wrong twin, cleared:** on 6 Dec the twin watch showed a "twin" holding ~$98M and transacting every few seconds:
+  an exchange-scale wallet, recorded the wrong way round on 3 Dec. A twin holding 5,000+ SOL or 1M+ USDC/USDT is now
+  cleared automatically (never one with a theft on record).
 - **Corrected in the open:** on 3 Dec the live page briefly claimed 35 victims and $55,060 lost. We checked every
   payment on chain: the tracker had flipped twin and real for two pairs (a poisoner's 0.001 USDT bait counted as
   value). We fixed the rule, the graph healed itself, and the page went back to 0 the same morning

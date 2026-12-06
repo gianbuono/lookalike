@@ -824,7 +824,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 <main id="app">
   <noscript><div class="panel" style="padding:1rem 1.1rem;margin-bottom:1rem">
     <b>Lookalike's live pages need JavaScript.</b> Scans, checks, <a href="/attacks">live attacks</a> and <a href="/cases">case history</a> load in your browser.
-    By 5 Dec 2026 the tracker had recorded 262,426 poisoning attempts (about 94,000 since it started on 2 Dec; the rest found in the histories it read) by 6,811 twin addresses on 27,333 Solana wallets, and found one verified victim;
+    By 6 Dec 2026 the tracker had recorded 291,928 poisoning attempts (about 114,000 since it started on 2 Dec; the rest found in the histories it read) by 11,408 twin addresses on 34,303 Solana wallets, and verified 3 payments to twins ($1,607), one of them written up as a case;
     the case history has real losses verified transaction by transaction, including ones Lookalike's own tracker found. Data by CoinGecko API.
   </div></noscript>
   <form class="search" id="scan-form" novalidate>
@@ -1058,9 +1058,9 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 
   <section class="offer" id="landing" aria-label="What Lookalike offers">
     <div class="proof" id="proof" aria-label="Live numbers">
-      <div><b id="pf-att">262,000+</b><span>poisoning attempts recorded on Solana by our tracker (<span id="pf-att-live">94,000+</span> since it started on 2 Dec; the rest found in the histories it reads)</span></div>
-      <div><b id="pf-twins">2,400+</b><span>twin addresses caught by our tracker</span></div>
-      <div><b id="pf-targets">11,000+</b><span>wallets they targeted</span></div>
+      <div><b id="pf-att">291,000+</b><span>poisoning attempts recorded on Solana by our tracker (<span id="pf-att-live">114,000+</span> since it started on 2 Dec; the rest found in the histories it reads)</span></div>
+      <div><b id="pf-twins">11,400+</b><span>twin addresses caught by our tracker</span></div>
+      <div><b id="pf-targets">34,000+</b><span>wallets they targeted</span></div>
       <div><b>99.7%</b><span>Twin Score precision in our internal test: 310 twins, 786 real contacts, 1 false alarm. <a href="https://github.com/gianbuono/lookalike#how-well-it-works-measured" target="_blank" rel="noopener">Method and limits</a></span></div>
     </div>
     <p class="cg-src" style="padding:.4rem 0 0">Live from our tracker, which reads Solana through the CoinGecko API. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>.</p>
@@ -2627,16 +2627,18 @@ function plantedText(s){ if(s==null||s<0) return "";
   return s<120?` · planted ${Math.round(s)} s after the real transfer`:s<7200?` · planted ${Math.round(s/60)} min after the real transfer`:""; }
 function renderAttacks(d){
   if(d.off){ $("atk-stream").innerHTML=`<p class="sub">The tracker isn't running on this server.</p>`; return; }
-  const st=d.stats||{};
+  const st=d.stats||{}, nCases=(d.payments||[]).filter(p=>p.case_id).length;
   $("atk-metrics").innerHTML=[
     [(st.attempts||0).toLocaleString(),`attempts recorded${st.attempts_since_start?` · ${st.attempts_since_start.toLocaleString()} since 2 Dec`:""}`,"bad"],
     [(st.targets||0).toLocaleString(),"wallets targeted",""],
     [(st.fakes||0).toLocaleString(),"fake addresses tracked",""],
-    [st.victims?`${st.victims} · ${usdShort(st.lost_usd)}`:"0","paid a fake",st.victims?"bad":"good"],
+    [st.victims?`${st.victims} · ${usdShort(st.lost_usd)}`:"0",
+     st.victims?`verified payments to a fake · ${nCases} written up as ${nCases===1?"a case":"cases"}`:"paid a fake",st.victims?"bad":"good"],
   ].map(([v,l,c])=>`<div class="metric ${c}"><b>${v}</b><span>${l}</span></div>`).join("");
   const pays=d.payments||[];
   $("atk-paid").innerHTML = pays.length
     ? `<h2><span class="verdict v-FAKE">Paid</span> ${pays.length} payment${pays.length>1?"s":""} to a planted fake</h2>`+
+      `<p class="sub">Each one is verified on chain: the payer's own wallet signed it, and the fake had baited that wallet. It becomes a <a href="/cases">case</a> only when every check passes, including that the payer had paid the real address before.</p>`+
       pays.map(p=>`<div class="atk paid"><time title="${esc(p.at)}">${ago(p.at)}</time>
         <div><div class="what"><a href="/?wallet=${esc(p.victim)}">${safe(p.victim)}</a> sent <b>${esc(amt(p.amount))} ${esc(p.symbol)}</b>${p.usd!=null?` (${usd(p.usd)})`:""} to a fake of ${safe(p.imitates)}</div>
         <div class="pair">${p.imitates?`<span class="real"><i>Real</i>${ends(p.imitates,p.fake)}</span>`:""}<span class="fake"><i>Fake</i>${p.imitates?ends(p.fake,p.imitates):p.fake}</span></div></div>
