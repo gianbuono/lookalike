@@ -168,3 +168,11 @@ def test_a_slow_scan_is_logged_with_its_timings_but_never_the_wallet(monkeypatch
     caplog.clear()
     api.scan(wallet, pages=2)
     assert not any("slow scan" in r.getMessage() for r in caplog.records)
+
+
+def test_a_payment_without_a_case_says_why_in_plain_words():
+    from lookalike.api import _case_no
+    assert _case_no("the victim paid the real address real value 0 time(s) before the loss (need 2+)").startswith("they had never paid")
+    assert "only 1 time" in _case_no("the victim paid the real address real value 1 time(s) before the loss (need 2+)")
+    assert "dust" in _case_no("the twin sent the victim more than dust")
+    assert _case_no("something new") == "it didn't pass every check"

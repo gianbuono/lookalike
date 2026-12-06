@@ -1168,7 +1168,26 @@ def attack_stream(limit: int = Query(120, ge=1, le=300)):
         c = db.cache_get(f"autocase:{p['tx']}")
         if c:
             p["case_id"] = c["id"]          # written up on /cases, with its replay
+        elif (no := db.cache_get(f"autocase-no:{p['tx']}")):
+            p["case_no"] = _case_no(no.get("reason") or "")
     return snap
+
+
+def _case_no(reason):
+    """Why a verified payment wasn't written up as a case, in the page's words (autocases keeps the technical one)."""
+    m = re.search(r"paid the real address real value (\d+) time", reason)
+    if m:
+        n = int(m.group(1))
+        return ("they had never paid the real address before, so nothing shows a copy fooled them" if n == 0 else
+                f"they had paid the real address only {n} time before, too little to show a copy fooled them")
+    for key, words in (("no bait", "the twin hadn't baited them before the payment"),
+                       ("more than dust", "the twin had sent them more than dust, so they may know each other"),
+                       ("signed", "their own wallet didn't sign the payment"),
+                       ("detector", "Lookalike's detector wouldn't have flagged the twin at that moment"),
+                       ("wasn't found", "the payment couldn't be matched in its own transaction")):
+        if key in reason:
+            return words
+    return "it didn't pass every check"
 
 
 @app.get("/")
