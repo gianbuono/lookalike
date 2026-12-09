@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Lookalike · A shield for your Solana wallet</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-<script>try{ if(localStorage.getItem("lookalike-theme")==="light") document.documentElement.dataset.theme="light"; }catch(e){}</script>
+<script>document.documentElement.classList.add("js"); try{ if(localStorage.getItem("lookalike-theme")==="light") document.documentElement.dataset.theme="light"; }catch(e){}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Schibsted+Grotesk:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
 :root{
@@ -677,7 +677,13 @@ select:focus-visible,textarea:focus-visible,.sw-sel:focus-visible,summary:focus-
 .proof{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .proof>div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:.8rem .95rem}
 .proof b{display:block;font:700 1.35rem var(--display);letter-spacing:-.01em}
+/* Live numbers: with JavaScript, a spinner until the tracker answers (the HTML's numbers are the no-JS fallback) */
+.proof [data-live]{transition:color .3s}
+html.js .proof.loading [data-live]{position:relative;color:transparent}
+html.js .proof.loading [data-live]::after{content:"";position:absolute;left:0;top:50%;width:.8em;height:.8em;margin-top:-.4em;border:2px solid var(--muted);border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite}
+html.js .proof.loading span>[data-live]::after{width:.7em;height:.7em;margin-top:-.35em;border-width:1.5px}
 .proof span{display:block;font-size:.8rem;color:var(--muted);margin-top:.1rem}
+.proof span span{display:inline;font-size:inherit;margin:0}
 h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 .ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .way{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1.05rem 1.1rem}
@@ -1061,10 +1067,10 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
   </section>
 
   <section class="offer" id="landing" aria-label="What Lookalike offers">
-    <div class="proof" id="proof" aria-label="Live numbers">
-      <div><b id="pf-att">291,000+</b><span>poisoning attempts recorded on Solana by our tracker (<span id="pf-att-live">114,000+</span> since it started on 2 Dec; the rest found in the histories it reads)</span></div>
-      <div><b id="pf-twins">11,400+</b><span>twin addresses caught by our tracker</span></div>
-      <div><b id="pf-targets">34,000+</b><span>wallets they targeted</span></div>
+    <div class="proof loading" id="proof" aria-label="Live numbers" aria-busy="true">
+      <div><b id="pf-att" data-live>291,000+</b><span>poisoning attempts recorded on Solana by our tracker (<span id="pf-att-live" data-live>114,000+</span> since it started on 2 Dec; the rest found in the histories it reads)</span></div>
+      <div><b id="pf-twins" data-live>11,400+</b><span>twin addresses caught by our tracker</span></div>
+      <div><b id="pf-targets" data-live>34,000+</b><span>wallets they targeted</span></div>
       <div><b>99.7%</b><span>Twin Score precision in our internal test: 310 twins, 786 real contacts, 1 false alarm. <a href="https://github.com/gianbuono/lookalike#how-well-it-works-measured" target="_blank" rel="noopener">Method and limits</a></span></div>
     </div>
     <p class="cg-src" style="padding:.4rem 0 0">Live from our tracker, which reads Solana through the CoinGecko API. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Powered by CoinGecko API</a>.</p>
@@ -3225,6 +3231,9 @@ $("sec-go").addEventListener("click",()=>{
 
 /* ---------- home: live proof numbers and the scan button ---------- */
 (async()=>{
+  // Spinners until the live numbers arrive; if the tracker is slow (8 s) or down, the page's fallback numbers show
+  const done=()=>{ $("proof").classList.remove("loading"); $("proof").removeAttribute("aria-busy"); };
+  const slow=setTimeout(done, 8000);
   try{
     const st=(await api("/api/attacks?limit=1")).stats||{};
     const n=v=>Number(v||0).toLocaleString("en-US");
@@ -3233,6 +3242,7 @@ $("sec-go").addEventListener("click",()=>{
     if(st.fakes) $("pf-twins").textContent=n(st.fakes);
     if(st.targets) $("pf-targets").textContent=n(st.targets);
   }catch(e){}
+  clearTimeout(slow); done();
 })();
 $("way-scan").addEventListener("click",()=>{ window.scrollTo({top:0,behavior:"smooth"}); setTimeout(()=>$("wallet").focus(),350); });
 
