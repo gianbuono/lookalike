@@ -116,3 +116,10 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === "lookalike-page") chrome.tabs.sendMessage(tab.id, {kind: "checkPage"});
   if (info.menuItemId === "lookalike-selection") chrome.tabs.sendMessage(tab.id, {kind: "checkSelection", text: info.selectionText || ""});
 });
+
+// The toolbar button opens Lookalike in the browser's side panel: full height, docked on the right, like a wallet.
+// Where there's no side panel (older Chrome, other browsers), the manifest's popup stays.
+if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
+  chrome.action.setPopup({popup: ""});
+  chrome.sidePanel.setPanelBehavior({openPanelOnActionClick: true}).catch(() => chrome.action.setPopup({popup: "popup.html"}));
+}

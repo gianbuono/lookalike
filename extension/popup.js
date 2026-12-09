@@ -1,10 +1,17 @@
 const $ = id => document.getElementById(id);
+// The same page serves the toolbar popup (fallback) and the side panel: the popup keeps its fixed width.
+try { if (chrome.extension.getViews({type: "popup"}).includes(window)) document.documentElement.classList.add("popup"); } catch (e) {}
 const short = a => `${a.slice(0, 4)}…${a.slice(-4)}`;
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
 async function load() {
   const s = await chrome.storage.local.get({wallets: [], names: {}, signing: true, addresses: true});
   $("ver").textContent = "v" + chrome.runtime.getManifest().version;
+  const on = s.signing && s.addresses ? "Signing and address checks on" : s.signing ? "Signing checks on" :
+    s.addresses ? "Address checks on" : "";
+  $("status").className = "status" + (on ? "" : " off");
+  $("status").lastChild.textContent = on ? on +
+    (s.wallets.length ? ` · ${s.wallets.length} wallet${s.wallets.length > 1 ? "s" : ""} protected` : "") : "Checks are switched off";
   $("signing").checked = s.signing;
   $("addresses").checked = s.addresses;
   $("wallets").innerHTML = s.wallets.length ? s.wallets.map(w => `<div class="w"><code title="${esc(w)}">${esc(short(w))}</code>
@@ -71,4 +78,13 @@ $("go").addEventListener("click", async () => {
   $("res").innerHTML = `<div class="res ${esc(r.level)}"><b>${esc(r.label)}</b><br>${esc(r.detail)}</div>`;
 });
 
+const PAGE_HINT = $("page-res").textContent;
+// The side panel stays open: keep it current when settings change (e.g. "Protect this browser" on the site), and
+// drop a page result when the person moves to another tab.
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area === "local" && (c.wallets || c.names || c.signing || c.addresses) && !document.activeElement.matches("input[data-name]")) load();
+});
+if (chrome.tabs && chrome.tabs.onActivated) chrome.tabs.onActivated.addListener(() => {
+  $("page-res").textContent = PAGE_HINT;
+});
 load();

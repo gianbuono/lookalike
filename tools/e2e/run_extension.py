@@ -77,6 +77,13 @@ def main():
         print("ok  pasting a twin into a field shows the badge and the warning")
         # Nothing is marked until the person asks ("Check this page" in the menu or the right-click menu).
         assert page.locator("lookalike-mark").count() == 0
+        # The wallet's recent history moves on (3iAq… dropped out by 9 Dec): use a twin and the contact it copies
+        # from today's marks, written into the page the way a wallet's history shows them.
+        m = sw.evaluate("w => fetch('http://localhost:8000/api/marks/' + w).then(r => r.json())", W)
+        twin, real = next((t, r) for t, r in m["twins"] if r in m["contacts"])
+        page.evaluate("""([t, r]) => { const li = document.querySelectorAll('li');
+            li[0].innerHTML = `Received 0.00001 SOL from <a href="/account/${t}">${t.slice(0, 4)}…${t.slice(-4)}</a>`;
+            li[1].textContent = `Sent 12 USDC to ${r}`; }""", [twin, real])
         r = sw.evaluate("""async () => { const [t] = await chrome.tabs.query({active: true});
                                           return chrome.tabs.sendMessage(t.id, {kind: 'checkPage'}); }""")
         page.wait_for_timeout(800)
