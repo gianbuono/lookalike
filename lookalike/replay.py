@@ -32,7 +32,7 @@ def history(case, until=None, include=False):
         if until is not None and (e["at"] > until if include else e["at"] >= until):
             break
         token = e.get("token") or (SOL if e["symbol"] == "SOL" else USDT)
-        direction, cp = {"real": ("out", case["real"]), "dust": ("in", case["fake"]),
+        direction, cp = {"real": ("out", case["real"]), "received": ("in", case["real"]), "dust": ("in", case["fake"]),
                          "forged": ("out", case["fake"]), "test": ("out", case["fake"]),
                          "loss": ("out", case["fake"])}[e["kind"]]
         out.append(Transfer(direction, cp, token, e["symbol"], Decimal(e["amount"]), datetime.fromisoformat(e["at"]),

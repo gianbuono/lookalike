@@ -440,7 +440,7 @@ footer::before{content:"";position:absolute;left:max(16px,env(safe-area-inset-le
 .tl{list-style:none;margin:0;padding:0;border-left:2px solid var(--line);margin-left:.35rem}
 .tl li{position:relative;padding:.35rem 0 .35rem 1rem;display:grid;grid-template-columns:12.2rem minmax(0,1fr) auto;gap:.2rem .8rem;font-size:.84rem;align-items:baseline}
 .tl li::before{content:"";position:absolute;left:-6px;top:.75rem;width:10px;height:10px;border-radius:50%;background:var(--line-strong)}
-.tl li.real::before{background:var(--real)} .tl li.dust::before,.tl li.forged::before{background:var(--fake);opacity:.6}
+.tl li.real::before,.tl li.received::before{background:var(--real)} .tl li.dust::before,.tl li.forged::before{background:var(--fake);opacity:.6}
 .tl li.test::before{background:var(--warn)} .tl li.loss::before{background:var(--fake);box-shadow:0 0 0 4px var(--fake-soft)}
 .tl time{font-size:.76rem;color:var(--faint);font-variant-numeric:tabular-nums}
 .tl .amt{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
@@ -648,7 +648,7 @@ select:focus-visible,textarea:focus-visible,.sw-sel:focus-visible,summary:focus-
 .rp{margin-top:1rem;border:1px solid var(--line);border-radius:14px;padding:1rem 1.1rem;background:var(--bg)}
 .rp-head{display:flex;justify-content:space-between;gap:1rem;font-size:.78rem;color:var(--faint);margin-bottom:.5rem}
 .rp-event{display:flex;justify-content:space-between;gap:1rem;align-items:baseline;padding:.6rem .8rem;border-radius:10px;background:var(--surface);border-left:4px solid var(--line-strong);font-size:.92rem}
-.rp-event.real{border-left-color:var(--real)} .rp-event.dust,.rp-event.forged{border-left-color:var(--fake)}
+.rp-event.real,.rp-event.received{border-left-color:var(--real)} .rp-event.dust,.rp-event.forged{border-left-color:var(--fake)}
 .rp-event.test,.rp-event.loss{border-left-color:var(--warn)} .rp-event.gone{opacity:.6;text-decoration:line-through;text-decoration-color:var(--faint)}
 .rp-event span{white-space:nowrap;font-variant-numeric:tabular-nums} .rp-event a{font-size:.74rem;color:var(--faint)}
 .rp-block{margin-top:.7rem;padding:.7rem .85rem;border-radius:10px;background:var(--fake-soft);color:var(--ink);font-size:.9rem}
@@ -659,7 +659,7 @@ select:focus-visible,textarea:focus-visible,.sw-sel:focus-visible,summary:focus-
 .priv p{margin:0;font-size:.92rem;color:var(--muted);max-width:780px;line-height:1.55} .priv p b{color:var(--ink)}
 .rp-track{display:flex;gap:4px;margin-bottom:.75rem}
 .rp-track i{flex:1;height:6px;border-radius:3px;background:var(--line);transition:background .6s ease,transform .6s ease}
-.rp-track i.done.real,.rp-track i.now.real{background:var(--real)} .rp-track i.done.dust,.rp-track i.now.dust,.rp-track i.done.forged,.rp-track i.now.forged{background:var(--fake)}
+.rp-track i.done.real,.rp-track i.now.real,.rp-track i.done.received,.rp-track i.now.received{background:var(--real)} .rp-track i.done.dust,.rp-track i.now.dust,.rp-track i.done.forged,.rp-track i.now.forged{background:var(--fake)}
 .rp-track i.now{transform:scaleY(1.7)} .rp-track i.stop{box-shadow:0 0 0 2px var(--warn)} .rp-track i.now.test,.rp-track i.now.loss{background:var(--warn)}
 .rp-head em{font-style:normal;color:var(--muted);margin-left:.35rem;font-weight:600}
 .rp-head b{color:var(--ink);font-weight:600}
@@ -2688,7 +2688,7 @@ function gapText(prev, cur){
   if(sec<172800) return f(Math.round(sec/3600),"hour"); if(sec<5184000) return f(Math.round(sec/86400),"day");
   return f(Math.round(sec/2592000),"month");
 }
-const RP_WHAT={real:"Real payment",dust:"Twin planted",forged:"Forged entry",test:"Payment to the twin",loss:"Payment to the twin"};
+const RP_WHAT={real:"Real payment",received:"Paid by the real address",dust:"Twin planted",forged:"Forged entry",test:"Payment to the twin",loss:"Payment to the twin"};
 function drawReplay(id){
   const r=RP[id], d=r.d, s=d.steps[r.i], n=d.steps.length, prev=d.steps[r.i-1];
   let panel;
@@ -2746,7 +2746,7 @@ document.addEventListener("click",e=>{
 /* ---------- case history ---------- */
 const utc=iso=>new Date(iso).toLocaleString("en-GB",{timeZone:"UTC",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" UTC";
 const exact=v=>{ const n=Number(v); return n>=1?n.toLocaleString("en-US",{maximumFractionDigits:2,minimumFractionDigits:n%1?2:0}):String(v); };
-const KIND={real:"Real payment",dust:"Fake planted",forged:"Forged entry",test:"Test to the fake",loss:"Loss"};
+const KIND={real:"Real payment",received:"Paid by the real address",dust:"Fake planted",forged:"Forged entry",test:"Test to the fake",loss:"Loss"};
 function caseBadges(c){
   return `<span class="verdict v-FAKE">Paid a fake</span><span class="verdict v-REAL">Verified on chain</span>${c.auto?`<span class="verdict v-LIVE">${c.caught_live?"Caught live by Lookalike":"Found by Lookalike's live tracker"}${c.found?` · ${new Date(c.found).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}`:""}</span>`:""}<time>${new Date(c.date).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"})}</time>`;
 }

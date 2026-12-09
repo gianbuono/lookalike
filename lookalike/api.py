@@ -1178,7 +1178,8 @@ def _case_no(reason):
     m = re.search(r"paid the real address real value (\d+) time", reason)
     if m:
         n = int(m.group(1))
-        return ("they had never paid the real address before, so nothing shows a copy fooled them" if n == 0 else
+        return ("they had never paid the real address, or been paid by it, before the bait, so nothing shows a "
+                "copy fooled them" if n == 0 else
                 f"they had paid the real address only {n} time before, too little to show a copy fooled them")
     for key, words in (("no bait", "the twin hadn't baited them before the payment"),
                        ("more than dust", "the twin had sent them more than dust, so they may know each other"),
@@ -1210,7 +1211,7 @@ def _auto_cases():
     out = []
     for r in db.all("SELECT tx FROM payments WHERE verified=1 ORDER BY at DESC"):
         c = db.cache_get(f"autocase:{r['tx']}")
-        if c:
+        if c and all(o["id"] != c["id"] for o in out):          # a case covering several payments, listed once
             # caught live: the loss happened after the tracker started; else found later, in a history it read
             out.append(dict(c, caught_live=c["date"] >= TRACKER_STARTED))
     return out
@@ -1222,22 +1223,32 @@ def build_cases(limit=1):
     from .watch import parse_tx
     db = dbmod.get()
     built = 0
-    for r in db.all("SELECT * FROM payments WHERE verified=1 ORDER BY at DESC"):
+    # One case per victim and twin: payments to the same twin by the same wallet are one loss (newest carries it)
+    groups = {}
+    for r in db.all("SELECT * FROM payments WHERE verified=1 ORDER BY at"):
+        groups.setdefault((r["victim"], r["twin"]), []).append(dict(r))
+    for rows in sorted(groups.values(), key=lambda g: g[-1]["at"], reverse=True):
         if built >= limit:
             break
-        if db.cache_get(f"autocase:{r['tx']}") or db.cache_get(f"autocase-no:{r['tx']}"):
+        txs = [r["tx"] for r in rows]
+        no = db.cache_get(f"autocase-no:{txs[-1]}")
+        if all(db.cache_get(f"autocase:{t}") for t in txs) or (no and no.get("rules") == autocases.RULES):
             continue
         built += 1
+        latest = dict(rows[-1], group=[{"tx": r["tx"], "usd": r["usd"]} for r in rows])
         try:
-            case, why = autocases.build(dict(r), solana_tx.rpc, parse_tx, replay_mod.replay)
+            case, why = autocases.build(latest, solana_tx.rpc, parse_tx, replay_mod.replay)
         except Exception as e:
             case, why = None, f"couldn't read it ({type(e).__name__})"
+        for t in txs:
+            if case:
+                db.cache_put(f"autocase:{t}", AUTOCASE_TTL, case)
+            else:
+                db.cache_put(f"autocase-no:{t}", 86400, {"reason": why, "rules": autocases.RULES})
         if case:
-            db.cache_put(f"autocase:{r['tx']}", AUTOCASE_TTL, case)
-            _log.warning("case written up: %s", case["id"])
+            _log.warning("case written up: %s (%d payment%s)", case["id"], len(txs), "s" if len(txs) > 1 else "")
         else:
-            db.cache_put(f"autocase-no:{r['tx']}", 86400, {"reason": why})
-            _log.warning("case not published (%s): %s", r["tx"][:8], why)
+            _log.warning("case not published (%s): %s", txs[-1][:8], why)
 
 
 @app.get("/api/cases")
