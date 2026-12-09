@@ -14,7 +14,7 @@ WALLET = """
     get features() { return {"standard:connect": {version: "1.0.0", connect: async (input) => {
       if (input && input.silent) return {accounts: localStorage.getItem("fake-trusted") ? accounts : []};
       localStorage.setItem("fake-trusted", "1"); return {accounts};
-    }}}; }};
+    }}, "standard:disconnect": {version: "1.0.0", disconnect: async () => { localStorage.setItem("fake-disconnected", "1"); }}}; }};
   class E extends Event { #d; constructor(cb){ super("wallet-standard:register-wallet"); this.#d = cb; }
     get detail(){ return this.#d; } get type(){ return "wallet-standard:register-wallet"; } }
   window.addEventListener("wallet-standard:app-ready", ({detail: api}) => api.register(wallet));

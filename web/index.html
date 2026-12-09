@@ -786,6 +786,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 @media (max-width:620px){.py-ways,.rq-row{grid-template-columns:1fr}}
 @media (max-width:560px){
   .bar-in .cw-name{display:none}
+  #disconnect{padding-left:.55rem;padding-right:.55rem}
   .ack input{width:20px;height:20px;vertical-align:middle}
   .actions .mini,#ack-btn,#swap-ack-btn{min-height:34px}
   .theme-btn,#connect{flex:none}
@@ -816,8 +817,9 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
   <a class="navlink" href="/sign" id="nav-sign" aria-label="Check before you sign"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span class="nl-text" aria-hidden="true">Check before you sign</span></a>
   <span class="pill">Beta</span>
   <button class="theme-btn" type="button" id="theme-btn" aria-label="Switch to light mode"></button>
-  <div style="position:relative">
+  <div style="position:relative;display:flex;gap:6px;align-items:center">
     <button class="btn sm" type="button" id="connect">Connect<span class="cw-name"> wallet</span></button>
+    <button class="btn sm ghost" type="button" id="disconnect" title="Disconnect this wallet" aria-label="Disconnect" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg><span class="cw-name"> Disconnect</span></button>
     <div id="wallet-pick" class="picker" role="group" aria-label="Choose a wallet" hidden></div>
   </div>
 </div></header>
@@ -2495,8 +2497,24 @@ function connected(name, address){
   S.connectedAddr=address;
   const label={walletconnect:"Connected", legacy:"Connected"}[name]||name;
   $("connect").innerHTML=`<span class="cw-name">${esc(label)} · </span>${short(address)}`; $("connect").classList.add("ghost");
+  $("disconnect").hidden=false;
   try{ localStorage.setItem(LAST, JSON.stringify({name, address})); }catch(e){}
 }
+// Disconnect: tell the wallet, forget it here (no silent reconnect next visit), and leave "your wallet" pages
+async function disconnect(){
+  let last=null; try{ last=JSON.parse(localStorage.getItem(LAST)||"null"); }catch(e){}
+  const w=S.walletObj, lp=S.legacy, own=S.own;
+  try{ localStorage.removeItem(LAST); }catch(e){}
+  S.connectedAddr=null; S.walletObj=null; S.legacy=null; S.wantOpen=false;
+  $("disconnect").hidden=true;
+  $("connect").innerHTML='Connect<span class="cw-name"> wallet</span>'; $("connect").classList.remove("ghost");
+  const quick=pr=>Promise.race([Promise.resolve(pr).catch(()=>{}), new Promise(r=>setTimeout(r,2000))]);
+  await quick(w?.features?.["standard:disconnect"]?.disconnect());
+  await quick(lp?.disconnect?.());
+  if(appKit || last?.name==="walletconnect") await quick(getAppKit().then(k=>k&&k.disconnect()));
+  if(own) location.assign("/");            // the wallet page was "yours": start again from home, read-only
+}
+$("disconnect").addEventListener("click",disconnect);
 // On load, ask the wallet used last time, silently: no popup if it already trusts this site, nothing otherwise.
 // Returns the address when it reconnected, else null.
 async function silentReconnect(){
