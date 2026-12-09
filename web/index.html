@@ -871,7 +871,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <p class="sub" id="cases-intro">Real losses to address poisoning on Solana, checked transaction by transaction on chain. For each one, we ran Lookalike's detector on the victim's history exactly as it stood before the money left.</p>
     </div>
     <div id="cases-list"><div class="loadnote"><span class="spin" aria-hidden="true"></span><span>Loading the cases…</span></div></div>
-    <p class="atk-how">Cases come from published investigations (credited on each) or from Lookalike's live tracker (marked "Caught live" when the loss happened after it started on 2 Dec, "Found" when it uncovered an earlier one). A tracker case is written up automatically, and published only if the victim had really paid the real address, the twin only ever sent dust, the victim's own wallet signed the payment to it, and Lookalike's detector would have flagged the twin at that moment. Every transaction is confirmed on a Solana node. Dollar values use CoinGecko's price on the day. <a href="/attacks">See the attempts happening now</a>.</p>
+    <p class="atk-how">Cases come from published investigations (credited on each) or from Lookalike's live tracker (marked "Caught live" when the loss happened after it started on 2 Dec, "Found" when it uncovered an earlier one). A tracker case is written up automatically, and published only if the victim had really paid the real address, or been paid by it just before the bait, the twin only ever sent dust, the victim's own wallet signed the payment to it, and Lookalike's detector would have flagged the twin at that moment. Every transaction is confirmed on a Solana node. Dollar values use CoinGecko's price on the day. <a href="/attacks">See the attempts happening now</a>.</p>
   </section>
 
   <section id="sign-view" hidden aria-labelledby="sign-title">
@@ -2639,7 +2639,7 @@ function renderAttacks(d){
   const pays=d.payments||[];
   $("atk-paid").innerHTML = pays.length
     ? `<h2><span class="verdict v-FAKE">Paid</span> ${pays.length} payment${pays.length>1?"s":""} to a planted fake</h2>`+
-      `<p class="sub">Each one is verified on chain: the payer's own wallet signed it, and the fake had baited that wallet. It becomes a <a href="/cases">case</a> only when every check passes, including that the payer had paid the real address before.</p>`+
+      `<p class="sub">Each one is verified on chain: the payer's own wallet signed it, and the fake had baited that wallet. It becomes a <a href="/cases">case</a> only when every check passes, including that the payer had paid the real address before, or been paid by it just before the bait.</p>`+
       pays.map(p=>`<div class="atk paid"><time title="${esc(p.at)}">${ago(p.at)}</time>
         <div><div class="what"><a href="/?wallet=${esc(p.victim)}">${safe(p.victim)}</a> sent <b>${esc(amt(p.amount))} ${esc(p.symbol)}</b>${p.usd!=null?` (${usd(p.usd)})`:""} to a fake of ${safe(p.imitates)}</div>
         <div class="pair">${p.imitates?`<span class="real"><i>Real</i>${ends(p.imitates,p.fake)}</span>`:""}<span class="fake"><i>Fake</i>${p.imitates?ends(p.fake,p.imitates):p.fake}</span></div>

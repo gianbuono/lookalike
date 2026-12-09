@@ -130,11 +130,16 @@ token rather than SOL/USDC/USDT dust were not in the sample.
   (up to 15,000 USDT). The twin had planted 0.001 USDT bait about 2 minutes after its real payments since 4 Nov.
   Verified transaction by transaction; Lookalike's detector, on the history as it stood before the loss, flags the
   twin (Twin Score 98). It is written up on [/cases](https://lookalike.webuo.it/cases), automatically: cases the
-  tracker finds are published only when every check passes (the victim really paid the real address, the twin only
+  tracker finds are published only when every check passes (the victim really paid the real address, or was paid by
+  it just before the bait, the twin only
   sent dust, the victim's wallet signed the payment, the detector flags it), badged "Caught live" when the loss
   happened after the tracker started, "Found" when it uncovered an earlier one. It did catch an attacker funding a twin and
   planting bait in one transaction (the twin co-signed it), which is how we learned to check signers before calling
   anything a payment. A twin watch also reads the busiest twins straight from a Solana node.
+- **Caught live, 7 Dec:** the real address 2b6Er…PCH3 sent a fresh wallet 1 SOL; 71 seconds later a twin copying its
+  first 4 and last 3 characters sent it dust; ten minutes on, the wallet sent 1,800 USDC and 0.9996 SOL ($1,863) to the
+  twin, most likely meaning to pay back. The tracker verified both payments and wrote them up as one case. Lookalike's
+  recipient check flags the twin (Twin Score 97) before the first one.
 - **Two smaller payments, not written up:** by 6 Dec the tracker had also verified 6.76 USDT and 0.032 SOL ($1.88),
   both sent to twins on 29 Nov. /attacks counts all three ($1,607); neither of these became a case, because neither
   payer had paid the real address before, so there's no proof they were fooled by a copy.
