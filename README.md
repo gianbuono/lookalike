@@ -174,7 +174,7 @@ CoinGecko is the data core. All calls are server-side with the key in `.env`; th
 
 The twins the tracker finds through these endpoints also feed the browser extension's known-twins list, so a copy
 caught on one wallet is flagged for everyone. Calls are paced (0.5 s apart), cached in the database, and capped by a
-daily budget; the tracker stops well before the budget so visitors come first. "Data by CoinGecko API" is shown on
+daily budget; the tracker stops well before the budget so visitors come first. "Powered by CoinGecko API" is shown on
 every view built on their data, in the extension too. Every score, label and verdict is Lookalike's own, and
 CoinGecko's safety score is shown as theirs.
 

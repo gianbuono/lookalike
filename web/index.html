@@ -828,7 +828,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
   <noscript><div class="panel" style="padding:1rem 1.1rem;margin-bottom:1rem">
     <b>Lookalike's live pages need JavaScript.</b> Scans, checks, <a href="/attacks">live attacks</a> and <a href="/cases">case history</a> load in your browser.
     By 6 Dec 2026 the tracker had recorded 291,928 poisoning attempts (about 114,000 since it started on 2 Dec; the rest found in the histories it read) by 11,408 twin addresses on 34,303 Solana wallets, and verified 3 payments to twins ($1,607), one of them written up as a case;
-    the case history has real losses verified transaction by transaction, including ones Lookalike's own tracker found. Data by CoinGecko API.
+    the case history has real losses verified transaction by transaction, including ones Lookalike's own tracker found. Powered by CoinGecko API.
   </div></noscript>
   <form class="search" id="scan-form" novalidate>
     <canvas class="hero-rosette" id="hero-rosette" aria-hidden="true"></canvas>
@@ -858,7 +858,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <p class="sub">Address poisoning, happening now on Solana. Bots plant look-alike addresses in people's histories, hoping one gets copied. Lookalike follows them: every wallet a planted fake sent bait to, and whether anyone fell for it and paid the fake.</p>
     </div>
     <div class="metrics" id="atk-metrics"></div>
-    <p class="cg-src" style="padding:.3rem 0 .6rem">Wallet histories from the CoinGecko API, values at CoinGecko prices. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>. Detection is Lookalike's.</p>
+    <p class="cg-src" style="padding:.3rem 0 .6rem">Wallet histories from the CoinGecko API, values at CoinGecko prices. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Powered by CoinGecko API</a>. Detection is Lookalike's.</p>
     <div class="panel atk-paid" id="atk-paid"></div>
     <div class="panel atk-list">
       <h2 class="atk-bar">Attempts, newest first <small id="atk-upd"></small></h2>
@@ -1067,7 +1067,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
       <div><b id="pf-targets">34,000+</b><span>wallets they targeted</span></div>
       <div><b>99.7%</b><span>Twin Score precision in our internal test: 310 twins, 786 real contacts, 1 false alarm. <a href="https://github.com/gianbuono/lookalike#how-well-it-works-measured" target="_blank" rel="noopener">Method and limits</a></span></div>
     </div>
-    <p class="cg-src" style="padding:.4rem 0 0">Live from our tracker, which reads Solana through the CoinGecko API. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>.</p>
+    <p class="cg-src" style="padding:.4rem 0 0">Live from our tracker, which reads Solana through the CoinGecko API. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Powered by CoinGecko API</a>.</p>
 
     <div class="newhere">
       <b>New to crypto wallets? Start here.</b>
@@ -1237,7 +1237,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
         </div>
         <div id="act-list"></div>
         <div class="hist-more"><button class="btn sm ghost" type="button" id="hist-more" hidden>Load more</button></div>
-        <p class="cg-src">Money in and out: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a> (on-chain wallet transfers). Permissions, swaps and apps: read from the Solana network. The plain words are Lookalike's.</p>
+        <p class="cg-src">Money in and out: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Powered by CoinGecko API</a> (on-chain wallet transfers). Permissions, swaps and apps: read from the Solana network. The plain words are Lookalike's.</p>
       </div>
     </div>
 
@@ -1308,7 +1308,7 @@ h2.sec{font:700 1.3rem var(--display);margin:2rem 0 .8rem}
 </main>
 
 <footer>
-  <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a>. CoinGecko's GT score is theirs; detection rules and verdicts are Lookalike's.</span>
+  <span>Powered by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a>. CoinGecko's GT score is theirs; detection rules and verdicts are Lookalike's.</span>
   <span><a href="/extension">Extension</a> · <a href="/prove">Prove a wallet</a> · <a href="/request">Request a payment</a> · <a href="/security">Security checkup</a> · <a href="/sign">Check before you sign</a> · <a href="/cases">Case history</a> · <a href="/attacks">Live attacks</a> · <a href="/privacy">Privacy</a> · Lookalike beta · Long Tail hackathon</span>
 </footer>
 
@@ -1480,8 +1480,8 @@ function renderAll(){ renderSummary(); renderPortfolio(); renderLeftovers(); ren
   if(!$("p-contacts").hidden) renderContacts(); }
 
 // One card on top: what's wrong, what you can get back, and the single most useful next step.
-// "Data by CoinGecko API" where their data is shown; the verdicts are always labelled as Lookalike's.
-const CG=what=>`<p class="cg-src">${what} <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>. Verdicts are Lookalike's.</p>`;
+// "Powered by CoinGecko API" where their data is shown; the verdicts are always labelled as Lookalike's.
+const CG=what=>`<p class="cg-src">${what} <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Powered by CoinGecko API</a>. Verdicts are Lookalike's.</p>`;
 function renderSummary(){
   const d=S.scan; if(!d) return;
   const nTok=S.tokens?fakeTokenCount():null, al=S.tokens?alerts().length:null;
@@ -1836,7 +1836,7 @@ function renderCleanup(){
   const pf=d.permanent.filter(x=>x.fake), po=d.permanent.filter(x=>!x.fake);
   if(pf.length) h+=`<div class="chk block"><span class="dot" aria-hidden="true">✕</span><b>Fake tokens their creator can move</b><p>${pf.map(x=>esc(x.symbol)).join(", ")}: the creator kept a permanent power to move ${pf.length>1?"them":"it"} out of any wallet, which can fake payments in your history. It can't be revoked: burn ${pf.length>1?"them":"it"} above.</p></div>`;
   if(po.length) h+=`<p class="sub">${po.length} other token${s(po.length)} here let${po.length===1?"s":""} ${po.length===1?"its":"their"} issuer move ${po.length===1?"it":"them"}, which is normal for regulated tokens such as tokenized stocks. Hold ${po.length===1?"it":"them"} only if you trust the issuer.</p>`;
-  h+=`<p class="cl-src">Data by CoinGecko API. Fake-token verdicts are Lookalike's.</p>`;
+  h+=`<p class="cl-src">Powered by CoinGecko API. Fake-token verdicts are Lookalike's.</p>`;
   box.innerHTML=h;
   if(S.own && $("cl-go")) $("cl-go").addEventListener("click",()=>prepareAction("cl","/api/cleanup/prepare",
     ["Finding the fake tokens in this wallet","Building one transaction to burn them and close their accounts","Running it as your wallet, without signing"],
