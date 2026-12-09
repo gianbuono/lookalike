@@ -48,6 +48,11 @@
     .warnbox b{display:block;font-size:14px;margin-bottom:3px;color:#ff8aa0}
     .warnbox.warn b{color:#ffc94d}
     .warnbox p{margin:0;color:#aab2c8}
+    .warnbox ul{margin:6px 0 0;padding:0;list-style:none}
+    .warnbox li{margin:3px 0;font:12px ui-monospace,Menlo,monospace;color:#ffb3c1}
+    .warnbox li span{font-family:system-ui,sans-serif;color:#8f98b0}
+    .warnbox button + button{margin-left:6px}
+    .warnbox button.go{background:#ff4d6d;border:0;color:#fff}
     .warnbox button{margin-top:8px;font:600 12.5px system-ui;border-radius:9px;padding:6px 11px;border:1px solid #2a3044;background:#1a1f2d;color:#e9ecf5;cursor:pointer}`;
   function mount(html) {
     const host = document.createElement("lookalike-badge");
@@ -60,12 +65,13 @@
   const MARK = {ok: "✓", info: "?", warn: "!", block: "✕"};
 
   let lastBox = null;
-  function warnBox(r, what) {
+  function warnBox(r, what, extra) {
     if (lastBox) lastBox.remove();          // one warning at a time: the newest
-    const m = mount(`<div class="warnbox ${r.level}"><b>Lookalike: ${esc(r.label)}</b><p>${esc(what)} ${esc(r.detail)}</p><button type="button">Got it</button></div>`);
+    const m = mount(`<div class="warnbox ${r.level}"><b>Lookalike: ${esc(r.label)}</b><p>${esc(what)} ${esc(r.detail)}</p>${(extra && extra.html) || ""}${extra && extra.action ? `<button type="button" class="go">${esc(extra.action)}</button>` : ""}<button type="button" class="ok">Got it</button></div>`);
     lastBox = m.host;
-    m.root.querySelector("button").addEventListener("click", () => m.host.remove());
-    setTimeout(() => m.host.remove(), 20000);
+    m.root.querySelector("button.ok").addEventListener("click", () => m.host.remove());
+    if (extra && extra.action) m.root.querySelector("button.go").addEventListener("click", extra.fn);
+    setTimeout(() => m.host.remove(), extra ? 60000 : 20000);
   }
 
   let badge = null;
@@ -131,6 +137,21 @@
   let MAP = null, NAMES = {};
   const marked = new WeakSet();
   const shortA = a => `${a.slice(0, 4)}…${a.slice(-4)}`;
+  // How to write a twin so it can't be confused with the address it copies (they share the start and end)
+  const apart = (a, b) => { let p = 0; while (b && p < Math.min(a.length, b.length) && a[p] === b[p]) p++;
+                            return `${a.slice(0, Math.max(4, p + 2))}…${a.slice(-4)}`; };
+  // Highlight the address itself too: explorers truncate addresses in narrow cells that clip anything placed next
+  // to them, but a highlight drawn inside the element is always visible.
+  const HL = {twin: ["inset 0 0 0 2px #ff4d6d", "rgba(255,77,109,.2)"], contact: ["inset 0 -2px 0 rgba(20,241,149,.8)", ""],
+              own: ["inset 0 -2px 0 rgba(153,69,255,.8)", ""]};
+  const FOUND = [];                         // [element, address, kind] of each address marked, for the warning box
+  function highlight(el, kind, addr) {
+    const [shadow, bg] = HL[kind] || HL.contact;
+    el.style.setProperty("box-shadow", shadow, "important");
+    if (bg) el.style.setProperty("background-color", bg, "important");
+    el.style.setProperty("border-radius", "4px", "important");
+    FOUND.push([el, addr, kind]);
+  }
 
   function markEl(hit, addr) {
     const [kind, real, wallet] = hit;
@@ -139,7 +160,7 @@
     const wname = wallet ? (NAMES[wallet] || `wallet ${shortA(wallet)}`) : "";
     let cls, text, title;
     if (kind === "twin" || kind === "known") {
-      cls = "twin"; text = `✕ twin${real ? " of " + shortA(real) : ""}`;
+      cls = "twin"; text = "✕ twin";                // what it copies: in the tooltip and the warning box
       title = kind === "twin"
         ? `Lookalike: this address copies ${shortA(real)}, a contact of your ${wname}. It was planted in your history. Don't copy it.`
         : `Lookalike: a known twin, caught by Lookalike's attack tracker planting bait${real ? " as a copy of " + shortA(real) : ""}. Don't send to it.`;
@@ -163,7 +184,9 @@
       const addr = m && m.find(x => MAP[x]);
       if (!addr) continue;
       marked.add(a);
-      a.after(markEl(MAP[addr], addr));
+      const mk = markEl(MAP[addr], addr);
+      a.before(mk);                         // before the address: a truncating cell cuts off what comes after it
+      highlight(a, mk.dataset.kind, addr);
     }
     // Text: full addresses written out on the page.
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -176,7 +199,9 @@
       const addr = (n.nodeValue.match(ADDR) || []).find(x => MAP[x]);
       if (!addr) continue;
       marked.add(n);
-      n.parentNode.insertBefore(markEl(MAP[addr], addr), n.nextSibling);
+      const mk = markEl(MAP[addr], addr);
+      n.parentNode.insertBefore(mk, n);
+      if (n.parentElement.textContent.length < 120) highlight(n.parentElement, mk.dataset.kind, addr);
     }
   }
 
@@ -189,11 +214,41 @@
     }
     MAP = (st.marks && st.marks.map) || {}; NAMES = st.names || {};
     markPage(document.body);
+    follow();
     const count = k => document.querySelectorAll(`lookalike-mark[data-kind="${k}"]`).length;
     const r = {twins: count("twin"), contacts: count("contact"), own: count("own"), lists: Object.keys(MAP).length};
-    if (r.twins) warnBox({level: "block", label: `${r.twins} twin address${r.twins > 1 ? "es" : ""} on this page`,
-                          detail: "They're marked in red. Don't copy them: use your real contacts."}, "");
+    if (r.twins) {
+      // Which ones: each twin once, written past the characters it shares with the address it copies
+      const seen = new Map();
+      for (const [, a, k] of FOUND) if (k === "twin") seen.set(a, (seen.get(a) || 0) + 1);
+      const items = [...seen].slice(0, 4).map(([a, n]) => { const real = MAP[a][1];
+        return `<li>${esc(apart(a, real))}<span>${real ? " · copies " + esc(apart(real, a)) : ""}${n > 1 ? ` · ${n} places` : ""}</span></li>`; });
+      if (seen.size > 4) items.push(`<li><span>and ${seen.size - 4} more</span></li>`);
+      warnBox({level: "block", label: `${seen.size} twin address${seen.size > 1 ? "es" : ""} on this page`,
+               detail: "Highlighted in red. Don't copy them: use your real contacts."}, "",
+              {html: `<ul>${items.join("")}</ul>`, action: "Show me", fn: showNext});
+    }
+    if (r.twins) showNext();
     return r;
+  }
+  // Scroll to the next twin and make it blink, so it's seen even on a long page
+  let nextAt = 0;
+  function showNext() {
+    const twins = FOUND.filter(([el, , k]) => k === "twin" && el.isConnected);
+    if (!twins.length) return;
+    const [el] = twins[nextAt++ % twins.length];
+    el.scrollIntoView({behavior: "smooth", block: "center"});
+    try { el.animate([{outline: "3px solid #ff4d6d", outlineOffset: "4px"}, {outline: "3px solid transparent", outlineOffset: "0px"}],
+                     {duration: 700, iterations: 3}); } catch (e) {}
+  }
+  // Explorers load rows as you scroll or page through: keep marking new ones for a few minutes after a check
+  let follower = null;
+  function follow() {
+    if (follower) return;
+    let t = null;
+    follower = new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => markPage(document.body), 400); });
+    follower.observe(document.body, {childList: true, subtree: true});
+    setTimeout(() => { follower.disconnect(); follower = null; }, 3 * 60 * 1000);
   }
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg.kind === "checkPage") { checkPage().then(reply); return true; }

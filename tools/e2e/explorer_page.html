@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Explorer-like page</title>
+<style>body{font:14px system-ui;background:#111;color:#ddd;padding:20px} table{border-collapse:collapse} td{padding:8px 12px;border-bottom:1px solid #333}
+.cell{display:block;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} a{color:#7ab7ff}</style></head><body>
+<h2>Transfers (cells truncate and clip, like an explorer)</h2>
+<table id="t"><tbody></tbody></table>
+<div style="height:1400px"></div>
+<script>
+const T = "2b6EFduKxAvR58X2EYkj9EHNeYRL9p2bZWtZ9YLqCCH3", R = "2b6ErE5YMqYik94hdH9J9LNc9X5DyawT3Cg8aJ41PCH3";
+const row = (from, amt) => `<tr><td>${amt}</td><td><span class="cell"><a href="/account/${from}">${from}</a></span></td></tr>`;
+document.querySelector("#t tbody").innerHTML = [row(R, "1 SOL"), row(T, "0.0001 USDC"), row(T, "0.000001 SOL"), row(R, "2 SOL")].join("");
+setTimeout(() => document.querySelector("#t tbody").insertAdjacentHTML("beforeend", row(T, "later row")), 4000);   // lazy-loaded row
+</script></body></html>
