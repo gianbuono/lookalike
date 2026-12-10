@@ -75,6 +75,16 @@ def main():
         page.wait_for_timeout(1500)
         page.screenshot(path=str(OUT / "4-paste-twin.png"))
         print("ok  pasting a twin into a field shows the badge and the warning")
+        # The chip under the field has a × to dismiss it (closed shadow root: find its right edge by hit-testing).
+        n = page.locator("lookalike-badge").count()
+        x, y = page.evaluate("""() => { const b = document.getElementById('to').getBoundingClientRect(), y = b.bottom + 17;
+          let last = -1; for (let x = b.left; x < innerWidth; x += 2) if (document.elementFromPoint(x, y)?.tagName === 'LOOKALIKE-BADGE') last = x;
+          return [last - 15, y]; }""")
+        assert x > 0, "chip not found under the field"
+        page.screenshot(path=str(OUT / "4b-chip-dismiss.png"), clip={"x": max(0, x - 300), "y": y - 40, "width": 340, "height": 70})
+        page.mouse.click(x, y); page.wait_for_timeout(300)
+        assert page.locator("lookalike-badge").count() == n - 1, "the chip didn't go away"
+        print("ok  the chip under the field can be dismissed with its ×")
         # Nothing is marked until the person asks ("Check this page" in the menu or the right-click menu).
         assert page.locator("lookalike-mark").count() == 0
         # The wallet's recent history moves on (3iAq… dropped out by 9 Dec): use a twin and the contact it copies

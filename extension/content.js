@@ -41,6 +41,8 @@
     .badge.warn{background:#2c2208;color:#ffc94d;border:1px solid rgba(255,184,0,.6)}
     .badge.block{background:#3a0f1a;color:#ff8aa0;border:1px solid #ff4d6d}
     .badge i{font-style:normal;font-weight:800}
+    .badge button{all:unset;cursor:pointer;margin-left:2px;padding:0 4px;border-radius:999px;font:700 13px/1 system-ui,sans-serif;opacity:.7}
+    .badge button:hover,.badge button:focus-visible{opacity:1;background:rgba(255,255,255,.12)}
     .warnbox{position:fixed;right:16px;bottom:16px;z-index:2147483647;width:min(380px,calc(100vw - 32px));padding:12px 14px;border-radius:14px;background:#10131c;color:#e9ecf5;border:1px solid #ff4d6d;box-shadow:0 14px 40px rgba(0,0,0,.45);font:13px/1.45 system-ui,sans-serif}
     .warnbox.warn{border-color:#ffb800}
     .warnbox.ok{border-color:rgba(20,241,149,.6)} .warnbox.ok b{color:#4ef0b0}
@@ -77,7 +79,7 @@
   let badge = null;
   function showBadge(el, r) {
     if (badge) badge.remove();
-    const m = mount(`<span class="badge ${r.level}" title="${esc(r.detail)}"><i>${MARK[r.level] || "?"}</i>${esc(r.label)} · Lookalike</span>`);
+    const m = mount(`<span class="badge ${r.level}" title="${esc(r.detail)}"><i>${MARK[r.level] || "?"}</i>${esc(r.label)} · Lookalike<button type="button" aria-label="Dismiss" title="Dismiss">×</button></span>`);
     badge = m.host;
     const place = () => {
       const b = el.getBoundingClientRect(), s = m.root.querySelector(".badge");
@@ -93,6 +95,7 @@
       if (!v || !v.includes(r.address)) { m.host.remove(); off(); el.removeEventListener("input", watch); }
     };
     el.addEventListener("input", watch);
+    m.root.querySelector("button").addEventListener("click", () => { m.host.remove(); off(); el.removeEventListener("input", watch); });
   }
 
   // -- paste: badge on the field, and a warning at risk ----------------------------------------------------------------
