@@ -1501,7 +1501,7 @@ function renderSummary(){
   else if((backKnown && back>0.0005) || lo?.count) act=`<button class="btn" type="button" data-go="t-clean">${
     backKnown && back>0.0005 && lo?.count ? `Get ${back.toFixed(4)} SOL and ${usd(lo.value_usd)} back` : lo?.count && !(backKnown && back>0.0005) ? `Collect ${usd(lo.value_usd)} of leftovers` : `Get ${back.toFixed(4)} SOL back`}</button>`;
   else if(nTok) act=`<button class="btn" type="button" data-go="t-clean">Clean up ${nTok} fake token${nTok>1?"s":""}</button>`;
-  else act=`<button class="btn ghost" type="button" data-go="t-trade">Send safely</button>`;
+  else act=S.own?`<button class="btn ghost" type="button" data-go="t-trade">Send safely</button>`:"";
   const ask=(d.findings||[]).filter(f=>f.verdict==="ask").length;
   const head = d.victim ? "This wallet has paid a fake address."
     : bad ? "This wallet is being targeted." : `No attacks found in the recent history${S.tokens?"":" so far"}.`;
@@ -1681,7 +1681,11 @@ const PANEL_HASH={"p-port":"overview","p-alert":"alerts","p-act":"history","p-se
   "p-contacts":"contacts","p-chk":"check","p-prove":"prove","p-clean":"protect"};
 const SECTION_TAB={overview:"t-port",alerts:"t-alert",history:"t-act",pay:"t-trade",swap:"t-swap",request:"t-req",
   contacts:"t-contacts",check:"t-chk",prove:"t-prove",protect:"t-clean"};
+// Wallet actions (pay, swap, request, ask to prove) belong to the connected wallet: read-only pages don't show them.
+const OWN_ONLY=["p-send","p-swap","p-req","p-prove"];
 function select(id){
+  if(!S.own && OWN_ONLY.includes(PANEL[id])) id=PANEL[id]==="p-prove"?"t-contacts":"t-port";
+  $("t-trade").hidden=!S.own; $("t-prove").hidden=!S.own;
   const panel=PANEL[id], top=TOP[panel];
   for(const t of Object.keys(SECTION)) $(t).setAttribute("aria-selected", t===top);
   for(const p of Object.keys(TOP)) $(p).hidden = p!==panel;
@@ -1714,9 +1718,9 @@ function renderContacts(){
   $("ct-box").innerHTML=`<p class="sub" style="margin:0 0 .5rem">${intro}</p>`+(list.length?list.map(a=>{
     const v=ver[a], tags=[v?`<span class="ver">Verified${v.name?" · "+esc(v.name):""}</span>`:"", saved.includes(a)?"<span>Saved</span>":"", paid[a]?`<span>Paid ${paid[a]}×</span>`:""].join("");
     return `<div class="ct-row"><div class="ct-main"><div class="ct-addr">${esc(a)}</div><div class="ct-tags">${tags||"<span>Contact</span>"}</div></div>
-      <div class="ct-acts"><button class="btn sm" type="button" data-ct-send="${esc(a)}">Send</button>${v?"":`<button class="btn sm ghost" type="button" data-ct-prove="${esc(a)}">Ask to prove</button>`}${saved.includes(a)?`<button class="mini" type="button" data-ct-del="${esc(a)}" aria-label="Remove from saved">Remove</button>`:""}</div></div>`;
+      <div class="ct-acts">${S.own?`<button class="btn sm" type="button" data-ct-send="${esc(a)}">Send</button>${v?"":`<button class="btn sm ghost" type="button" data-ct-prove="${esc(a)}">Ask to prove</button>`}`:""}${saved.includes(a)?`<button class="mini" type="button" data-ct-del="${esc(a)}" aria-label="Remove from saved">Remove</button>`:""}</div></div>`;
   }).join(""):`<p class="sub">No contacts yet. After a checked send you can save the recipient, or ask someone new to prove their address.</p>`)
-    +`<p class="sub" style="margin:.7rem 0 0">Someone new? <button class="linkbtn" type="button" data-ct-new>Ask them to prove their address</button> before you pay.</p>`;
+    +(S.own?`<p class="sub" style="margin:.7rem 0 0">Someone new? <button class="linkbtn" type="button" data-ct-new>Ask them to prove their address</button> before you pay.</p>`:"");
 }
 $("ct-box").addEventListener("click",e=>{
   const s=e.target.closest("[data-ct-send]"), pr=e.target.closest("[data-ct-prove]"), d=e.target.closest("[data-ct-del]"), n=e.target.closest("[data-ct-new]");
@@ -1735,12 +1739,12 @@ function placeTools(inWallet){
 document.addEventListener("click",e=>{
   const a=e.target.closest("a[href]"); if(!a || $("results").hidden || !S.wallet) return;
   const go={"/request":"t-req","/prove":"t-prove","/security":"t-clean"}[a.getAttribute("href")];
-  if(go){ e.preventDefault(); select(go); $("t-port").scrollIntoView({block:"nearest",behavior:"smooth"}); }
+  if(go && (S.own || go==="t-clean")){ e.preventDefault(); select(go); $("t-port").scrollIntoView({block:"nearest",behavior:"smooth"}); }
 });
 // Protect: hand this wallet to the extension, when it's installed.
 function drawProtect(){
   const v=document.documentElement.dataset.lookalikeExtension;
-  $("prot-ext").hidden=!v || !S.wallet; $("prot-get").hidden=!!v;
+  $("prot-ext").hidden=!v || !S.wallet || !S.own; $("prot-get").hidden=!!v;
 }
 $("prot-ext").addEventListener("click",()=>{
   const contacts=rawSaved();
@@ -1886,8 +1890,9 @@ function renderLeftovers(){
     <div class="txt"><b>${usd(lo.value_usd)} left over in ${n} small coin${n>1?"s":""}</b>
     <p>Real coins worth under $${lo.under_usd} each, sitting unused. Swap them to SOL. Each swapped coin leaves an empty account, and closing it returns its deposit too: about ${lo.deposit_sol.toFixed(4)} SOL more for all ${n}.</p></div></div>
     <div class="lo-list">${show.map(t=>`<div class="lo-row"><span class="lo-t"><b>${esc(t.symbol)}</b> <span class="sub">${amt(t.balance)}</span></span><span class="lo-v">${usd(t.value_usd)}</span>
-      <button class="mini" type="button" data-lo-swap="${esc(t.mint)}">${S.own?"Swap to SOL":"Connect to swap"}</button></div>`).join("")}
-    ${n>show.length?`<p class="lo-more">and ${n-show.length} more, in Pay › Swap.</p>`:""}
+      ${S.own?`<button class="mini" type="button" data-lo-swap="${esc(t.mint)}">Swap to SOL</button>`:""}</div>`).join("")}
+    ${n>show.length?`<p class="lo-more">and ${n-show.length} more${S.own?", in Pay › Swap":""}.</p>`:""}
+    ${S.own?"":`<button class="btn sm" type="button" data-connect>Connect to swap them</button>`}
     ${CG("Coins and values:")}</div>`;
   box.hidden=false;
 }

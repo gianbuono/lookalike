@@ -1,5 +1,6 @@
 """A read-only wallet page shows only what's public: never this browser's saved contacts, proof links or payment
-requests, even for the address you saved them under. Connected as that wallet, they're all there.
+requests, even for the address you saved them under, and no wallet actions (Pay, Ask to prove, Send to a contact).
+Connected as that wallet, they're all there.
 
     docker run --rm --network host -v "$PWD:/w" -w /w lk-pw python tools/e2e/run_readonly.py
 """
@@ -25,6 +26,13 @@ def panels(pg):
     return SAVED in ct, "Saved" in ct, "Your links" in pv, "Your requests" in rq
 
 
+def actions(pg):
+    pg.evaluate("location.hash='#contacts'"); pg.wait_for_timeout(500)
+    send, prove = pg.locator("[data-ct-send]").count() > 0, pg.is_visible("#t-prove")
+    pg.evaluate("location.hash='#pay'"); pg.wait_for_timeout(500)
+    return pg.is_visible("#t-trade"), prove, send, pg.is_visible("#p-send")
+
+
 def main():
     with sync_playwright() as p:
         b = p.chromium.launch()
@@ -35,6 +43,10 @@ def main():
         print("read-only:", r)
         assert r[1:] == (False, False, False), r
         print("ok  read-only: no saved contacts, proof links or payment requests from this browser")
+        a = actions(pg)
+        print("read-only actions:", a)
+        assert a == (False, False, False, False), a
+        print("ok  read-only: no Pay tab, no Ask to prove, no Send on contacts, #pay lands elsewhere")
         ctx = b.new_context(); ctx.add_init_script(SEED); ctx.add_init_script(WALLET)
         pg = ctx.new_page(); pg.goto(BASE + "/"); pg.click("#connect")
         assert mode(pg).lower() == "your wallet"
@@ -42,6 +54,10 @@ def main():
         print("connected:", r)
         assert r == (True, True, True, True), r
         print("ok  connected as that wallet: they're all there")
+        a = actions(pg)
+        print("connected actions:", a)
+        assert a == (True, True, True, True), a
+        print("ok  connected: Pay, Ask to prove and Send are back")
         b.close()
     print("read-only e2e: all passed")
 

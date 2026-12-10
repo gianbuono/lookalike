@@ -1,4 +1,4 @@
-"""Leftovers: small real coins found by a scan, with nothing connected, and one tap to swap each to SOL once the
+"""Leftovers: small real coins found by a scan, with nothing connected, then one tap to swap each to SOL once the
 wallet is connected (the Swap form opens filled in: that coin, its whole balance, to SOL).
 
     docker compose up -d web
@@ -18,7 +18,7 @@ def main():
     OUT.mkdir(exist_ok=True)
     with sync_playwright() as p:
         b = p.chromium.launch()
-        # 1. A scan with nothing connected: the leftovers show, each offering to connect.
+        # 1. A scan with nothing connected: the leftovers show, with one button to connect.
         pg = b.new_page(viewport={"width": 1200, "height": 900}, color_scheme="dark")
         pg.goto(f"{BASE}/wallet/{W}")
         pg.wait_for_selector("#results:not([hidden])", timeout=90000)
@@ -30,9 +30,10 @@ def main():
         pg.wait_for_selector("#leftovers:not([hidden]) .lo-row")
         head = pg.inner_text("#leftovers .rc b")
         assert "left over in" in head, head
-        assert pg.inner_text("#leftovers [data-lo-swap]").strip() == "Connect to swap"
+        assert pg.locator("#leftovers [data-lo-swap]").count() == 0        # no wallet actions read-only
+        assert pg.inner_text("#leftovers [data-connect]").strip() == "Connect to swap them"
         pg.screenshot(path=str(OUT / "leftovers-scan.png"))
-        print(f"ok  scan, nothing connected: '{head}', each coin offers to connect")
+        print(f"ok  scan, nothing connected: '{head}', one button offers to connect")
         pg.close()
 
         # 2. Connected as that wallet: Swap to SOL opens the Swap form filled in.
