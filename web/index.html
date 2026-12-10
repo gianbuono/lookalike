@@ -1700,14 +1700,17 @@ window.addEventListener("hashchange",()=>{
 });
 
 // Contacts: the people this wallet really deals with, the ones you saved, and the ones who proved their address.
-function rawSaved(){ try{ return JSON.parse(localStorage.getItem(CKEY(S.wallet))||"[]"); }catch(e){ return []; } }
+// What this browser saved (contacts, proofs, requests) shows only when you're connected as the wallet on screen:
+// a read-only page shows what's public, so it never looks like you're signed in.
+const roWallet=()=>!!S.wallet && !S.own && !$("results").hidden;
+function rawSaved(){ if(!S.own) return []; try{ return JSON.parse(localStorage.getItem(CKEY(S.wallet))||"[]"); }catch(e){ return []; } }
 function renderContacts(){
   if(!S.scan){ return; }
-  const ver=verifiedMap(), saved=rawSaved(), paid={};
+  const ver=S.own?verifiedMap():{}, saved=rawSaved(), paid={};
   for(const t of (S.hist?.transfers||[])) if(t.direction==="out") paid[t.counterparty]=(paid[t.counterparty]||0)+1;
   const list=[...new Set([...Object.keys(ver), ...saved, ...suggestedContacts()])].filter(a=>a!==S.wallet).slice(0,40);
   const intro=S.own?"The people this wallet pays, the ones you saved, and the ones who proved their address with a signature. Pay them from here: no copying from history."
-                   :"This wallet's real contacts, from its history. Saved and verified contacts are kept in your browser.";
+                   :"This wallet's real contacts, from its public history. Contacts you saved and people who proved their address show when you connect this wallet.";
   $("ct-box").innerHTML=`<p class="sub" style="margin:0 0 .5rem">${intro}</p>`+(list.length?list.map(a=>{
     const v=ver[a], tags=[v?`<span class="ver">Verified${v.name?" · "+esc(v.name):""}</span>`:"", saved.includes(a)?"<span>Saved</span>":"", paid[a]?`<span>Paid ${paid[a]}×</span>`:""].join("");
     return `<div class="ct-row"><div class="ct-main"><div class="ct-addr">${esc(a)}</div><div class="ct-tags">${tags||"<span>Contact</span>"}</div></div>
@@ -1740,8 +1743,8 @@ function drawProtect(){
   $("prot-ext").hidden=!v || !S.wallet; $("prot-get").hidden=!!v;
 }
 $("prot-ext").addEventListener("click",()=>{
-  let contacts=[]; try{ contacts=JSON.parse(localStorage.getItem(CKEY(S.wallet))||"[]"); }catch(e){}
-  const verified=Object.fromEntries(Object.entries(verifiedMap()).map(([a,v])=>[a,v.name||""]));
+  const contacts=rawSaved();
+  const verified=S.own?Object.fromEntries(Object.entries(verifiedMap()).map(([a,v])=>[a,v.name||""])):{};
   window.postMessage({ch:"lookalike-site", type:"protect", wallets:[S.wallet], contacts:{[S.wallet]:contacts}, verified}, location.origin);
 });
 
@@ -2166,9 +2169,10 @@ async function fillMax(kind){
 
 /* ---------- send ---------- */
 const CKEY=w=>`lookalike-contacts-${w}`;
-function savedContacts(){ let l=[]; try{ l=JSON.parse(localStorage.getItem(CKEY(S.wallet))||"[]"); }catch(e){}
+function savedContacts(){ if(!S.own) return []; let l=[]; try{ l=JSON.parse(localStorage.getItem(CKEY(S.wallet))||"[]"); }catch(e){}
   return [...new Set([...l, ...Object.keys(verifiedMap())])]; }
 function saveContact(address){
+  if(!S.own) return;                       // saving belongs to the connected wallet (read-only sees an empty list)
   const list=savedContacts(); if(list.includes(address)) return;
   list.unshift(address); try{ localStorage.setItem(CKEY(S.wallet), JSON.stringify(list.slice(0,30))); }catch(e){}
   renderSendContacts();
@@ -2190,6 +2194,7 @@ function renderSendContacts(){
   $("send-contacts").querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",()=>removeContact(b.dataset.del)));
 }
 function removeContact(address){
+  if(!S.own) return;
   const list=savedContacts().filter(a=>a!==address);
   try{ localStorage.setItem(CKEY(S.wallet), JSON.stringify(list)); }catch(e){}
   renderSendContacts();
@@ -2266,7 +2271,7 @@ function renderSendResult(d){
       ${S.own?`<div><button class="btn" type="button" id="sign-btn">Sign and send in your wallet</button><div class="note" id="sign-note"></div></div>`:""}
       <div class="qr" id="pay-qr" aria-label="Solana Pay QR code"></div>
       <div class="how"><b>Pay from your phone.</b> Scan this Solana Pay code with your wallet app's scanner. It carries the checked address and amount, so there's nothing to copy.
-        <div style="margin-top:.5rem"><button class="mini" type="button" id="save-contact">Save ${safe(d.to)} as a contact</button></div></div>
+        ${S.own?`<div style="margin-top:.5rem"><button class="mini" type="button" id="save-contact">Save ${safe(d.to)} as a contact</button></div>`:""}</div>
     </div>`;
   }else if(fake && !simFail){
     h+=`<div class="actions"><div class="how"><button class="btn" type="button" id="use-real">Send to the real contact ${safe(fake.imitates)}</button>
@@ -2275,7 +2280,7 @@ function renderSendResult(d){
   }
   h+=CG("History and token check:")+`</div>`;
   $("send-result").innerHTML=h;
-  if(d.transaction){ drawQR(d.solana_pay); $("save-contact").addEventListener("click",e=>{ saveContact(d.to); e.target.textContent="Saved"; e.target.disabled=true; }); if(S.own) $("sign-btn").addEventListener("click",()=>signAndSend(d)); }
+  if(d.transaction){ drawQR(d.solana_pay); $("save-contact")?.addEventListener("click",e=>{ saveContact(d.to); e.target.textContent="Saved"; e.target.disabled=true; }); if(S.own) $("sign-btn").addEventListener("click",()=>signAndSend(d)); }
   if(fake && !simFail){
     $("use-real").addEventListener("click",()=>{ $("send-to").value=fake.imitates; prepareSend(); });
     $("ack-btn").addEventListener("click",()=>{ if(!$("ack-box").checked){ $("send-err").textContent="Tick the box first, if you're sure."; return; } prepareSend(true); });
@@ -2987,7 +2992,7 @@ function drawProofs(){
       +`<button class="btn sm ghost" type="button" data-pv-new>Create another link</button>`;
   }
   const rest=l.filter(p=>p.code!==S.pvCurrent);
-  $("pv-list").innerHTML=rest.length?`<h3 class="pv-h">Your links</h3>`+rest.map(proofRow).join(""):"";
+  $("pv-list").innerHTML=rest.length && !roWallet()?`<h3 class="pv-h">Your links</h3>`+rest.map(proofRow).join(""):"";
 }
 let proofTimer=null;
 async function pollProofs(){
@@ -3141,7 +3146,7 @@ function drawReqs(){
       +`<button class="btn sm ghost" type="button" data-rq-new>Create another request</button>`;
   }
   const rest=l.filter(r=>r.code!==S.rqCurrent);
-  $("rq-list").innerHTML=rest.length?`<h3 class="pv-h">Your requests</h3>`+rest.map(reqRow).join(""):"";
+  $("rq-list").innerHTML=rest.length && !roWallet()?`<h3 class="pv-h">Your requests</h3>`+rest.map(reqRow).join(""):"";
 }
 let reqTimer=null;
 async function pollReqs(){
