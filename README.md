@@ -1,4 +1,4 @@
-# Lookalike · send crypto without the fear
+# Lookalike (beta) · send crypto without the fear
 
 **A shield for your Solana wallet.** Scammers copy the addresses you pay and slip the copies into your history;
 some sites ask your wallet to approve far more than they show. Lookalike checks who you're paying and what you're
