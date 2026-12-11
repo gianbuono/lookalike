@@ -7,9 +7,8 @@ leave your wallet, and everything is free.
 
 **Live: [lookalike.webuo.it](https://lookalike.webuo.it)**. Paste any Solana address to scan it, no connecting.
 
-**Demo video (1 min): [youtu.be/Kt0r8onPJTU](https://youtu.be/Kt0r8onPJTU)**
-
-Built for the CoinGecko × Superteam **Long Tail** hackathon, Consumer Apps track.
+Built from scratch for the CoinGecko × Superteam **Long Tail** hackathon, Consumer Apps track: the first commit
+is from 2 Dec 2026, so everything here was built during the hackathon.
 
 **Read more:** [Pitch deck](docs/lookalike-pitch-deck.pdf) (6 slides) · [Product overview](docs/lookalike-product-overview.pdf)
 (14 slides, every tool explained from the user's side).
