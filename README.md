@@ -9,7 +9,7 @@ leave your wallet, and everything is free.
 
 Built for the CoinGecko × Superteam **Long Tail** hackathon, Consumer Apps track.
 
-![A wallet under attack: 24 fake addresses, 5 fake tokens, each one explained](docs/img/wallet.png)
+![A real wallet under attack, scanned with nothing connected: 17 twin addresses and 3 fake tokens, each one explained](docs/img/wallet.png)
 
 ---
 
@@ -61,9 +61,9 @@ connected across reloads; Lookalike builds each transaction and your wallet sign
 confirmed on mainnet on 2 Dec 2026, and real sweeps on 3 Dec (MetaMask in, Phantom out: a taxed Token-2022 coin
 swapped, its held fees harvested, crumbs and a no-market token burned, the SOL moved or kept by choice).
 
-| Check before you sign | The extension, before the wallet opens |
+| Check before you sign | The extension, on any page |
 |---|---|
-| ![An Approve hidden in a transaction, stopped before signing](docs/img/sign.png) | ![The extension's verdict on a test dApp](docs/img/extension.png) |
+| ![An Approve hidden in a transaction, stopped before signing](docs/img/sign.png) | ![The extension's "Check this page" on Solana's explorer: the real 7 Dec 2026 loss, the twin that received 1,800 USDC marked in red](docs/img/extension.png) |
 
 ![Three ways to use it, and what needs your wallet](docs/img/offer.png)
 
@@ -279,6 +279,10 @@ count, so a page can't press "Continue" for you.
 Limits, said plainly: a guard that lives in the page can in principle be bypassed by a site written specifically to
 defeat it (the only complete fix is inside the wallet); it protects against being tricked, not against a site that
 targets Lookalike itself. Wallets that freeze their provider objects are still covered through Wallet Standard.
+Some apps strip every wrapper off the wallet before signing on purpose, to stop extensions that add their own fees:
+Jupiter (jup.ag) does, and warns "Fee Extension Detected". Lookalike doesn't try to slip past that, so on Jupiter the
+signing check doesn't run (copy, paste and "Check this page" still do); Raydium and other Wallet Standard apps are
+checked as usual.
 
 What the signing checks (on `/sign` and in the extension) don't cover: permissions that live inside one app's own
 accounts (a lending app's internal rules), staking and nonce-account authorities, messages a site asks you to sign
