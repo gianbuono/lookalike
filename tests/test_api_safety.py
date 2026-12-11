@@ -158,6 +158,7 @@ def test_a_slow_scan_is_logged_with_its_timings_but_never_the_wallet(monkeypatch
             timings += [1.5, 2.25]
             return []
     monkeypatch.setattr(api, "cg", lambda: SlowCG())
+    monkeypatch.setattr(api, "_node_rows", lambda w: [])       # no network in tests
     monkeypatch.setattr(api, "SLOW_SCAN_S", 0)
     with caplog.at_level(logging.WARNING, logger="lookalike"):
         api.scan(wallet, pages=2)
@@ -176,3 +177,31 @@ def test_a_payment_without_a_case_says_why_in_plain_words():
     assert "only 1 time" in _case_no("the victim paid the real address real value 1 time(s) before the loss (need 2+)")
     assert "dust" in _case_no("the twin sent the victim more than dust")
     assert _case_no("something new") == "it didn't pass every check"
+
+
+def test_a_wallet_coingecko_has_no_transfers_for_is_read_from_the_node(monkeypatch, tmp_path):
+    # A new or small wallet isn't in CoinGecko's index yet: the scan reads the node instead of "0 transfers".
+    from lookalike import api, db as dbmod
+    wallet, friend = "Ew27TZEomVnSN4nZQHPs6tcWJn2z2ES7CGKrDR2RhLRX", "DNLm" + "1" * 40
+    monkeypatch.setattr(dbmod, "get", lambda d=dbmod.DB(str(tmp_path / "t.db")): d)
+
+    class EmptyCG:
+        def wallet_transfers(self, w, max_pages=5, timings=None, **_):
+            return []
+    base = {"ok": True, "closed": 0, "burned": [], "programs": []}
+    entries = [{**base, "sig": "s1", "at": 1796300000, "kind": "send", "out": [{"to": friend, "mint": "1" * 32, "amount": 0.0001}], "in": []},
+               {**base, "sig": "s2", "at": 1796200000, "kind": "receive", "out": [], "in": [{"from": friend, "mint": "1" * 32, "amount": 0.0388}]}]
+    calls = []
+    monkeypatch.setattr(api, "cg", lambda: EmptyCG())
+    monkeypatch.setattr(api.history_mod, "page", lambda w, rpc, **k: calls.append(k["limit"]) or {"entries": entries, "next": None})
+    tr, n = api._history(wallet, 5)
+    assert n == 2 and calls == [api.NODE_FALLBACK_TXS]
+    assert [(t.direction, t.counterparty, t.symbol) for t in tr] == [("out", friend, "SOL"), ("in", friend, "SOL")]
+
+    class BusyCG(EmptyCG):
+        def wallet_transfers(self, w, max_pages=5, timings=None, **_):
+            return [{"direction": "in", "from_address": friend, "to_address": w, "token_address": "1" * 32,
+                     "symbol": "SOL", "amount": "1", "block_timestamp": "2026-12-01T00:00:00Z", "tx_hash": "x"}]
+    monkeypatch.setattr(api, "cg", lambda: BusyCG())
+    api._history("Busy" + "1" * 40, 5)
+    assert calls == [api.NODE_FALLBACK_TXS]          # CoinGecko had rows: the node isn't asked

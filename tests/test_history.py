@@ -1,4 +1,4 @@
-from lookalike.history import classify, page
+from lookalike.history import classify, page, transfer_rows
 
 W, ANA, BOT, POOL = "Me" + "1" * 42, "Ana" + "1" * 41, "Bot" + "1" * 41, "Pool" + "1" * 40
 USDC, BONK = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
@@ -81,3 +81,19 @@ def test_unseen_transactions_are_read_in_one_batch():
         return [txs[p[0]] for p in params_list]
     out = page(W, rpc, limit=3, batch=batch)
     assert len(out["entries"]) == 3 and batches == [3]
+
+
+def test_transfer_rows_look_like_coingecko_rows():
+    pay = lambda sig, out=(), in_=(), **k: {"sig": sig, "at": 1796300000, "ok": True, "kind": "send" if out else "receive",
+                                            "closed": 0, "burned": [], "programs": [], "out": list(out), "in": list(in_), **k}
+    entries = [pay("a", out=[{"to": ANA, "mint": SYS, "amount": 0.5}], programs=["L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95"]),
+               pay("b", in_=[{"from": BOT, "mint": USDC, "amount": 12.0}]),
+               pay("c", out=[{"to": BOT, "mint": SYS, "amount": 1}], ok=False),                 # failed
+               pay("d", out=[{"to": W, "mint": SYS, "amount": 1}]),                             # to itself
+               pay("e", out=[{"to": POOL, "mint": SYS, "amount": 1}], programs=["Jupiter"]),    # an app
+               pay("f", in_=[{"from": POOL, "mint": SYS, "amount": 0.002}], closed=2),          # rent back
+               pay("g", out=[{"to": POOL, "mint": USDC, "amount": 1}], kind="swap")]
+    rows = transfer_rows(W, entries)
+    assert [(r["direction"], r["from_address"], r["to_address"], r["token_address"], r["symbol"]) for r in rows] == [
+        ("out", W, ANA, SYS, "SOL"), ("in", BOT, W, USDC, None)]
+    assert rows[0]["block_timestamp"].endswith("Z") and rows[0]["amount"] == "0.5" and rows[0]["tx_hash"] == "a"

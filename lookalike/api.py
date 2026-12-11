@@ -137,8 +137,26 @@ def _rows(wallet, pages, timings=None):
     rows = dbmod.get().cache_get(key)
     if rows is None:
         rows = cg().wallet_transfers(wallet, max_pages=pages, timings=timings)
+        if not rows:
+            rows = _node_rows(wallet)
         dbmod.get().cache_put(key, SCAN_TTL, rows)
     return rows
+
+
+NODE_FALLBACK_TXS = 10
+
+
+def _node_rows(wallet):
+    """CoinGecko has no transfers for this wallet (a new or small wallet isn't in its index yet): read its latest
+    transactions from the Solana node instead, as History does, so the scan doesn't say it checked 0 transfers
+    when there are some. Only for wallets CoinGecko returns nothing for; each transaction is cached for good."""
+    db = dbmod.get()
+    try:
+        out = history_mod.page(wallet, solana_tx.rpc, limit=NODE_FALLBACK_TXS, cache=(db.cache_get, db.cache_put),
+                               batch=solana_tx.rpc_batch)
+    except Exception:
+        return []
+    return history_mod.transfer_rows(wallet, out["entries"])
 
 
 def _history(wallet, pages, timings=None):

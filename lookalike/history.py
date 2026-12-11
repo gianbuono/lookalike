@@ -17,6 +17,7 @@ PLUMBING = {"ComputeBudget111111111111111111111111111111", "11111111111111111111
             "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
             "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo"}
 MAX_PAGE = 25
+LIGHTHOUSE = "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95"     # Phantom adds its own checks to what it signs
 
 
 def _all_instructions(tx):
@@ -133,6 +134,31 @@ def page(wallet, rpc, before=None, limit=5, cache=None, batch=None, chunk=5, pau
             if cache:
                 cache[1](f"htx:{wallet}:{sig}", 30 * 86400, got[sig])
     return {"entries": [got[s] for s in sigs if s in got], "next": sigs[-1] if len(sigs) == limit else None}
+
+
+def transfer_rows(wallet, entries):
+    """Entries -> rows shaped like CoinGecko's wallet transfers, newest first: the fallback when CoinGecko has no
+    transfers for a wallet (new or small wallets aren't in its index yet), so the scan reads the same history the
+    History tab shows. Only plain payments, like CoinGecko's transfers: swaps, apps and account clean-ups move
+    money to pools, fee and token accounts, which aren't people this wallet deals with."""
+    from datetime import datetime, timezone
+    rows = []
+    for e in entries:
+        if not e.get("ok") or not e.get("at") or e.get("kind") not in ("send", "receive") or e.get("closed") \
+                or e.get("burned") or [p for p in e.get("programs") or [] if p != LIGHTHOUSE]:
+            continue
+        ts = datetime.fromtimestamp(e["at"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for d, key, items in (("out", "to", e.get("out") or []), ("in", "from", e.get("in") or [])):
+            for x in items:
+                cp = x.get(key)
+                if not cp or cp == wallet:
+                    continue
+                sol = x.get("mint") == NATIVE
+                rows.append({"direction": d, "from_address": cp if d == "in" else wallet,
+                             "to_address": cp if d == "out" else wallet, "token_address": x.get("mint"),
+                             "symbol": "SOL" if sol else None, "name": "Solana" if sol else "",
+                             "amount": str(x.get("amount")), "block_timestamp": ts, "tx_hash": e.get("sig", "")})
+    return rows
 
 
 def symbols(entries):
