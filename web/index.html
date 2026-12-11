@@ -1762,8 +1762,8 @@ async function check(address){
   $("answer").innerHTML =
     d.verdict==="program" ? contractBox(d.contract)
     : d.verdict==="fake" ? `<div class="answer fake"><h3>Stop. This is a fake.</h3>
-      <div class="pair"><span class="lbl fake">Pasted</span><span class="addr-t fake">${ends(address,d.imitates)}</span><span class="lbl real">Contact</span><span class="addr-t real">${ends(d.imitates,address)}</span></div>
-      <p>It ${esc(d.reason)}.${d.paid_before?" This wallet has already paid it.":""} Send to the real contact instead, and never copy it from history.</p>${scoreBox(d.twin_score)}</div>`
+      ${d.imitates?`<div class="pair"><span class="lbl fake">Pasted</span><span class="addr-t fake">${ends(address,d.imitates)}</span><span class="lbl real">${d.known_twin?"Copies":"Contact"}</span><span class="addr-t real">${ends(d.imitates,address)}</span></div>`:""}
+      <p>It ${esc(d.reason)}.${d.paid_before?" This wallet has already paid it.":""} ${d.known_twin?"Don't send to it: confirm the real address with the person.":"Send to the real contact instead, and never copy it from history."}</p>${d.known_twin?"":scoreBox(d.twin_score)}</div>`
     : d.verdict==="known" ? `<div class="answer known"><h3>Known contact.</h3><p>This wallet has sent to it ${d.sent_to}× and received from it ${d.received_from}×. Last seen ${when(d.last_seen)}.</p>${scoreBox(d.twin_score)}</div>`
     : d.twin_score && d.twin_score.level==="suspicious" ? `<div class="answer unknown"><h3>Suspicious address.</h3><p>The rules don't match it to a contact, but the Twin Score found warning signs. Confirm it with the person directly before sending.</p>${scoreBox(d.twin_score)}</div>`
     : `<div class="answer unknown"><h3>Unknown address.</h3><p>It isn't in this wallet's history and doesn't imitate any contact. Confirm it with the person directly before sending.</p>${scoreBox(d.twin_score)}</div>`;
@@ -2279,7 +2279,7 @@ function renderSendResult(d){
         ${S.own?`<div style="margin-top:.5rem"><button class="mini" type="button" id="save-contact">Save ${safe(d.to)} as a contact</button></div>`:""}</div>
     </div>`;
   }else if(fake && !simFail){
-    h+=`<div class="actions"><div class="how"><button class="btn" type="button" id="use-real">Send to the real contact ${safe(fake.imitates)}</button>
+    h+=`<div class="actions"><div class="how">${fake.imitates && !fake.known_twin?`<button class="btn" type="button" id="use-real">Send to the real contact ${safe(fake.imitates)}</button>`:""}
       <label class="ack"><input type="checkbox" id="ack-box"> I know this isn't my contact and I still want to send to it</label>
       <button class="mini" type="button" id="ack-btn" style="margin-top:.4rem">Prepare it anyway</button></div></div>`;
   }
@@ -2287,7 +2287,7 @@ function renderSendResult(d){
   $("send-result").innerHTML=h;
   if(d.transaction){ drawQR(d.solana_pay); $("save-contact")?.addEventListener("click",e=>{ saveContact(d.to); e.target.textContent="Saved"; e.target.disabled=true; }); if(S.own) $("sign-btn").addEventListener("click",()=>signAndSend(d)); }
   if(fake && !simFail){
-    $("use-real").addEventListener("click",()=>{ $("send-to").value=fake.imitates; prepareSend(); });
+    $("use-real")?.addEventListener("click",()=>{ $("send-to").value=fake.imitates; prepareSend(); });
     $("ack-btn").addEventListener("click",()=>{ if(!$("ack-box").checked){ $("send-err").textContent="Tick the box first, if you're sure."; return; } prepareSend(true); });
   }
 }

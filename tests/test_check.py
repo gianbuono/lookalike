@@ -77,3 +77,27 @@ def test_a_twin_that_sends_a_little_more_than_dust_is_never_a_known_contact():
     r = check_address(hist, FAKE)
     assert r["verdict"] == "unknown" and r["lookalike_of"] == [REAL]
     assert recipient_check(hist, FAKE, ())["level"] == "warn"
+
+
+# The tracker's memory: a twin it caught stays a fake after it has left this wallet's recent history.
+OLD = "Zzzz1111111111111111111111111111111111111zzz"
+KNOWN = {OLD: {"imitates": "Zzzz2222222222222222222222222222222222222zzz", "targets": 12}}
+
+
+def test_known_twin_out_of_history_is_fake():
+    r = check_address([t("out", REAL)], OLD, known_twin=KNOWN.get)
+    assert r["verdict"] == "fake" and r["known_twin"] and r["imitates"] == KNOWN[OLD]["imitates"]
+    assert "12 wallets" in r["reason"]
+
+
+def test_known_twin_even_if_saved_or_paid():
+    assert check_address([t("out", OLD)], OLD, saved_contacts={OLD}, known_twin=KNOWN.get)["verdict"] == "fake"
+
+
+def test_not_a_known_twin_stays_unknown():
+    assert check_address([t("out", REAL)], OLD, known_twin=lambda a: None)["verdict"] == "unknown"
+
+
+def test_history_fake_keeps_its_own_reason():
+    r = check_address([t("out", REAL), dust(FAKE, 2)], FAKE, known_twin=lambda a: {"imitates": "x", "targets": 1})
+    assert r["imitates"] == REAL and not r.get("known_twin")

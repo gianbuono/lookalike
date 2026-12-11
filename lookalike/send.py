@@ -22,11 +22,12 @@ def _short(a):
     return f"{a[:4]}…{a[-4:]}"
 
 
-def recipient_check(history, to, saved, graph=None):
-    r = check_address(history, to, saved_contacts=frozenset(saved), graph=graph)
+def recipient_check(history, to, saved, graph=None, known_twin=None):
+    r = check_address(history, to, saved_contacts=frozenset(saved), graph=graph, known_twin=known_twin)
     score = r["twin_score"]
     out = _recipient(r, to)
-    out["twin_score"] = score
+    if not r.get("known_twin"):           # a known twin is the tracker's fact, not a score: no gauge to contradict it
+        out["twin_score"] = score
     if out["level"] == "warn" and score["level"] == "suspicious":
         out.update(title=f"Suspicious address · Twin Score {score['score']}",
                    detail="It " + "; it ".join(score["reasons"]) + ". Confirm it with the person directly before sending.")
@@ -34,6 +35,14 @@ def recipient_check(history, to, saved, graph=None):
 
 
 def _recipient(r, to):
+    if r["verdict"] == "fake" and r.get("known_twin"):
+        paid = " This wallet has already paid it." if r.get("paid_before") else ""
+        cp = f" It copies {_short(r['imitates'])}." if r.get("imitates") else ""
+        n = r.get("targets") or 0
+        return {"name": "recipient", "level": "block", "title": "This is a known twin",
+                "detail": f"Lookalike's attack tracker caught it planting bait in {n} wallet{'s' if n != 1 else ''}.{cp}{paid} "
+                          "Don't send to it: confirm the real address with the person.",
+                "imitates": r.get("imitates"), "known_twin": True}
     if r["verdict"] == "fake":
         paid = " This wallet has already paid it once." if r.get("paid_before") else ""
         return {"name": "recipient", "level": "block", "title": "This is a fake address",
@@ -117,8 +126,8 @@ def destination_check(account):
 
 def prepare(sender, to, amount, mint, *, history, saved=(), token_verdict=None, symbol="SOL",
             mint_info=None, simulate=None, recipient_account_exists=None, acknowledge=False, blockhash=None,
-            cu_price=None, graph=None, reference=None, account_info=None):
-    checks = [recipient_check(history, to, saved, graph), token_check(mint, symbol, token_verdict)]
+            cu_price=None, graph=None, reference=None, account_info=None, known_twin=None):
+    checks = [recipient_check(history, to, saved, graph, known_twin), token_check(mint, symbol, token_verdict)]
     dest = destination_check(account_info(to)) if account_info else None
     if dest:
         checks.insert(0, dest)

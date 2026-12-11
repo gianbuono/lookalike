@@ -84,3 +84,10 @@ def test_a_token_account_or_program_is_never_a_payment_destination():
     assert destination_check({"owner": "SMPLecH534NA9acpos4G6x7uf3LWbCAwZQE9e8ZekMu"})["level"] == "warn"   # a vault
     assert destination_check({"owner": "11111111111111111111111111111111"}) is None                      # a wallet
     assert destination_check(None) is None                                                              # a new address
+
+
+def test_known_twin_blocks_the_send():
+    from lookalike.send import recipient_check
+    twin = "Zzzz1111111111111111111111111111111111111zzz"
+    c = recipient_check([], twin, [], known_twin=lambda a: {"imitates": "Zzzz2222222222222222222222222222222222222zzz", "targets": 3})
+    assert c["level"] == "block" and c["title"] == "This is a known twin" and "3 wallets" in c["detail"]

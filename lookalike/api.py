@@ -323,7 +323,7 @@ def check(wallet: str, address: str, pages: int = Query(5, ge=1, le=5)):
     if c.get("program"):                 # a program, not a person: its contract check instead of the Twin Score
         return {"verdict": "program", "address": address, "contract": c}
     tr, _ = _history(_valid(wallet), pages)
-    return check_address(tr, address, graph=_graph())
+    return check_address(tr, address, graph=_graph(), known_twin=_known_twin)
 
 
 @app.get("/api/tokens/{wallet}")
@@ -439,7 +439,7 @@ def send_prepare(req: SendRequest):
             # The wallet signs exactly what it gets, so the transaction carries a fresh blockhash (valid ~1 min)
             # and a priority fee, without which busy-network transfers get dropped.
             blockhash=solana_tx.rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"],
-            cu_price=solana_tx.priority_price([sender, to]), graph=_graph(),
+            cu_price=solana_tx.priority_price([sender, to]), graph=_graph(), known_twin=_known_twin,
             reference=_valid(req.reference) if req.reference else None)
     except solana_tx.SendError as e:
         raise HTTPException(400, str(e))
@@ -593,7 +593,7 @@ def inspect_any(req: InspectRequest):
     def recipient(addr):
         if "rows" not in history:
             history["rows"] = _rows(signer, 5)
-        return send_mod.recipient_check(transfers_from_coingecko(signer, history["rows"]), addr, saved, _graph())
+        return send_mod.recipient_check(transfers_from_coingecko(signer, history["rows"]), addr, saved, _graph(), _known_twin)
 
     def token_names(mints):
         names = {}

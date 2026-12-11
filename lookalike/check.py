@@ -13,10 +13,12 @@ def _shared(a, b):
     return p, q
 
 
-def check_address(transfers, address, saved_contacts=frozenset(), bait_tokens=frozenset(), graph=None):
+def check_address(transfers, address, saved_contacts=frozenset(), bait_tokens=frozenset(), graph=None, known_twin=None):
     """Return {"verdict": "fake" | "known" | "unknown", ..., "twin_score": {...}} for `address` as seen from this
     history. The rules give the verdict; the Twin Score adds its probability and reasons, and when the rules
-    don't know an address but the score's evidence is strong (forgery, the attack graph), it becomes "fake"."""
+    don't know an address but the score's evidence is strong (forgery, the attack graph), it becomes "fake".
+    `known_twin(address)` -> {"imitates", "targets"} or None: the tracker's memory of every twin it caught. A known
+    twin is a fake even when it has left this wallet's recent history (or never was in it)."""
     r = _rule_verdict(transfers, address, saved_contacts, bait_tokens)
     s = score_address(transfers, address, graph=graph, saved_contacts=saved_contacts, bait_tokens=bait_tokens)
     r["twin_score"] = s
@@ -25,6 +27,12 @@ def check_address(transfers, address, saved_contacts=frozenset(), bait_tokens=fr
     if s["level"] == "twin" and (r["verdict"] == "unknown" or (r["verdict"] == "known" and not r.get("saved"))):
         r.update(verdict="fake", imitates=s["imitates"], confidence="high", delay_s=None, paid_before=False,
                  reason="; ".join(s["reasons"][:2]))
+    t = known_twin(address) if known_twin and r["verdict"] != "fake" else None     # even if saved: like the extension
+    if t:
+        n = t.get("targets") or 0
+        r.update(verdict="fake", imitates=t.get("imitates"), confidence="high", delay_s=None, known_twin=True, targets=n,
+                 paid_before=bool(r.get("sent_to")),
+                 reason=f"is a known twin: Lookalike's attack tracker caught it planting bait in {n} wallet{'s' if n != 1 else ''}")
     return r
 
 
