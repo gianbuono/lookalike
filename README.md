@@ -7,7 +7,11 @@ leave your wallet, and everything is free.
 
 **Live: [lookalike.webuo.it](https://lookalike.webuo.it)**. Paste any Solana address to scan it, no connecting.
 
-Built for the CoinGecko × Superteam **Long Tail** hackathon, Consumer Apps track.
+Built from scratch for the CoinGecko × Superteam **Long Tail** hackathon, Consumer Apps track: the first commit
+is from 2 Dec 2026, so everything here was built during the hackathon.
+
+**Read more:** [Pitch deck](docs/lookalike-pitch-deck.pdf) (6 slides) · [Product overview](docs/lookalike-product-overview.pdf)
+(14 slides, every tool explained from the user's side).
 
 ![A real wallet under attack, scanned with nothing connected: 17 twin addresses and 3 fake tokens, each one explained](docs/img/wallet.png)
 
